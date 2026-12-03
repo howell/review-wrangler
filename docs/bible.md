@@ -54,7 +54,7 @@ These terms have one meaning throughout RW's code, docs and UI.
 | --- | --- |
 | Subject | What is being reviewed: a PR or MR, a branch against its base, a commit range, or the working tree against HEAD. |
 | Base / head | The two revisions a subject compares. For a PR, base is the merge base with the target branch, not the target's tip. |
-| Hunk | One contiguous block of changed lines in one file, as produced by RW's pinned diff settings. |
+| Hunk | A block of changed lines in one file, merged with any other block within 6 unchanged lines of it, as produced by RW's pinned diff settings. A file change with no changed lines, such as a pure rename, has one hunk with no lines. |
 | Hunk ID | A content hash that names a hunk. The same change gives the same ID on any machine, so maps and ledgers can refer to it. |
 | Map | RW's reviewable explanation of a subject: a tree of chapters at several levels of detail, with citations and a coverage ledger. |
 | Chapter | One map node that groups hunks serving a single purpose, such as "retry logic" or "rename `Config` to `Settings`". |
@@ -578,11 +578,64 @@ These are the starting contracts. Where code and this section disagree, the code
 
 ### Hunk identity
 
-- **Diff settings:** imara-diff, histogram algorithm, byte-exact line comparison, 3 context lines. Hunks closer than 6 unchanged lines merge, as in git. Whitespace is never ignored; formatting-only changes are a pre-pass label, not a diff option.
-- **Renames and copies:** detected by RW at a fixed 50% similarity. A pure rename is one hunk with no lines.
-- **Binary files:** one hunk per file, with no lines.
-- **ID:** `h1_` followed by the first 16 bytes, in hex, of SHA-256 over a length-prefixed encoding of: the format version, old path, new path, old blob ID, new blob ID, removed lines, added lines, and an occurrence index (0 unless an identical hunk appears earlier in the same file pair).
+Everything in this section is hunk format `h1`. Changing any of it changes hunk IDs, so it needs a new format version (D-12). The golden corpus in `fixtures/` pins it on Linux and macOS.
+
+- **Diff settings:** imara-diff, pinned to exactly version 0.2.0, with the histogram algorithm followed by its indent heuristic (`Diff::postprocess_lines`), which settles where a change sits when it could slide up or down. 3 context lines. Upgrading imara-diff is a format change unless every golden ID stays the same.
+- **Lines:** a file is split after each `\n`. A line keeps its terminator, so `\r\n` differs from `\n`, and a last line with no newline differs from one with it. A bare `\r` is an ordinary byte. Lines are compared byte for byte. Whitespace is never ignored; formatting-only changes are a pre-pass label, not a diff option.
+- **Hunks:** two blocks of changed lines belong to one hunk when at most 6 unchanged lines lie between them, as in git: with 3 context lines each, their context would touch or overlap. Context lines are shown but are not part of a hunk's identity.
+- **Files:** RW lists the paths that differ between the base tree and the head tree. File changes are ordered by path, comparing bytes: the head path, or the base path of a deleted file.
+- **Renames and copies:** detected by RW at a fixed 50% similarity, by the rules below. A pure rename is one hunk with no lines.
+- **Binary files:** a file is binary when a NUL byte appears in the first 8,000 bytes of either side, as in git. `.gitattributes` is not consulted. One hunk per file, with no lines.
+- **Changes with no changed lines:** every file change has at least one hunk, so that coverage can account for it. A pure rename, a pure copy, a binary change, a mode-only change, an added or deleted empty file, and a submodule moved to another commit each get exactly one hunk with no lines. File modes are reported with the file; they are not part of the ID.
+- **ID:** `h1_` followed by the first 16 bytes, in lowercase hex, of SHA-256 over a length-prefixed encoding of: the format version, old path, new path, old blob ID, new blob ID, removed lines, added lines, and an occurrence index. The exact bytes are given below.
+- **Occurrence index:** the number of earlier hunks in the same file change that remove and add exactly the same lines. It is 0 unless an identical hunk appears earlier in the same file pair.
+- **Working tree:** the head of a working-tree subject is a tree RW builds from the working tree in a temporary index, holding what `git add --all` would stage: tracked files as they are on disk, plus untracked files that are not ignored. Its blob IDs are therefore the ones a commit of the same content would have. The user's index, HEAD and refs are untouched.
 - **Scope:** an ID is exact for one revision pair. Following lines across revisions is the job of brains and comment re-anchoring, which match on content (D-20).
+
+**Encoding.** All integers are unsigned, 64 bits, big-endian.
+
+```text
+id       = "h1_" + hex(first 16 bytes of SHA-256(preimage))
+preimage = str("h1") str(old_path) str(new_path) str(old_blob) str(new_blob)
+           list(removed) list(added) u64(occurrence)
+str(b)   = u64(length of b in bytes) b
+list(xs) = u64(number of items) str(x) for each x
+```
+
+| Field | Bytes |
+| --- | --- |
+| `"h1"` | The format version, in ASCII. |
+| `old_path`, `new_path` | The path at base and at head, as git stores it: raw bytes, `/` separators, no quoting. Empty for the side an added or deleted file does not have. They differ for a rename or copy. |
+| `old_blob`, `new_blob` | The blob ID at base and at head, as lowercase hex in ASCII: 40 characters in a SHA-1 repository, 64 in a SHA-256 one. Empty for a missing side. For a submodule, the commit it points at. |
+| `removed`, `added` | The lines the hunk removes and the lines it adds, each list in file order, each line with its terminator. A hunk that merges several blocks lists all their lines; the unchanged lines between them are left out. |
+| `occurrence` | The occurrence index. |
+
+A worked example, which the tests check against a value computed outside RW. The file `src/a.txt` keeps its path, its blob ID goes from forty `1`s to forty `2`s, and one hunk removes `b\n` and adds `B\n` and `c\n`:
+
+```text
+0000000000000002 6831                         "h1"
+0000000000000009 7372632f612e747874           "src/a.txt"
+0000000000000009 7372632f612e747874           "src/a.txt"
+0000000000000028 31 (40 times)                old blob ID
+0000000000000028 32 (40 times)                new blob ID
+0000000000000001 0000000000000002 620a        removed: "b\n"
+0000000000000002 0000000000000002 420a        added:   "B\n"
+                 0000000000000002 630a                 "c\n"
+0000000000000000                              occurrence
+
+SHA-256 = fe719e5790a33335eae9e8c88b173eae92eec22d3d89d757c9f39be23542e1d2
+id      = h1_fe719e5790a33335eae9e8c88b173eae
+```
+
+**Renames and copies.** Pairing decides which lines a hunk removes and adds, so it is part of the format.
+
+- **Destinations** are the files a subject adds. **Rename sources** are the files it deletes. **Copy sources** are the files it deletes or modifies, as with `git diff -C`; an unmodified file is never a source.
+- **Similarity.** Two files with the same blob ID are 100% similar. Otherwise, similarity is the number of bytes in the lines the two files share, divided by the size in bytes of the larger file. Lines are shared as multisets: a line that appears twice in one file and three times in the other is shared twice. Two files pair when this is at least 50%; the percentage RW reports is rounded down.
+- **What can pair.** Only regular files that are text on both sides are compared line by line. Binary files and symbolic links pair only when their blob IDs are equal, and only with their own kind. Empty files and submodules never pair.
+- **Renames first.** Every deleted file is scored against every added file. Pairs are taken best score first, and each file is used once. Ties go to the smaller source path, then the smaller destination path, comparing bytes.
+- **Then copies.** Each added file still unpaired takes its best-scoring source among the deleted and modified files, with ties going to the smaller source path. A source can be copied any number of times, including a deleted file that was renamed elsewhere.
+- **Limit.** Line-by-line scoring is skipped for a step when it would score more than 1,000,000 pairs: deleted × added files for renames, and (deleted + modified) × remaining added files for copies. Files with equal blob IDs still pair.
+- **Result.** A rename replaces its deleted and added entries with one file change; a copy leaves its source's own entry in place. Either way the destination is diffed against the source's content at base, and a pair with equal blob IDs is one hunk with no lines.
 
 ### Map format v0
 

@@ -1,7 +1,7 @@
 # Build output
 /target/
 node_modules/
-/web/dist/
+# web/dist/ has its own .gitignore, so the directory always exists.
 
 # Test and tool scratch
 *.snap.new

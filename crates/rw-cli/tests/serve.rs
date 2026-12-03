@@ -1,0 +1,215 @@
+//! `rw serve`, end to end: start the binary, sign in with the link it prints,
+//! and fetch a diff over HTTP (D-07, D-27; M0 exit: "`rw serve` shows the
+//! working-tree diff").
+
+#[path = "../../rw-core/tests/support/mod.rs"]
+mod support;
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+
+/// A running `rw serve`, stopped when dropped.
+struct Serving {
+    child: Child,
+    /// `127.0.0.1:<port>`
+    address: String,
+    /// The path and query of the one-time link.
+    link: String,
+}
+
+impl Drop for Serving {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn serve(directory: &Path, arguments: &[&str]) -> Serving {
+    let nowhere = directory.join("no-such-config-home");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_rw"));
+    for (name, _) in std::env::vars() {
+        if name.starts_with("RW_") || name.starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    let mut child = command
+        .arg("-C")
+        .arg(directory)
+        .arg("serve")
+        .args(arguments)
+        .env("HOME", &nowhere)
+        .env("XDG_CONFIG_HOME", &nowhere)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("rw starts");
+
+    // The first line on stdout is the one-time link.
+    let mut first_line = String::new();
+    BufReader::new(child.stdout.take().expect("stdout is piped"))
+        .read_line(&mut first_line)
+        .expect("rw prints its link");
+    let url = first_line.trim();
+    let rest = url.strip_prefix("http://").unwrap_or_else(|| panic!("not a link: {url:?}"));
+    let (address, path) = rest.split_once('/').expect("a path after the address");
+    Serving { child, address: address.to_owned(), link: format!("/{path}") }
+}
+
+struct Reply {
+    status: u16,
+    head: String,
+    body: String,
+}
+
+/// One HTTP/1.1 request over a fresh connection.
+fn http(address: &str, request: &str) -> Reply {
+    let mut stream = TcpStream::connect(address).expect("the server accepts connections");
+    stream.set_read_timeout(Some(Duration::from_secs(30))).expect("a timeout can be set");
+    stream.write_all(request.as_bytes()).expect("writable");
+    let mut bytes = Vec::new();
+    stream.read_to_end(&mut bytes).expect("readable");
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    let status = head.split(' ').nth(1).and_then(|code| code.parse().ok()).expect("a status line");
+    Reply { status, head: head.to_ascii_lowercase(), body: body.to_owned() }
+}
+
+fn get(serving: &Serving, path: &str, cookie: Option<&str>) -> Reply {
+    let cookie = cookie.map(|cookie| format!("Cookie: {cookie}\r\n")).unwrap_or_default();
+    http(
+        &serving.address,
+        &format!(
+            "GET {path} HTTP/1.1\r\nHost: {}\r\n{cookie}Connection: close\r\n\r\n",
+            serving.address
+        ),
+    )
+}
+
+fn rpc(serving: &Serving, cookie: &str, body: &str) -> Reply {
+    http(
+        &serving.address,
+        &format!(
+            "POST /rpc HTTP/1.1\r\nHost: {host}\r\nOrigin: http://{host}\r\nCookie: {cookie}\r\n\
+             Content-Type: application/json\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}",
+            host = serving.address,
+            length = body.len(),
+        ),
+    )
+}
+
+/// Signs in with the one-time link and returns the session cookie.
+fn sign_in(serving: &Serving) -> String {
+    let reply = get(serving, &serving.link, None);
+    assert_eq!(reply.status, 200, "{}", reply.head);
+    reply
+        .head
+        .lines()
+        .find_map(|line| line.strip_prefix("set-cookie: "))
+        .expect("signing in sets a cookie")
+        .split(';')
+        .next()
+        .expect("a name=value pair")
+        .to_owned()
+}
+
+#[test]
+fn serves_the_working_tree_diff_to_a_signed_in_browser() {
+    let built = support::build("worktree");
+    let serving = serve(&built.root, &[]);
+    assert!(
+        serving.address.starts_with("127.0.0.1:"),
+        "D-27: loopback only, got {}",
+        serving.address
+    );
+
+    // Nothing without signing in.
+    assert_eq!(get(&serving, "/", None).status, 401);
+
+    let cookie = sign_in(&serving);
+    let port = serving.address.rsplit(':').next().expect("a port");
+    assert!(cookie.starts_with(&format!("rw_session_{port}=")), "{cookie}");
+
+    // The page.
+    let page = get(&serving, "/", Some(&cookie));
+    assert_eq!(page.status, 200);
+    assert!(page.head.contains("content-type: text/html"));
+    assert!(page.head.contains("content-security-policy: default-src 'none'"));
+
+    // The diff the page asks for: the same document `rw diff --json` prints.
+    let reply = rpc(&serving, &cookie, r#"{"jsonrpc":"2.0","id":1,"method":"subject.hunks"}"#);
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let response: serde_json::Value = serde_json::from_str(&reply.body).expect("JSON");
+    let golden =
+        std::fs::read_to_string(support::fixtures_dir().join("worktree/golden/worktree.json"))
+            .expect("the golden file exists");
+    let golden: serde_json::Value = serde_json::from_str(&golden).expect("JSON");
+    assert_eq!(response["result"], golden);
+
+    // The link is spent.
+    assert_eq!(get(&serving, &serving.link, None).status, 403);
+}
+
+#[test]
+fn each_request_sees_the_working_tree_as_it_is_now() {
+    let built = support::build("worktree");
+    let serving = serve(&built.root, &[]);
+    let cookie = sign_in(&serving);
+    let paths = || -> Vec<String> {
+        let reply = rpc(&serving, &cookie, r#"{"jsonrpc":"2.0","id":1,"method":"subject.hunks"}"#);
+        let response: serde_json::Value = serde_json::from_str(&reply.body).expect("JSON");
+        response["result"]["files"]
+            .as_array()
+            .expect("files")
+            .iter()
+            .filter_map(|file| file["newPath"].as_str().map(str::to_owned))
+            .collect()
+    };
+
+    assert!(!paths().contains(&"written-later.txt".to_owned()));
+    std::fs::write(built.root.join("written-later.txt"), "new\n").expect("writable");
+    assert!(paths().contains(&"written-later.txt".to_owned()), "a reload shows new work");
+}
+
+#[test]
+fn serves_another_subject_on_a_chosen_port() {
+    let built = support::build("subjects");
+    let work = built.root.join("work");
+    // Find a free port, then ask for it. Another process could take it in
+    // between; that is rare enough for a test.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .expect("a free port")
+        .port();
+    let serving = serve(&work, &["feature", "--port", &port.to_string(), "--no-open"]);
+    assert_eq!(serving.address, format!("127.0.0.1:{port}"));
+
+    let cookie = sign_in(&serving);
+    let reply = rpc(&serving, &cookie, r#"{"jsonrpc":"2.0","id":1,"method":"subject.resolve"}"#);
+    let response: serde_json::Value = serde_json::from_str(&reply.body).expect("JSON");
+    assert_eq!(response["result"]["kind"], "branch");
+    assert_eq!(response["result"]["head"]["name"], "feature");
+}
+
+#[test]
+fn a_bad_subject_fails_before_the_server_starts() {
+    let built = support::build("subjects");
+    let output = Command::new(env!("CARGO_BIN_EXE_rw"))
+        .arg("-C")
+        .arg(built.root.join("work"))
+        .args(["serve", "no-such-branch"])
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .output()
+        .expect("rw runs");
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty(), "no link is printed");
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("no branch or revision named `no-such-branch`")
+    );
+}

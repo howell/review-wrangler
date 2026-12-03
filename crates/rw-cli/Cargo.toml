@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 rw-core.workspace = true
 rw-protocol.workspace = true
+rw-server.workspace = true
 
 clap.workspace = true
 serde.workspace = true

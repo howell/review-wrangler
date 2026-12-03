@@ -11,9 +11,14 @@ publish = false
 [workspace.dependencies]
 rw-core = { path = "crates/rw-core" }
 rw-protocol = { path = "crates/rw-protocol" }
+rw-server = { path = "crates/rw-server" }
 
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
 clap = { version = "4.6.10", features = ["derive"] }
+getrandom = "0.4.3"
+http-body-util = "0.1.5"
 insta = "1.49.0"
+rust-embed = { version = "8.14.0", features = ["debug-embed"] }
 
 # Hunk IDs depend on this crate's exact output (D-12). Upgrading it is a hunk
 # format change unless every golden ID in fixtures/ stays the same.
@@ -24,7 +29,9 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
+tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal"] }
 toml = "1.2.3"
+tower = { version = "0.5.3", features = ["util"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

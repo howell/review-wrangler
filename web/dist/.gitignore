@@ -1,0 +1,4 @@
+# Build output. crates/rw-server embeds dist/app/ in the rw binary and watches
+# this directory for changes, so the directory itself is kept in git.
+*
+!.gitignore

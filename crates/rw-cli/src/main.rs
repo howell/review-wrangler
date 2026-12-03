@@ -8,6 +8,7 @@ mod context;
 mod doctor;
 mod error;
 mod render;
+mod serve;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -39,6 +40,7 @@ fn run(cli: &Cli) -> Result<ExitCode> {
     match &cli.command {
         Command::Diff(args) => diff(directory, args)?,
         Command::Hunks(args) => hunks(directory, args)?,
+        Command::Serve(args) => serve::run(directory, args)?,
         Command::Doctor(args) => {
             if !doctor::run(directory, args)? {
                 return Ok(ExitCode::FAILURE);

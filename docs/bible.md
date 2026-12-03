@@ -803,7 +803,13 @@ text = ['[A-Z]+-[0-9]+']
 
 ### Local protocol
 
-JSON-RPC 2.0 over HTTP, with server events over a WebSocket.
+JSON-RPC 2.0 over HTTP, with server events over a WebSocket. The WebSocket arrives with the first events, in M1.
+
+- **`POST /rpc`** takes one JSON-RPC request with `Content-Type: application/json`; batches are refused. A failure of the protocol or of the operation is a JSON-RPC error in a 200 response: the standard codes, plus `-32000` when RW could not carry the request out, with the reason as its message. HTTP status codes are for the transport: 401 without a session, 403 for a refused Host or Origin, 415 for another content type.
+- **`GET /auth?token=…`** swaps the one-time token for the session cookie (D-27). The cookie is named `rw_session_<port>`, so two servers on one machine keep separate sessions.
+- **Anything else** is a file of the embedded web app. A binary built without the app serves a page that says how to build it.
+- **Every request** must name a loopback host (`127.0.0.1`, `localhost` or `[::1]`, on any port, so SSH port forwarding works), must not carry another origin, and except for `/auth` must carry the session cookie.
+- The methods' params and results are defined in `crates/rw-protocol`. `subject.resolve` and `subject.hunks` take an optional `spec` and `base`; without a `spec` they answer for the subject `rw serve` was started with, resolved afresh on each call.
 
 | Method | Purpose | Milestone |
 | --- | --- | --- |

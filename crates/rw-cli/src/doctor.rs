@@ -155,6 +155,17 @@ pub fn examine(directory: &Path, get: &dyn Fn(&str) -> Option<String>) -> Report
         }
     }
 
+    if rw_server::web_app_is_embedded() {
+        add("web app", Status::Ok, "embedded in this binary".to_owned());
+    } else {
+        add(
+            "web app",
+            Status::Warning,
+            "this rw was built without its web app, so `rw serve` shows a placeholder. Build with `mise run build`"
+                .to_owned(),
+        );
+    }
+
     Report {
         rw_version: env!("CARGO_PKG_VERSION"),
         hunk_format: HUNK_FORMAT,

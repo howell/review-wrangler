@@ -3,8 +3,8 @@
 use std::path::{Path, PathBuf};
 
 use rw_core::Git;
-use rw_core::config::{self, Layer, RepoConfigFrom};
-use rw_core::subject;
+use rw_core::config::{self, Config, Layer, RepoConfigFrom};
+use rw_core::subject::{self, ResolveOptions};
 use rw_protocol::{RevisionKind, Subject, SubjectKind, SubjectSpec};
 
 use crate::cli::SubjectArgs;
@@ -27,6 +27,9 @@ pub fn start_directory(directory: Option<&Path>) -> Result<PathBuf> {
 #[derive(Debug)]
 pub struct Resolved {
     pub git: Git,
+    pub config: Config,
+    pub spec: SubjectSpec,
+    pub options: ResolveOptions,
     pub subject: Subject,
 }
 
@@ -38,21 +41,26 @@ pub fn resolve(directory: Option<&Path>, args: &SubjectArgs, mut flags: Layer) -
     let spec = subject::parse_subject(args.subject.as_deref(), args.pr)?;
     flags.remote = args.remote.clone();
 
-    let subject = match spec {
+    let (config, options, subject) = match spec {
         // A pull request is someone else's change. It is resolved with the
-        // user's own settings only: the repository's settings would come from
-        // its base, never from its head or the working tree (D-10), and no
-        // setting that M0 reads after resolution lives there.
+        // user's own settings only. The repository's settings then come from
+        // its base, never from its head or the working tree (D-10).
         SubjectSpec::Pr { .. } => {
             let own = config::load(&flags, &env, None, &RepoConfigFrom::WorkTree)?.config;
-            subject::resolve(&git, &spec, &own.resolve_options(args.base.clone()))?
+            let options = own.resolve_options(args.base.clone());
+            let subject = subject::resolve(&git, &spec, &options)?;
+            let from_base = RepoConfigFrom::Revision(subject.base.id.clone());
+            let config = config::load(&flags, &env, Some(&git), &from_base)?.config;
+            (config, options, subject)
         }
         _ => {
             let config = config::load(&flags, &env, Some(&git), &RepoConfigFrom::WorkTree)?.config;
-            subject::resolve(&git, &spec, &config.resolve_options(args.base.clone()))?
+            let options = config.resolve_options(args.base.clone());
+            let subject = subject::resolve(&git, &spec, &options)?;
+            (config, options, subject)
         }
     };
-    Ok(Resolved { git, subject })
+    Ok(Resolved { git, config, spec, options, subject })
 }
 
 /// A subject in words, such as "feature (7e0a93f) against its merge base 3bea1cb".

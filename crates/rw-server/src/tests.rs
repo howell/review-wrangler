@@ -1,0 +1,570 @@
+//! The server's security checks and its JSON-RPC methods, exercised through
+//! the router (Testing RW itself → Security: "Server rejects bad Host, Origin
+//! or token").
+
+#[path = "../../rw-core/tests/support/mod.rs"]
+mod support;
+
+use axum::Router;
+use axum::body::Body;
+use axum::http::{HeaderMap, Method, Request, StatusCode, header};
+use http_body_util::BodyExt;
+use rw_core::Git;
+use rw_core::subject::ResolveOptions;
+use rw_protocol::SubjectSpec;
+use serde_json::{Value, json};
+use tower::ServiceExt;
+
+use crate::{CONTENT_SECURITY_POLICY, ServeOptions, Server, router};
+
+const PORT: u16 = 4000;
+const HOST: &str = "127.0.0.1:4000";
+const ORIGIN: &str = "http://127.0.0.1:4000";
+
+/// A router over a fixture repository, and the one-time token for it.
+struct Harness {
+    router: Router,
+    token: String,
+    _built: support::Built,
+}
+
+struct Reply {
+    status: StatusCode,
+    headers: HeaderMap,
+    body: String,
+}
+
+impl Reply {
+    fn json(&self) -> Value {
+        serde_json::from_str(&self.body)
+            .unwrap_or_else(|error| panic!("not JSON ({error}): {}", self.body))
+    }
+}
+
+impl Harness {
+    fn new(fixture: &str, repository: &str, spec: SubjectSpec) -> Self {
+        let built = support::build(fixture);
+        let git = Git::discover(built.root.join(repository)).expect("the fixture is a repository");
+        let options = ServeOptions { git, spec, resolve: ResolveOptions::default(), port: PORT };
+        let (router, token) = router(options, PORT);
+        Self { router, token, _built: built }
+    }
+
+    fn worktree() -> Self {
+        Self::new("worktree", "", SubjectSpec::Worktree)
+    }
+
+    async fn send(&self, request: Request<Body>) -> Reply {
+        let response = self.router.clone().oneshot(request).await.expect("the router never fails");
+        let (parts, body) = response.into_parts();
+        let bytes = body.collect().await.expect("the body can be read").to_bytes();
+        Reply {
+            status: parts.status,
+            headers: parts.headers,
+            body: String::from_utf8_lossy(&bytes).into_owned(),
+        }
+    }
+
+    /// Opens the one-time link and returns the session cookie it sets.
+    async fn sign_in(&self) -> String {
+        let reply = self
+            .send(get(&format!("/auth?token={}", self.token)).body(Body::empty()).expect("valid"))
+            .await;
+        assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+        let cookie = reply.headers[header::SET_COOKIE].to_str().expect("an ASCII cookie");
+        cookie.split(';').next().expect("a name=value pair").to_owned()
+    }
+
+    /// Calls a JSON-RPC method the way the web app does.
+    async fn rpc(&self, cookie: &str, body: Value) -> Reply {
+        self.send(post_json(cookie, &body.to_string())).await
+    }
+}
+
+/// A GET with a good Host header.
+fn get(uri: &str) -> axum::http::request::Builder {
+    Request::builder().method(Method::GET).uri(uri).header(header::HOST, HOST)
+}
+
+fn post_json(cookie: &str, body: &str) -> Request<Body> {
+    Request::builder()
+        .method(Method::POST)
+        .uri("/rpc")
+        .header(header::HOST, HOST)
+        .header(header::ORIGIN, ORIGIN)
+        .header("sec-fetch-site", "same-origin")
+        .header(header::COOKIE, cookie)
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_owned()))
+        .expect("a valid request")
+}
+
+fn call(id: u64, method: &str, params: Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params })
+}
+
+// --- Signing in ------------------------------------------------------------
+
+#[tokio::test]
+async fn the_one_time_link_sets_a_strict_http_only_cookie() {
+    let harness = Harness::worktree();
+    let reply = harness
+        .send(get(&format!("/auth?token={}", harness.token)).body(Body::empty()).expect("valid"))
+        .await;
+
+    assert_eq!(reply.status, StatusCode::OK);
+    let cookie = reply.headers[header::SET_COOKIE].to_str().expect("ASCII");
+    assert!(cookie.starts_with("rw_session_4000="), "{cookie}");
+    for attribute in ["HttpOnly", "SameSite=Strict", "Path=/"] {
+        assert!(cookie.split("; ").any(|part| part == attribute), "{cookie} lacks {attribute}");
+    }
+    // The page moves on by itself, so the cookie is sent even when the link
+    // was clicked on another site.
+    assert!(reply.body.contains("http-equiv=\"refresh\" content=\"0;url=/\""), "{}", reply.body);
+    // The token must not leak onward in a Referer header.
+    assert_eq!(reply.headers["referrer-policy"], "no-referrer");
+}
+
+#[tokio::test]
+async fn the_token_works_once() {
+    let harness = Harness::worktree();
+    let link = format!("/auth?token={}", harness.token);
+    let cookie = harness.sign_in().await;
+
+    // Someone who finds the link later gets nothing.
+    let replay = harness.send(get(&link).body(Body::empty()).expect("valid")).await;
+    assert_eq!(replay.status, StatusCode::FORBIDDEN);
+    assert!(!replay.headers.contains_key(header::SET_COOKIE));
+
+    // The browser that is already signed in can open it again harmlessly.
+    let again = harness
+        .send(get(&link).header(header::COOKIE, &cookie).body(Body::empty()).expect("valid"))
+        .await;
+    assert_eq!(again.status, StatusCode::OK);
+    assert!(!again.headers.contains_key(header::SET_COOKIE));
+}
+
+#[tokio::test]
+async fn a_wrong_or_missing_token_is_refused_and_does_not_use_up_the_real_one() {
+    let harness = Harness::worktree();
+    for uri in ["/auth?token=0000", "/auth?token=", "/auth", "/auth?other=1"] {
+        let reply = harness.send(get(uri).body(Body::empty()).expect("valid")).await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "{uri}");
+        assert!(!reply.headers.contains_key(header::SET_COOKIE), "{uri}");
+    }
+    harness.sign_in().await;
+}
+
+#[tokio::test]
+async fn nothing_is_served_without_a_session() {
+    let harness = Harness::worktree();
+    for request in [
+        get("/").body(Body::empty()).expect("valid"),
+        get("/assets/anything.js").body(Body::empty()).expect("valid"),
+        post_json("", &call(1, "subject.hunks", json!({})).to_string()),
+        post_json("rw_session_4000=made-up", &call(1, "subject.hunks", json!({})).to_string()),
+    ] {
+        let uri = request.uri().clone();
+        let reply = harness.send(request).await;
+        assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{uri}");
+        assert!(reply.body.contains("rw serve"), "the refusal says what to do: {}", reply.body);
+    }
+}
+
+// --- Host and Origin -------------------------------------------------------
+
+#[tokio::test]
+async fn a_host_that_is_not_loopback_is_refused_even_with_a_session() {
+    // DNS rebinding: the browser thinks it is talking to the attacker's name.
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+    for host in [
+        "evil.example",
+        "evil.example:4000",
+        "127.0.0.1.evil.example",
+        "localhost.evil.example:4000",
+        "",
+    ] {
+        let request = Request::builder()
+            .uri("/")
+            .header(header::HOST, host)
+            .header(header::COOKIE, &cookie)
+            .body(Body::empty())
+            .expect("valid");
+        let reply = harness.send(request).await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "Host: {host}");
+    }
+
+    let no_host = Request::builder()
+        .uri("/")
+        .header(header::COOKIE, &cookie)
+        .body(Body::empty())
+        .expect("valid");
+    assert_eq!(harness.send(no_host).await.status, StatusCode::BAD_REQUEST);
+
+    let two_hosts = Request::builder()
+        .uri("/")
+        .header(header::HOST, HOST)
+        .header(header::HOST, "evil.example")
+        .header(header::COOKIE, &cookie)
+        .body(Body::empty())
+        .expect("valid");
+    assert_eq!(harness.send(two_hosts).await.status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn loopback_names_are_accepted_on_any_port() {
+    // An SSH port forward reaches the server as localhost on another port.
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+    for host in ["127.0.0.1:4000", "127.0.0.1", "localhost:9999", "LocalHost:4000", "[::1]:4000"] {
+        let request = Request::builder()
+            .uri("/")
+            .header(header::HOST, host)
+            .header(header::COOKIE, &cookie)
+            .body(Body::empty())
+            .expect("valid");
+        assert_eq!(harness.send(request).await.status, StatusCode::OK, "Host: {host}");
+    }
+}
+
+#[tokio::test]
+async fn requests_from_another_origin_are_refused_even_with_a_session() {
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+    let with_origin = |origin: &str| {
+        Request::builder()
+            .method(Method::POST)
+            .uri("/rpc")
+            .header(header::HOST, HOST)
+            .header(header::ORIGIN, origin)
+            .header(header::COOKIE, &cookie)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(call(1, "subject.resolve", json!({})).to_string()))
+            .expect("valid")
+    };
+
+    for origin in [
+        "http://evil.example",
+        "https://evil.example",
+        "null",
+        "https://127.0.0.1:4000", // another scheme
+        "http://127.0.0.1:4001",  // another port: another origin
+        "http://localhost:4000",  // not the name this request used
+        "http://127.0.0.1:4000.evil.example",
+    ] {
+        let reply = harness.send(with_origin(origin)).await;
+        assert_eq!(reply.status, StatusCode::FORBIDDEN, "Origin: {origin}");
+    }
+    assert_eq!(harness.send(with_origin(ORIGIN)).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn requests_the_browser_marks_as_cross_site_are_refused() {
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+    let from_site = |site: &str, uri: &str| {
+        get(uri)
+            .header("sec-fetch-site", site)
+            .header(header::COOKIE, &cookie)
+            .body(Body::empty())
+            .expect("valid")
+    };
+
+    for site in ["cross-site", "same-site"] {
+        assert_eq!(
+            harness.send(from_site(site, "/")).await.status,
+            StatusCode::FORBIDDEN,
+            "{site}"
+        );
+    }
+    for site in ["same-origin", "none"] {
+        assert_eq!(harness.send(from_site(site, "/")).await.status, StatusCode::OK, "{site}");
+    }
+    // The sign-in link may be clicked anywhere; the token is what protects it.
+    let harness = Harness::worktree();
+    let link = format!("/auth?token={}", harness.token);
+    assert_eq!(harness.send(from_site("cross-site", &link)).await.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn there_is_no_cors() {
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+
+    // A preflight is never answered with permission.
+    let preflight = Request::builder()
+        .method(Method::OPTIONS)
+        .uri("/rpc")
+        .header(header::HOST, HOST)
+        .header(header::ORIGIN, "http://evil.example")
+        .header("access-control-request-method", "POST")
+        .body(Body::empty())
+        .expect("valid");
+    let reply = harness.send(preflight).await;
+    assert!(!reply.status.is_success(), "{}", reply.status);
+    assert!(!reply.headers.keys().any(|name| name.as_str().starts_with("access-control-")));
+
+    // Nor does any ordinary response carry CORS headers.
+    let reply = harness.rpc(&cookie, call(1, "subject.resolve", json!({}))).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert!(!reply.headers.keys().any(|name| name.as_str().starts_with("access-control-")));
+}
+
+#[tokio::test]
+async fn every_response_carries_the_security_headers() {
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+    let replies = [
+        harness
+            .send(get("/").header(header::COOKIE, &cookie).body(Body::empty()).expect("valid"))
+            .await,
+        harness.send(get("/").body(Body::empty()).expect("valid")).await, // 401
+        harness
+            .send(
+                get("/missing.js")
+                    .header(header::COOKIE, &cookie)
+                    .body(Body::empty())
+                    .expect("valid"),
+            )
+            .await,
+        harness.send(get("/auth?token=wrong").body(Body::empty()).expect("valid")).await, // 403
+        harness.rpc(&cookie, call(1, "subject.resolve", json!({}))).await,
+    ];
+    for reply in &replies {
+        assert_eq!(
+            reply.headers["content-security-policy"], CONTENT_SECURITY_POLICY,
+            "{}",
+            reply.status
+        );
+        assert_eq!(reply.headers["x-content-type-options"], "nosniff");
+        assert_eq!(reply.headers["x-frame-options"], "DENY");
+        assert_eq!(reply.headers["referrer-policy"], "no-referrer");
+        assert_eq!(reply.headers["cache-control"], "no-store");
+    }
+}
+
+// --- JSON-RPC --------------------------------------------------------------
+
+#[tokio::test]
+async fn subject_hunks_returns_the_served_subjects_diff() {
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+
+    let reply = harness.rpc(&cookie, call(7, "subject.hunks", Value::Null)).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert!(
+        reply.headers[header::CONTENT_TYPE]
+            .to_str()
+            .expect("ASCII")
+            .starts_with("application/json")
+    );
+    let response = reply.json();
+    assert_eq!(response["jsonrpc"], "2.0");
+    assert_eq!(response["id"], 7);
+    assert!(response.get("error").is_none(), "{response}");
+
+    // The result is the same document `rw diff --json` prints, pinned in the golden corpus.
+    let golden =
+        std::fs::read_to_string(support::fixtures_dir().join("worktree/golden/worktree.json"))
+            .expect("the golden file exists");
+    let golden: Value = serde_json::from_str(&golden).expect("JSON");
+    assert_eq!(response["result"], golden);
+}
+
+#[tokio::test]
+async fn subject_resolve_returns_revisions_without_hunks() {
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+    let response = harness.rpc(&cookie, call(1, "subject.resolve", json!({}))).await.json();
+    let subject = &response["result"];
+    assert_eq!(subject["kind"], "worktree");
+    assert_eq!(subject["head"]["kind"], "tree");
+    assert_eq!(subject["base"]["name"], "main");
+    assert!(subject.get("files").is_none());
+}
+
+#[tokio::test]
+async fn a_request_can_name_another_subject_and_base() {
+    let harness = Harness::new("subjects", "work", SubjectSpec::Worktree);
+    let cookie = harness.sign_in().await;
+    let paths = |response: &Value| -> Vec<String> {
+        response["result"]["files"]
+            .as_array()
+            .unwrap_or_else(|| panic!("no files in {response}"))
+            .iter()
+            .map(|file| file["newPath"].as_str().expect("a path").to_owned())
+            .collect()
+    };
+
+    let spec = json!({ "spec": { "kind": "branch", "name": "feature" } });
+    let response = harness.rpc(&cookie, call(1, "subject.hunks", spec)).await.json();
+    assert_eq!(paths(&response), ["app.txt", "feature.txt"]);
+
+    let spec = json!({ "spec": { "kind": "branch", "name": "main" }, "base": "feature" });
+    let response = harness.rpc(&cookie, call(2, "subject.hunks", spec)).await.json();
+    assert_eq!(paths(&response), ["shared.txt"]);
+
+    let spec = json!({ "spec": { "kind": "range", "base": "feature", "head": "main" } });
+    let response = harness.rpc(&cookie, call(3, "subject.hunks", spec)).await.json();
+    assert_eq!(paths(&response), ["shared.txt"]);
+}
+
+#[tokio::test]
+async fn protocol_errors_are_json_rpc_errors() {
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+    let error = |reply: Reply| -> (i64, Value, String) {
+        assert_eq!(reply.status, StatusCode::OK, "JSON-RPC errors travel in a 200 response");
+        let response = reply.json();
+        assert!(response.get("result").is_none(), "{response}");
+        let code = response["error"]["code"].as_i64().expect("a code");
+        let message = response["error"]["message"].as_str().expect("a message").to_owned();
+        (code, response["id"].clone(), message)
+    };
+
+    let (code, id, _) = error(harness.send(post_json(&cookie, "{not json")).await);
+    assert_eq!((code, id), (-32700, Value::Null));
+
+    let (code, id, message) =
+        error(harness.rpc(&cookie, json!([call(1, "subject.resolve", json!({}))])).await);
+    assert_eq!((code, id), (-32600, Value::Null));
+    assert!(message.contains("batch"));
+
+    let (code, id, _) = error(harness.rpc(&cookie, json!({ "jsonrpc": "2.0", "id": 5 })).await);
+    assert_eq!(
+        (code, id),
+        (-32600, json!(5)),
+        "the ID is echoed even when the request is malformed"
+    );
+
+    let (code, _, _) = error(
+        harness
+            .rpc(&cookie, json!({ "jsonrpc": "1.0", "id": 1, "method": "subject.resolve" }))
+            .await,
+    );
+    assert_eq!(code, -32600);
+
+    let (code, id, message) = error(harness.rpc(&cookie, call(9, "map.get", json!({}))).await);
+    assert_eq!((code, id), (-32601, json!(9)));
+    assert!(message.contains("map.get"));
+
+    let (code, _, _) = error(
+        harness
+            .rpc(&cookie, call(1, "subject.hunks", json!({ "spec": { "kind": "telepathy" } })))
+            .await,
+    );
+    assert_eq!(code, -32602);
+
+    let unknown = json!({ "spec": { "kind": "branch", "name": "no-such-branch" } });
+    let (code, id, message) =
+        error(harness.rpc(&cookie, call("abc".len() as u64, "subject.hunks", unknown)).await);
+    assert_eq!((code, id), (-32000, json!(3)));
+    assert_eq!(message, "no branch or revision named `no-such-branch`");
+}
+
+#[tokio::test]
+async fn string_ids_are_echoed() {
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+    let request = json!({ "jsonrpc": "2.0", "id": "req-1", "method": "subject.resolve" });
+    assert_eq!(harness.rpc(&cookie, request).await.json()["id"], "req-1");
+}
+
+#[tokio::test]
+async fn rpc_accepts_only_json_posts() {
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+
+    // A cross-site form can send text/plain without a preflight. It gets nowhere.
+    let form = Request::builder()
+        .method(Method::POST)
+        .uri("/rpc")
+        .header(header::HOST, HOST)
+        .header(header::COOKIE, &cookie)
+        .header(header::CONTENT_TYPE, "text/plain")
+        .body(Body::from(call(1, "subject.resolve", json!({})).to_string()))
+        .expect("valid");
+    assert_eq!(harness.send(form).await.status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+
+    let get_rpc = get("/rpc").header(header::COOKIE, &cookie).body(Body::empty()).expect("valid");
+    assert_eq!(harness.send(get_rpc).await.status, StatusCode::METHOD_NOT_ALLOWED);
+}
+
+// --- The web app -----------------------------------------------------------
+
+#[tokio::test]
+async fn the_app_or_its_placeholder_is_served_at_the_root() {
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+
+    let reply = harness
+        .send(get("/").header(header::COOKIE, &cookie).body(Body::empty()).expect("valid"))
+        .await;
+    assert_eq!(reply.status, StatusCode::OK);
+    assert!(reply.headers[header::CONTENT_TYPE].to_str().expect("ASCII").starts_with("text/html"));
+    if crate::web_app_is_embedded() {
+        assert!(reply.body.contains("<div id=\"root\">"), "{}", reply.body);
+        // The policy allows no inline script, so the page must have none.
+        assert!(!reply.body.contains("<script>"), "{}", reply.body);
+    } else {
+        assert!(reply.body.contains("built without its web app"), "{}", reply.body);
+    }
+
+    let missing =
+        get("/no-such-file.js").header(header::COOKIE, &cookie).body(Body::empty()).expect("valid");
+    assert_eq!(harness.send(missing).await.status, StatusCode::NOT_FOUND);
+
+    let post_root = Request::builder()
+        .method(Method::POST)
+        .uri("/")
+        .header(header::HOST, HOST)
+        .header(header::COOKIE, &cookie)
+        .body(Body::empty())
+        .expect("valid");
+    assert_eq!(harness.send(post_root).await.status, StatusCode::METHOD_NOT_ALLOWED);
+}
+
+// --- Over a real socket ----------------------------------------------------
+
+#[tokio::test]
+async fn the_server_listens_on_loopback_and_speaks_http() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let built = support::build("worktree");
+    let git = Git::discover(&built.root).expect("a repository");
+    let options = ServeOptions {
+        git,
+        spec: SubjectSpec::Worktree,
+        resolve: ResolveOptions::default(),
+        port: 0,
+    };
+    let server = Server::bind(options).await.expect("a free port");
+    let address = server.address();
+    assert!(address.ip().is_loopback(), "D-27: bind to 127.0.0.1, got {address}");
+    assert_ne!(address.port(), 0);
+    let link = server.open_url();
+    assert!(link.starts_with(&format!("http://{address}/auth?token=")), "{link}");
+
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let running = tokio::spawn(server.run(async {
+        let _ = stopped.await;
+    }));
+
+    let path = link.strip_prefix(&format!("http://{address}")).expect("a path");
+    let mut stream =
+        tokio::net::TcpStream::connect(address).await.expect("the server accepts connections");
+    let request = format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).await.expect("writable");
+    let mut response = String::new();
+    stream.read_to_string(&mut response).await.expect("readable");
+    assert!(response.starts_with("HTTP/1.1 200 OK\r\n"), "{response}");
+    assert!(
+        response
+            .to_ascii_lowercase()
+            .contains(&format!("set-cookie: rw_session_{}=", address.port()))
+    );
+
+    stop.send(()).expect("the server is still running");
+    running.await.expect("the server task finishes").expect("the server stops cleanly");
+}

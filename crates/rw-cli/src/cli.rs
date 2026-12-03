@@ -22,6 +22,8 @@ pub enum Command {
     Diff(DiffArgs),
     /// List the subject's hunks and their IDs
     Hunks(HunksArgs),
+    /// Start the local server and show the subject's diff in a browser
+    Serve(ServeArgs),
     /// Check the setup rw depends on, and optionally write a diagnostic bundle
     Doctor(DoctorArgs),
 }
@@ -66,6 +68,24 @@ pub struct HunksArgs {
     /// Print the hunks as JSON, without their lines
     #[arg(long)]
     pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ServeArgs {
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// The port to listen on, on 127.0.0.1 [default: any free port]
+    #[arg(long, value_name = "PORT")]
+    pub port: Option<u16>,
+
+    /// Open the sign-in link in the default browser
+    #[arg(long, overrides_with = "no_open")]
+    pub open: bool,
+
+    /// Do not open a browser, even if config says to
+    #[arg(long, overrides_with = "open")]
+    pub no_open: bool,
 }
 
 #[derive(Debug, Args)]

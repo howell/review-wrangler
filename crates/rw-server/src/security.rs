@@ -17,10 +17,18 @@ use crate::AppState;
 
 /// What the embedded app may load and run: its own scripts, styles, images
 /// and fonts, and requests back to this server. Nothing from anywhere else,
-/// nothing inline, no `eval`, no WebAssembly, and no framing.
-pub const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
-     img-src 'self' data:; font-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; \
-     form-action 'none'; frame-ancestors 'none'";
+/// no inline scripts, no `eval`, no WebAssembly, and no framing.
+///
+/// `style-src 'unsafe-inline'` is the one relaxation, and it was found
+/// necessary by loading the page in a browser. The diff renderer,
+/// @pierre/diffs, writes `<style>` elements into the shadow roots it draws in
+/// and sets `style` attributes on highlighted tokens; it offers no nonce, and
+/// its theme styles vary, so hashes cannot cover them. Inline styles cannot
+/// run code, and with `default-src 'none'` they cannot load anything from
+/// another origin either.
+pub const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; \
+     style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; \
+     worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /// The only names this server answers to. It binds to 127.0.0.1; `localhost`
 /// and `[::1]` cover a browser on the far end of an SSH port forward.
@@ -147,10 +155,13 @@ mod tests {
         assert!(policy.starts_with("default-src 'none';"));
         assert!(policy.contains("script-src 'self';"));
         assert!(policy.contains("frame-ancestors 'none'"));
-        for forbidden in
-            ["unsafe-inline", "unsafe-eval", "wasm-unsafe-eval", "http:", "https:", "*"]
-        {
+        for forbidden in ["unsafe-eval", "wasm-unsafe-eval", "http:", "https:", "*"] {
             assert!(!policy.contains(forbidden), "the policy must not contain {forbidden}");
+        }
+        // Inline is allowed for styles only, never for scripts.
+        for directive in policy.split(';').map(str::trim) {
+            let inline = directive.contains("unsafe-inline");
+            assert_eq!(inline, directive.starts_with("style-src "), "{directive}");
         }
     }
 }

@@ -1,0 +1,141 @@
+/* The page around the diffs. The diffs themselves are drawn by @pierre/diffs. */
+
+:root {
+  color-scheme: light dark;
+  --text: #1f2328;
+  --muted: #59636e;
+  --border: #d1d9e0;
+  --surface: #f6f8fa;
+  --added: #1a7f37;
+  --removed: #cf222e;
+  font-family: system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #f0f6fc;
+    --muted: #9198a1;
+    --border: #3d444d;
+    --surface: #151b23;
+    --added: #3fb950;
+    --removed: #f85149;
+  }
+}
+
+body {
+  margin: 0;
+  color: var(--text);
+}
+
+code,
+.file-path,
+.hunk-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.page-header h1 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.page-header p {
+  margin: 0;
+}
+
+.subject {
+  flex: 1 1 20rem;
+}
+
+.totals,
+.file-facts {
+  color: var(--muted);
+}
+
+.added {
+  color: var(--added);
+}
+
+.removed {
+  color: var(--removed);
+}
+
+button {
+  font: inherit;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  color: var(--muted);
+}
+
+main {
+  padding: 1rem;
+}
+
+.error {
+  color: var(--removed);
+}
+
+.file {
+  margin-bottom: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.file-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.file-path {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.file-old-path {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.file-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.no-lines {
+  margin: 0;
+  padding: 0.75rem;
+  color: var(--muted);
+}
+
+.hunk-id {
+  font-size: 0.8rem;
+}

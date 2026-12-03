@@ -486,7 +486,7 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 
 **D-27 · Local server hardening**
 
-- **Decision:** bind to 127.0.0.1 on a random port. `rw review` opens a URL with a one-time token, which is swapped for an HttpOnly, SameSite=Strict cookie. Host and Origin headers are checked to block DNS rebinding. A strict Content Security Policy, and no CORS.
+- **Decision:** bind to 127.0.0.1 on a random port. `rw review` opens a URL with a one-time token, which is swapped for an HttpOnly, SameSite=Strict cookie; until M1, `rw serve` prints that URL. Host and Origin headers are checked to block DNS rebinding. A strict Content Security Policy, and no CORS. The policy allows only the app's own files: nothing from another origin, no inline or evaluated script, no WebAssembly and no framing. Inline styles are the one exception, because the diff renderer (D-28) writes `<style>` elements and `style` attributes and offers no nonce; they cannot run code or load anything from elsewhere.
 - **Why:** web pages can attack local dev servers through DNS rebinding and cross-site requests.
 - **Instead of:** an open localhost port.
 - **Revisit:** not planned.

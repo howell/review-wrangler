@@ -1,0 +1,73 @@
+// The renderer must draw exactly RW's hunks (D-12). These tests hand every
+// golden diff in fixtures/ to the renderer's parser and compare hunk by hunk.
+import { readFileSync, readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, test } from 'vitest'
+import { hasLines } from './patch.ts'
+import type { SubjectDiff } from './protocol/generated.ts'
+import { toRendererDiff } from './renderer.ts'
+
+// Vitest runs with web/ as its working directory.
+const fixtures = `${resolve(process.cwd(), '../fixtures')}/`
+
+const goldens = readdirSync(fixtures, { withFileTypes: true })
+  .filter((entry) => entry.isDirectory())
+  .flatMap((entry) => {
+    const directory = `${fixtures}${entry.name}/golden/`
+    return readdirSync(directory).map((name) => ({
+      label: `${entry.name}/${name}`,
+      diff: JSON.parse(readFileSync(`${directory}${name}`, 'utf8')) as SubjectDiff,
+    }))
+  })
+
+test('the golden corpus was found', () => {
+  expect(goldens.length).toBeGreaterThanOrEqual(10)
+})
+
+for (const { label, diff } of goldens) {
+  describe(label, () => {
+    for (const file of diff.files.filter(hasLines)) {
+      const path = file.newPath ?? file.oldPath ?? ''
+
+      test(`${path} keeps its hunks`, () => {
+        const rendered = toRendererDiff(file)
+        expect(rendered).toBeDefined()
+        expect(rendered!.name).toBe(path)
+
+        const expected = file.hunks.map((hunk) => ({
+          oldStart: hunk.oldStart,
+          oldLines: hunk.oldLines,
+          newStart: hunk.newStart,
+          newLines: hunk.newLines,
+          removed: hunk.removed,
+          added: hunk.added,
+          id: hunk.id,
+        }))
+        const actual = rendered!.hunks.map((hunk) => ({
+          oldStart: hunk.deletionStart,
+          oldLines: hunk.deletionCount,
+          newStart: hunk.additionStart,
+          newLines: hunk.additionCount,
+          removed: hunk.deletionLines,
+          added: hunk.additionLines,
+          id: hunk.hunkContext,
+        }))
+        expect(actual).toEqual(expected)
+      })
+
+      test(`${path} keeps its lines in order`, () => {
+        const rendered = toRendererDiff(file)!
+        // The renderer stores each side's lines once, context included.
+        const strip = (text: string) => text.replace(/\r?\n$/, '')
+        const old = file.hunks.flatMap((hunk) =>
+          hunk.lines.filter((line) => line.kind !== 'added').map((line) => strip(line.text)),
+        )
+        const now = file.hunks.flatMap((hunk) =>
+          hunk.lines.filter((line) => line.kind !== 'removed').map((line) => strip(line.text)),
+        )
+        expect(rendered.deletionLines.map(strip)).toEqual(old)
+        expect(rendered.additionLines.map(strip)).toEqual(now)
+      })
+    }
+  })
+}

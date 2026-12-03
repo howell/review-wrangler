@@ -304,6 +304,13 @@ impl Git {
         self.commit(&local)?.ok_or(Error::UnknownRevision(local))
     }
 
+    /// The content of a file as it is at a revision, or `None` if the
+    /// revision has no such file.
+    pub fn file_at(&self, revision: &str, path: &str) -> Result<Option<Vec<u8>>> {
+        let object = format!("{revision}:{path}");
+        self.probe(["cat-file", "blob", "--end-of-options", &object])
+    }
+
     /// The paths that differ between two trees, without rename detection.
     pub fn changed_entries(&self, base_tree: &str, head_tree: &str) -> Result<Vec<RawChange>> {
         let args = [

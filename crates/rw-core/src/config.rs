@@ -1,0 +1,435 @@
+//! Configuration (D-10).
+//!
+//! Settings come from five places. The first that sets a key wins:
+//!
+//! 1. command-line flags
+//! 2. environment variables, named `RW_…`
+//! 3. the repository's `.rw/config.toml`
+//! 4. the user's `config.toml`, in `$XDG_CONFIG_HOME/rw/` or `~/.config/rw/`
+//! 5. built-in defaults
+//!
+//! When the subject is someone else's change, the repository's file is read
+//! from the subject's base revision, never from its head, so a pull request
+//! cannot reconfigure the tool that reviews it.
+//!
+//! Secrets never go in the repository's file. M0 has no secret settings; when
+//! one arrives, the loader must refuse it there.
+
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::error::{Error, Result};
+use crate::git::Git;
+use crate::subject::ResolveOptions;
+
+/// The repository's config file, relative to the top of the working tree.
+pub const REPO_CONFIG_PATH: &str = ".rw/config.toml";
+
+/// The environment variables RW reads settings from.
+pub const ENV_DEFAULT_BRANCH: &str = "RW_DEFAULT_BRANCH";
+pub const ENV_REMOTE: &str = "RW_REMOTE";
+pub const ENV_SERVE_PORT: &str = "RW_SERVE_PORT";
+pub const ENV_SERVE_OPEN: &str = "RW_SERVE_OPEN";
+pub const ENV_VARIABLES: [&str; 4] =
+    [ENV_DEFAULT_BRANCH, ENV_REMOTE, ENV_SERVE_PORT, ENV_SERVE_OPEN];
+
+/// RW's settings once every source has been merged.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Config {
+    /// The name of the default branch. When absent RW works it out from the
+    /// remote's HEAD, then `main` or `master`.
+    pub default_branch: Option<String>,
+    /// The remote pull requests are fetched from.
+    pub remote: String,
+    pub serve: ServeConfig,
+}
+
+/// Settings for `rw serve`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ServeConfig {
+    /// The port to listen on. 0 means any free port (D-27).
+    pub port: u16,
+    /// Whether to open the browser once the server is up.
+    pub open: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            default_branch: None,
+            remote: "origin".into(),
+            serve: ServeConfig { port: 0, open: false },
+        }
+    }
+}
+
+impl Config {
+    /// Merges layers, highest precedence first, over the defaults.
+    pub fn from_layers(layers: &[&Layer]) -> Self {
+        let defaults = Self::default();
+        let first =
+            |pick: fn(&Layer) -> Option<String>| layers.iter().find_map(|layer| pick(layer));
+        Self {
+            default_branch: first(|layer| layer.default_branch.clone()),
+            remote: first(|layer| layer.remote.clone()).unwrap_or(defaults.remote),
+            serve: ServeConfig {
+                port: layers
+                    .iter()
+                    .find_map(|layer| layer.serve.port)
+                    .unwrap_or(defaults.serve.port),
+                open: layers
+                    .iter()
+                    .find_map(|layer| layer.serve.open)
+                    .unwrap_or(defaults.serve.open),
+            },
+        }
+    }
+
+    /// The settings subject resolution needs, with an optional `--base`.
+    pub fn resolve_options(&self, base: Option<String>) -> ResolveOptions {
+        ResolveOptions {
+            default_branch: self.default_branch.clone(),
+            remote: self.remote.clone(),
+            base,
+        }
+    }
+}
+
+/// The settings one source provides. Every key is optional.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct Layer {
+    pub default_branch: Option<String>,
+    pub remote: Option<String>,
+    pub serve: ServeLayer,
+}
+
+/// The `[serve]` table of a config file.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct ServeLayer {
+    pub port: Option<u16>,
+    pub open: Option<bool>,
+}
+
+/// A config file that was read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedFile {
+    pub layer: Layer,
+    /// Keys this version of RW does not know, such as `serve.colour`. They are
+    /// ignored, so a file written for a newer RW still loads.
+    pub unknown_keys: Vec<String>,
+}
+
+impl Layer {
+    /// Parses a config file. `origin` names the file in error messages.
+    pub fn from_toml(text: &str, origin: &str) -> Result<ParsedFile> {
+        let invalid = |error: toml::de::Error| Error::Config {
+            origin: origin.to_owned(),
+            message: error.to_string().trim_end().to_owned(),
+        };
+        let table: toml::Table = toml::from_str(text).map_err(invalid)?;
+        let layer: Layer = toml::from_str(text).map_err(invalid)?;
+
+        let mut unknown_keys = Vec::new();
+        for (key, value) in &table {
+            match (key.as_str(), value) {
+                ("default_branch" | "remote", _) => {}
+                ("serve", toml::Value::Table(serve)) => {
+                    for key in serve.keys().filter(|key| !matches!(key.as_str(), "port" | "open")) {
+                        unknown_keys.push(format!("serve.{key}"));
+                    }
+                }
+                _ => unknown_keys.push(key.clone()),
+            }
+        }
+        Ok(ParsedFile { layer, unknown_keys })
+    }
+
+    /// Reads settings from environment variables. `get` looks one up.
+    pub fn from_env(get: &dyn Fn(&str) -> Option<String>) -> Result<Layer> {
+        let invalid = |name: &str, value: &str, expected: &str| Error::Config {
+            origin: format!("the environment variable {name}"),
+            message: format!("`{value}` is not {expected}"),
+        };
+        let non_empty = |name: &str| get(name).filter(|value| !value.is_empty());
+
+        let port =
+            match non_empty(ENV_SERVE_PORT) {
+                Some(value) => Some(value.parse::<u16>().map_err(|_| {
+                    invalid(ENV_SERVE_PORT, &value, "a port number from 0 to 65535")
+                })?),
+                None => None,
+            };
+        let open = match non_empty(ENV_SERVE_OPEN) {
+            Some(value) => Some(match value.to_ascii_lowercase().as_str() {
+                "1" | "true" | "yes" | "on" => true,
+                "0" | "false" | "no" | "off" => false,
+                _ => return Err(invalid(ENV_SERVE_OPEN, &value, "true or false")),
+            }),
+            None => None,
+        };
+        Ok(Layer {
+            default_branch: non_empty(ENV_DEFAULT_BRANCH),
+            remote: non_empty(ENV_REMOTE),
+            serve: ServeLayer { port, open },
+        })
+    }
+}
+
+/// Where the user's config file lives: `$XDG_CONFIG_HOME/rw/config.toml`, or
+/// `~/.config/rw/config.toml`. The same on Linux and macOS.
+pub fn user_config_path(get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    let absolute = |name: &str| get(name).map(PathBuf::from).filter(|path| path.is_absolute());
+    let base = absolute("XDG_CONFIG_HOME")
+        .or_else(|| absolute("HOME").map(|home| home.join(".config")))?;
+    Some(base.join("rw").join("config.toml"))
+}
+
+/// Which copy of the repository's config file to read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RepoConfigFrom {
+    /// The file in the working tree: the user is reviewing their own work.
+    WorkTree,
+    /// The file as it is at a revision: the base of someone else's change.
+    Revision(String),
+}
+
+/// One file the loader looked for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileReport {
+    /// Where the file is, in words: a path, or `<revision>:.rw/config.toml`.
+    pub origin: String,
+    pub found: bool,
+    pub unknown_keys: Vec<String>,
+}
+
+/// The merged settings, and where they came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Loaded {
+    pub config: Config,
+    /// The user's file. `None` when there is no home directory to look in.
+    pub user_file: Option<FileReport>,
+    /// The repository's file. `None` outside a repository.
+    pub repo_file: Option<FileReport>,
+    /// The `RW_…` variables that are set.
+    pub env_variables: Vec<&'static str>,
+}
+
+/// Loads and merges every source of settings.
+///
+/// `flags` holds what the command line set. `get` looks up an environment
+/// variable; passing it in keeps the loader testable.
+pub fn load(
+    flags: &Layer,
+    get: &dyn Fn(&str) -> Option<String>,
+    git: Option<&Git>,
+    repo_from: &RepoConfigFrom,
+) -> Result<Loaded> {
+    let env = Layer::from_env(get)?;
+    let env_variables = ENV_VARIABLES
+        .into_iter()
+        .filter(|name| get(name).is_some_and(|value| !value.is_empty()))
+        .collect();
+
+    let (user_layer, user_file) = match user_config_path(get) {
+        Some(path) => {
+            let (layer, report) = read_file(&path)?;
+            (layer, Some(report))
+        }
+        None => (Layer::default(), None),
+    };
+
+    let (repo_layer, repo_file) = match git {
+        Some(git) => {
+            let (layer, report) = read_repo_file(git, repo_from)?;
+            (layer, Some(report))
+        }
+        None => (Layer::default(), None),
+    };
+
+    let config = Config::from_layers(&[flags, &env, &repo_layer, &user_layer]);
+    Ok(Loaded { config, user_file, repo_file, env_variables })
+}
+
+fn read_file(path: &Path) -> Result<(Layer, FileReport)> {
+    let origin = path.display().to_string();
+    match std::fs::read_to_string(path) {
+        Ok(text) => {
+            let parsed = Layer::from_toml(&text, &origin)?;
+            Ok((
+                parsed.layer,
+                FileReport { origin, found: true, unknown_keys: parsed.unknown_keys },
+            ))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Ok((Layer::default(), FileReport { origin, found: false, unknown_keys: Vec::new() }))
+        }
+        Err(error) => Err(Error::Config { origin, message: error.to_string() }),
+    }
+}
+
+fn read_repo_file(git: &Git, from: &RepoConfigFrom) -> Result<(Layer, FileReport)> {
+    match from {
+        RepoConfigFrom::WorkTree => match git.work_tree() {
+            Some(work_tree) => read_file(&work_tree.join(REPO_CONFIG_PATH)),
+            None => Ok((
+                Layer::default(),
+                FileReport {
+                    origin: format!("{REPO_CONFIG_PATH} (no working tree)"),
+                    found: false,
+                    unknown_keys: Vec::new(),
+                },
+            )),
+        },
+        RepoConfigFrom::Revision(revision) => {
+            let origin = format!("{revision}:{REPO_CONFIG_PATH}");
+            match git.file_at(revision, REPO_CONFIG_PATH)? {
+                Some(bytes) => {
+                    let text = String::from_utf8(bytes).map_err(|_| Error::Config {
+                        origin: origin.clone(),
+                        message: "the file is not valid UTF-8".into(),
+                    })?;
+                    let parsed = Layer::from_toml(&text, &origin)?;
+                    Ok((
+                        parsed.layer,
+                        FileReport { origin, found: true, unknown_keys: parsed.unknown_keys },
+                    ))
+                }
+                None => Ok((
+                    Layer::default(),
+                    FileReport { origin, found: false, unknown_keys: Vec::new() },
+                )),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let map: HashMap<String, String> =
+            pairs.iter().map(|(name, value)| ((*name).to_owned(), (*value).to_owned())).collect();
+        move |name| map.get(name).cloned()
+    }
+
+    fn file(text: &str) -> Layer {
+        Layer::from_toml(text, "test.toml").expect("valid config").layer
+    }
+
+    #[test]
+    fn defaults_apply_when_nothing_is_set() {
+        let config = Config::from_layers(&[]);
+        assert_eq!(config, Config::default());
+        assert_eq!(config.remote, "origin");
+        assert_eq!(config.default_branch, None);
+        assert_eq!(config.serve, ServeConfig { port: 0, open: false });
+    }
+
+    #[test]
+    fn a_file_sets_every_key() {
+        let layer = file(
+            r#"
+            default_branch = "trunk"
+            remote = "upstream"
+
+            [serve]
+            port = 4100
+            open = true
+            "#,
+        );
+        let config = Config::from_layers(&[&layer]);
+        assert_eq!(config.default_branch.as_deref(), Some("trunk"));
+        assert_eq!(config.remote, "upstream");
+        assert_eq!(config.serve, ServeConfig { port: 4100, open: true });
+    }
+
+    #[test]
+    fn the_first_layer_to_set_a_key_wins() {
+        // D-10: flags, then environment, then the repository, then the user.
+        let flags = Layer { remote: Some("from-flags".into()), ..Layer::default() };
+        let env =
+            Layer::from_env(&env(&[(ENV_REMOTE, "from-env"), (ENV_DEFAULT_BRANCH, "env-branch")]))
+                .expect("valid");
+        let repo = file(
+            "remote = \"from-repo\"\ndefault_branch = \"repo-branch\"\n[serve]\nport = 1111\n",
+        );
+        let user = file("remote = \"from-user\"\n[serve]\nport = 2222\nopen = true\n");
+
+        let config = Config::from_layers(&[&flags, &env, &repo, &user]);
+        assert_eq!(config.remote, "from-flags");
+        assert_eq!(config.default_branch.as_deref(), Some("env-branch"));
+        assert_eq!(config.serve.port, 1111, "the repository's file beats the user's");
+        assert!(config.serve.open, "only the user's file sets it");
+
+        let config = Config::from_layers(&[&Layer::default(), &Layer::default(), &repo, &user]);
+        assert_eq!(config.remote, "from-repo");
+        assert_eq!(config.default_branch.as_deref(), Some("repo-branch"));
+    }
+
+    #[test]
+    fn environment_values_are_checked() {
+        let layer = Layer::from_env(&env(&[(ENV_SERVE_PORT, "8080"), (ENV_SERVE_OPEN, "Yes")]))
+            .expect("valid");
+        assert_eq!(layer.serve, ServeLayer { port: Some(8080), open: Some(true) });
+
+        let layer =
+            Layer::from_env(&env(&[(ENV_SERVE_OPEN, "off"), (ENV_REMOTE, "")])).expect("valid");
+        assert_eq!(layer.serve.open, Some(false));
+        assert_eq!(layer.remote, None, "an empty variable is the same as an unset one");
+
+        for (name, value) in
+            [(ENV_SERVE_PORT, "eighty"), (ENV_SERVE_PORT, "70000"), (ENV_SERVE_OPEN, "maybe")]
+        {
+            let error = Layer::from_env(&env(&[(name, value)])).expect_err("invalid");
+            let message = error.to_string();
+            assert!(message.contains(name) && message.contains(value), "{message}");
+        }
+    }
+
+    #[test]
+    fn unknown_keys_are_reported_not_fatal() {
+        let parsed = Layer::from_toml(
+            "remote = \"origin\"\nreviewer = \"sam\"\n[serve]\nport = 1\ntheme = \"dark\"\n[model]\nname = \"x\"\n",
+            "test.toml",
+        )
+        .expect("unknown keys do not fail");
+        assert_eq!(parsed.layer.serve.port, Some(1));
+        assert_eq!(parsed.unknown_keys, ["model", "reviewer", "serve.theme"]);
+    }
+
+    #[test]
+    fn a_broken_file_names_itself_and_the_problem() {
+        let error =
+            Layer::from_toml("remote = \n", "/etc/rw/config.toml").expect_err("invalid TOML");
+        assert!(error.to_string().contains("/etc/rw/config.toml"), "{error}");
+
+        let error =
+            Layer::from_toml("[serve]\nport = \"high\"\n", "test.toml").expect_err("wrong type");
+        assert!(error.to_string().contains("port"), "{error}");
+    }
+
+    #[test]
+    fn the_user_file_follows_xdg_then_home() {
+        let path = |pairs: &[(&str, &str)]| user_config_path(&env(pairs));
+        assert_eq!(
+            path(&[("XDG_CONFIG_HOME", "/xdg"), ("HOME", "/home/sam")]),
+            Some(PathBuf::from("/xdg/rw/config.toml"))
+        );
+        assert_eq!(
+            path(&[("HOME", "/home/sam")]),
+            Some(PathBuf::from("/home/sam/.config/rw/config.toml"))
+        );
+        assert_eq!(
+            path(&[("XDG_CONFIG_HOME", "relative"), ("HOME", "/home/sam")]),
+            Some(PathBuf::from("/home/sam/.config/rw/config.toml")),
+            "a relative XDG_CONFIG_HOME is ignored, as the XDG specification says"
+        );
+        assert_eq!(path(&[]), None);
+    }
+}

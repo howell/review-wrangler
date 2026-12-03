@@ -36,6 +36,9 @@ pub enum Error {
     #[error("{0}")]
     InvalidSubject(String),
 
+    #[error("invalid configuration in {origin}: {message}")]
+    Config { origin: String, message: String },
+
     #[error("object {id} is missing from the repository")]
     MissingObject { id: String },
 

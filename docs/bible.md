@@ -555,7 +555,7 @@ These are the starting contracts. Where code and this section disagree, the code
 | Path | Contents | Milestone |
 | --- | --- | --- |
 | `crates/rw-cli` | The `rw` binary and its commands | M0 |
-| `crates/rw-core` | Subjects, git access, diff engine, hunks | M0 |
+| `crates/rw-core` | Subjects, git access, diff engine, hunks, config | M0 |
 | `crates/rw-protocol` | Protocol and map types; JSON Schema export | M0 |
 | `crates/rw-server` | axum server, JSON-RPC, embedded UI, auth | M0 |
 | `crates/rw-map` | Map validation, coverage ledger, citations, draft lookup | M1 |
@@ -844,6 +844,19 @@ Subjects, as every command that takes one reads them:
 | `rw test plan \| run` | Select and run tests on base and head | M5 |
 | `rw plugin install \| list \| remove \| update` | Manage plugins and approve their permissions | M6 |
 
+### Configuration
+
+Settings are TOML, merged in the order D-10 gives: flags, then environment, then `.rw/config.toml`, then the user's `config.toml`, then defaults. When the subject is someone else's change (in M0, a pull request), `.rw/config.toml` is read from the subject's base revision, never from its head or the working tree. Keys RW does not know are ignored and reported by `rw doctor`, so a file written for a newer RW still loads. A file that does not parse is an error.
+
+| Key | Environment | Flag | Default | Meaning |
+| --- | --- | --- | --- | --- |
+| `default_branch` | `RW_DEFAULT_BRANCH` | | worked out | The branch a branch or PR subject is compared against |
+| `remote` | `RW_REMOTE` | `--remote` | `origin` | The remote pull requests are fetched from |
+| `serve.port` | `RW_SERVE_PORT` | `--port` | `0` | The port `rw serve` listens on; 0 means any free port |
+| `serve.open` | `RW_SERVE_OPEN` | `--open`, `--no-open` | `false` | Whether `rw serve` opens the browser |
+
+Later milestones add keys here: the reviewer's identity (M1) and model settings (M4).
+
 ### Storage
 
 ```text
@@ -863,7 +876,7 @@ refs/rw/pr/<number>/head         # a pull request's head, fetched read-only
   config.toml                    # may recommend plugins; never installs them
   goals.md
   env/                           # the project's own recipe (M5)
-<user config dir>/rw/
+<user config dir>/rw/             # $XDG_CONFIG_HOME/rw/, or ~/.config/rw/, on Linux and macOS alike
   config.toml
   plugins/                       # installed plugins (M6)
   plugins.lock                   # versions and checksums (M6)

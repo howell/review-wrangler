@@ -2,6 +2,7 @@
 //!
 //! See `docs/bible.md`: D-11, D-12, and Specifications → Hunk identity and CLI.
 
+pub mod config;
 pub mod diff;
 pub mod error;
 pub mod git;

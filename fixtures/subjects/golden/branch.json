@@ -1,0 +1,95 @@
+{
+  "subject": {
+    "kind": "branch",
+    "base": {
+      "id": "3bea1cb32c4976d8d1b00b87d2b42471ee0b9db2",
+      "kind": "commit",
+      "tree": "86d8ff987413c0ad90fb52ca90bbe435f6cad7f2"
+    },
+    "head": {
+      "id": "7e0a93f2eb5d0593711af5cf9a073a9bbc3d1b20",
+      "kind": "commit",
+      "tree": "5ec2dce793de29f3c7a565e3adc557b0f5791c31",
+      "name": "feature"
+    }
+  },
+  "hunkFormat": "h1",
+  "files": [
+    {
+      "status": "modified",
+      "oldPath": "app.txt",
+      "newPath": "app.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "a94813b57efc347b834535aba3d20ea7ed5e395a",
+      "newBlob": "7b392cb849777a4f13350a2cbcdc21e0c31690c8",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_356acbc5ec5fb365f228ad274020947f",
+          "oldStart": 1,
+          "oldLines": 4,
+          "newStart": 1,
+          "newLines": 4,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "removed",
+              "oldLine": 1,
+              "text": "app 1\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 1,
+              "text": "app 1, edited on feature\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 2,
+              "newLine": 2,
+              "text": "app 2\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 3,
+              "newLine": 3,
+              "text": "app 3\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 4,
+              "newLine": 4,
+              "text": "app 4\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "added",
+      "newPath": "feature.txt",
+      "newMode": "100644",
+      "newBlob": "c5185a026dd51e05c56e638e8cb5cb78a36c8a63",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_7e1b91c9f49ba763499dcb503bcbc892",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 1,
+          "newLines": 1,
+          "removed": 0,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "added",
+              "newLine": 1,
+              "text": "the feature\n"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

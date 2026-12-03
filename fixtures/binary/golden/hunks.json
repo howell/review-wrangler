@@ -1,0 +1,197 @@
+{
+  "subject": {
+    "kind": "range",
+    "base": {
+      "id": "a9749d636cf8cb4d4e78854dce1015b075866d95",
+      "kind": "commit",
+      "tree": "39bac2c30c3df80962f8df5db104cad198cb0929"
+    },
+    "head": {
+      "id": "dc4057897dbc4f206b253728bb627679d184d313",
+      "kind": "commit",
+      "tree": "d75efb113cfbc755b45a8cca0f084bb00bdd0ff6",
+      "name": "fixture-head"
+    }
+  },
+  "hunkFormat": "h1",
+  "files": [
+    {
+      "status": "renamed",
+      "oldPath": "data.bin",
+      "newPath": "assets/data.bin",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "4ec3f3f6e10cc1d727c78fd4e2d4abaa02272050",
+      "newBlob": "4ec3f3f6e10cc1d727c78fd4e2d4abaa02272050",
+      "similarity": 100,
+      "binary": true,
+      "hunks": [
+        {
+          "id": "h1_acf9990e951b3ee4f9c0a7a01a723917",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 0,
+          "newLines": 0,
+          "removed": 0,
+          "added": 0,
+          "lines": []
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "late_nul.txt",
+      "newPath": "late_nul.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "343ba57b630f35befece78979b7b24cbfd0fe465",
+      "newBlob": "28a6bbee995b6692afde8b2b606334b398900128",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_0befa8c7ec8d0780c2fcd7ecb6217f22",
+          "oldStart": 898,
+          "oldLines": 4,
+          "newStart": 898,
+          "newLines": 4,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 898,
+              "newLine": 898,
+              "text": "padding 898\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 899,
+              "newLine": 899,
+              "text": "padding 899\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 900,
+              "newLine": 900,
+              "text": "padding 900\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 901,
+              "text": "tail\u0000tail\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 901,
+              "text": "tail\u0000tail, edited\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "logo.bin",
+      "newPath": "logo.bin",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "cec5dfecbea60931bd4b09eb4937be8fb2ab9af4",
+      "newBlob": "f9e63cda3783523811da53c7937ac26982cf1436",
+      "binary": true,
+      "hunks": [
+        {
+          "id": "h1_1414580705ab1bbb3459b4f41435e104",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 0,
+          "newLines": 0,
+          "removed": 0,
+          "added": 0,
+          "lines": []
+        }
+      ]
+    },
+    {
+      "status": "added",
+      "newPath": "new.bin",
+      "newMode": "100644",
+      "newBlob": "5ef0fdfa0290e581e486ccd359792e087b577c91",
+      "binary": true,
+      "hunks": [
+        {
+          "id": "h1_747ebd9c94279414da4feb8f02b753bd",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 0,
+          "newLines": 0,
+          "removed": 0,
+          "added": 0,
+          "lines": []
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "notes.txt",
+      "newPath": "notes.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "9e905f0118935e3d5267b0610334bbe2ec0e9891",
+      "newBlob": "1462423229272291d42fb11eb574bde362230987",
+      "binary": true,
+      "hunks": [
+        {
+          "id": "h1_cbbd566f3be37fcb877d95e6d6269b19",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 0,
+          "newLines": 0,
+          "removed": 0,
+          "added": 0,
+          "lines": []
+        }
+      ]
+    },
+    {
+      "status": "deleted",
+      "oldPath": "old.bin",
+      "oldMode": "100644",
+      "oldBlob": "009e8b7bf572f4b88abc11d3336fa34b4fa31d8e",
+      "binary": true,
+      "hunks": [
+        {
+          "id": "h1_173eb25a035b0f0ba971dc1cbdc29ab4",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 0,
+          "newLines": 0,
+          "removed": 0,
+          "added": 0,
+          "lines": []
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "was.bin",
+      "newPath": "was.bin",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "24193968deb4e1c9097b76aee2286fef8f7fd43b",
+      "newBlob": "d0791af45dfd79143882bb26c37d61bf0c512294",
+      "binary": true,
+      "hunks": [
+        {
+          "id": "h1_fab806fd32504f5f2fe1aec0a358d4b2",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 0,
+          "newLines": 0,
+          "removed": 0,
+          "added": 0,
+          "lines": []
+        }
+      ]
+    }
+  ]
+}

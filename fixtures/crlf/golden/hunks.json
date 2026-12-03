@@ -1,0 +1,291 @@
+{
+  "subject": {
+    "kind": "range",
+    "base": {
+      "id": "17c2787cfe60b5b4ca598f5b62ef7fe4faa46ce1",
+      "kind": "commit",
+      "tree": "ef5674c867b1b221fcf43cbb7dc3e8475bbaf108"
+    },
+    "head": {
+      "id": "ec4d46d97abb15c06d9fc02b5cb35b807e2c10f9",
+      "kind": "commit",
+      "tree": "aa6ece1aaa0ced94b16af9054412b1de7e062b8e",
+      "name": "fixture-head"
+    }
+  },
+  "hunkFormat": "h1",
+  "files": [
+    {
+      "status": "modified",
+      "oldPath": "converted.txt",
+      "newPath": "converted.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "4cb29ea38f70d7c61b2a3a25b02e3bdf44905402",
+      "newBlob": "e1587ff9ea6ced3af32e07e4b6b68d21374907ec",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_d9c690f4d0d4b2fd67c8d905a8e92474",
+          "oldStart": 1,
+          "oldLines": 3,
+          "newStart": 1,
+          "newLines": 3,
+          "removed": 3,
+          "added": 3,
+          "lines": [
+            {
+              "kind": "removed",
+              "oldLine": 1,
+              "text": "one\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 2,
+              "text": "two\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 3,
+              "text": "three\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 1,
+              "text": "one\r\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 2,
+              "text": "two\r\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 3,
+              "text": "three\r\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "gains_newline.txt",
+      "newPath": "gains_newline.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "3db2affb966d98160734abe907f15e88127554d2",
+      "newBlob": "a7638868b60318dceaf656d2667616514b75eb83",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_09ffb28a6f90c40bab078e21923fe069",
+          "oldStart": 1,
+          "oldLines": 2,
+          "newStart": 1,
+          "newLines": 2,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 1,
+              "newLine": 1,
+              "text": "first\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 2,
+              "text": "last"
+            },
+            {
+              "kind": "added",
+              "newLine": 2,
+              "text": "last\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "lone_cr.txt",
+      "newPath": "lone_cr.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "fde9681ec3abac06c3358493413a632cf85f72d0",
+      "newBlob": "dbe490ec066360ef09d52f073e670023ccbda422",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_44f8516101422f5f8f7b44bd402e581a",
+          "oldStart": 1,
+          "oldLines": 2,
+          "newStart": 1,
+          "newLines": 2,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "removed",
+              "oldLine": 1,
+              "text": "a\rb\rc\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 1,
+              "text": "a\rB\rc\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 2,
+              "newLine": 2,
+              "text": "next\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "loses_newline.txt",
+      "newPath": "loses_newline.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "a7638868b60318dceaf656d2667616514b75eb83",
+      "newBlob": "3db2affb966d98160734abe907f15e88127554d2",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_5623027dc190644350db9791728ad08d",
+          "oldStart": 1,
+          "oldLines": 2,
+          "newStart": 1,
+          "newLines": 2,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 1,
+              "newLine": 1,
+              "text": "first\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 2,
+              "text": "last\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 2,
+              "text": "last"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "mixed.txt",
+      "newPath": "mixed.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "67121cc6d2fd101efcb31f8316ce5604bf52f9a9",
+      "newBlob": "db55e203ad4358d9fb0acc377144beefa496608d",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_8845dae4c9e13d9ae7b244eadb3e1134",
+          "oldStart": 1,
+          "oldLines": 3,
+          "newStart": 1,
+          "newLines": 3,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 1,
+              "newLine": 1,
+              "text": "unix\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 2,
+              "text": "windows\r\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 2,
+              "text": "windows\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 3,
+              "newLine": 3,
+              "text": "unix again\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "windows.txt",
+      "newPath": "windows.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "22a3d28c5b2fca0eae83be1a2ed619e357f6a1e6",
+      "newBlob": "3d1ad69578b04030efd96650528a4db39745cdcd",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_120420f095c780c8e4dd0f1a59d1a27d",
+          "oldStart": 1,
+          "oldLines": 5,
+          "newStart": 1,
+          "newLines": 5,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 1,
+              "newLine": 1,
+              "text": "one\r\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 2,
+              "newLine": 2,
+              "text": "two\r\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 3,
+              "text": "three\r\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 3,
+              "text": "THREE\r\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 4,
+              "newLine": 4,
+              "text": "four\r\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 5,
+              "newLine": 5,
+              "text": "five\r\n"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

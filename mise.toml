@@ -30,6 +30,10 @@ run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
 description = "Rust tests under cargo-nextest"
 run = "cargo nextest run --workspace --locked"
 
+[tasks.golden]
+description = "Only the golden hunk-ID corpus in fixtures/"
+run = "cargo nextest run --locked -p rw-core --test golden"
+
 [tasks.gen]
 description = "Regenerate the JSON Schema and the TypeScript types from crates/rw-protocol"
 run = [

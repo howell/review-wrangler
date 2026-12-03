@@ -44,6 +44,8 @@ jobs:
         run: mise run lint
       - name: Rust tests (cargo-nextest)
         run: mise run test
+      - name: Golden hunk IDs
+        run: mise run golden
       - name: Web type check
         run: mise run web:check
       - name: Web tests (Vitest)

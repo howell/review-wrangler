@@ -1,0 +1,70 @@
+{
+  "subject": {
+    "kind": "range",
+    "base": {
+      "id": "3bea1cb32c4976d8d1b00b87d2b42471ee0b9db2",
+      "kind": "commit",
+      "tree": "86d8ff987413c0ad90fb52ca90bbe435f6cad7f2"
+    },
+    "head": {
+      "id": "67f821e01df1cfe814021b9c55f23a1072117213",
+      "kind": "commit",
+      "tree": "0843937dce63ef1e7ff050484f7675c69f1838ff",
+      "name": "main"
+    }
+  },
+  "hunkFormat": "h1",
+  "files": [
+    {
+      "status": "modified",
+      "oldPath": "shared.txt",
+      "newPath": "shared.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "ee3f74acbc866983736ad414b8f100900826e06a",
+      "newBlob": "4cd5c3b7ada9b47143a31df7ecd9ad13e95b892b",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_dfef7832fa27016c46e700cd09ca78c6",
+          "oldStart": 1,
+          "oldLines": 4,
+          "newStart": 1,
+          "newLines": 4,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "removed",
+              "oldLine": 1,
+              "text": "shared 1\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 1,
+              "text": "shared 1, edited on main\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 2,
+              "newLine": 2,
+              "text": "shared 2\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 3,
+              "newLine": 3,
+              "text": "shared 3\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 4,
+              "newLine": 4,
+              "text": "shared 4\n"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

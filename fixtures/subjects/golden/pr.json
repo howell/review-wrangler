@@ -1,0 +1,71 @@
+{
+  "subject": {
+    "kind": "pr",
+    "base": {
+      "id": "3bea1cb32c4976d8d1b00b87d2b42471ee0b9db2",
+      "kind": "commit",
+      "tree": "86d8ff987413c0ad90fb52ca90bbe435f6cad7f2"
+    },
+    "head": {
+      "id": "87073e0c5563c1f627756a28d55a17d25edc86d6",
+      "kind": "commit",
+      "tree": "8611af92a16b1ee002e5954db0afd662f2672131",
+      "name": "refs/rw/pr/7/head"
+    },
+    "pr": 7
+  },
+  "hunkFormat": "h1",
+  "files": [
+    {
+      "status": "modified",
+      "oldPath": "app.txt",
+      "newPath": "app.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "a94813b57efc347b834535aba3d20ea7ed5e395a",
+      "newBlob": "ac5826db4e2f15a523ab13b7f3ebb9d297d2403a",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_ae582124c9afa1e7107475baab62fd67",
+          "oldStart": 6,
+          "oldLines": 4,
+          "newStart": 6,
+          "newLines": 4,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 6,
+              "newLine": 6,
+              "text": "app 6\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 7,
+              "newLine": 7,
+              "text": "app 7\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 8,
+              "newLine": 8,
+              "text": "app 8\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 9,
+              "text": "app 9\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 9,
+              "text": "app 9, edited in the pull request\n"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

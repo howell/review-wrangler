@@ -1,0 +1,276 @@
+{
+  "subject": {
+    "kind": "worktree",
+    "base": {
+      "id": "6f197bbc91fc3454feb435e41cd4e9b22a770e76",
+      "kind": "commit",
+      "tree": "9d82adaad98441588da44842c4dffa3aa5b6b699",
+      "name": "main"
+    },
+    "head": {
+      "id": "09951320299309146f3d851a2adea1826ea38dc5",
+      "kind": "tree",
+      "tree": "09951320299309146f3d851a2adea1826ea38dc5"
+    }
+  },
+  "hunkFormat": "h1",
+  "files": [
+    {
+      "status": "modified",
+      "oldPath": "both.txt",
+      "newPath": "both.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "6822d0b8973a8bd46480c6e10024536992563d6c",
+      "newBlob": "e8bb2bf6c953c7ea66de581580dbc10ed6dd017b",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_b0b9c0c0571b80333d4a51879c0c08cf",
+          "oldStart": 1,
+          "oldLines": 6,
+          "newStart": 1,
+          "newLines": 1,
+          "removed": 6,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "removed",
+              "oldLine": 1,
+              "text": "both 1\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 2,
+              "text": "both 2\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 3,
+              "text": "both 3\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 4,
+              "text": "both 4\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 5,
+              "text": "both 5\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 6,
+              "text": "both 6\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 1,
+              "text": "both, as on disk\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "added",
+      "newPath": "new/staged.txt",
+      "newMode": "100644",
+      "newBlob": "547c3aba751d997a44bf7ff11653e708949f494a",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_394c04118038a336c5e3019395d4f1d7",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 1,
+          "newLines": 1,
+          "removed": 0,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "added",
+              "newLine": 1,
+              "text": "new and staged\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "deleted",
+      "oldPath": "removed.txt",
+      "oldMode": "100644",
+      "oldBlob": "3a0b1e2e929a9968c03a3f051c747d80680c0466",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_99773c259b786405d35d04d82e879c3d",
+          "oldStart": 1,
+          "oldLines": 3,
+          "newStart": 0,
+          "newLines": 0,
+          "removed": 3,
+          "added": 0,
+          "lines": [
+            {
+              "kind": "removed",
+              "oldLine": 1,
+              "text": "removed 1\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 2,
+              "text": "removed 2\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 3,
+              "text": "removed 3\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "staged.txt",
+      "newPath": "staged.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "db0117fffa0a20e2f16dc0ca22711c91452479d5",
+      "newBlob": "d16e453d7c97985933f467e3820290d2d2390cc3",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_e70411ee96ff2cfc2bb75c54a78ae3a9",
+          "oldStart": 3,
+          "oldLines": 4,
+          "newStart": 3,
+          "newLines": 4,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 3,
+              "newLine": 3,
+              "text": "staged 3\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 4,
+              "newLine": 4,
+              "text": "staged 4\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 5,
+              "newLine": 5,
+              "text": "staged 5\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 6,
+              "text": "staged 6\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 6,
+              "text": "staged six, edited\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "tracked.txt",
+      "newPath": "tracked.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "d0231a3c3e92bcf9ff0d970f795ecd4ee8f26159",
+      "newBlob": "bd40f6042a30f15cdd22724e0c83c52a8ac0c4eb",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_c2f44711f482d9770886ca83cd0c4146",
+          "oldStart": 1,
+          "oldLines": 6,
+          "newStart": 1,
+          "newLines": 6,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 1,
+              "newLine": 1,
+              "text": "tracked 1\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 2,
+              "newLine": 2,
+              "text": "tracked 2\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 3,
+              "text": "tracked 3\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 3,
+              "text": "tracked three, edited\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 4,
+              "newLine": 4,
+              "text": "tracked 4\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 5,
+              "newLine": 5,
+              "text": "tracked 5\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 6,
+              "newLine": 6,
+              "text": "tracked 6\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "added",
+      "newPath": "untracked.txt",
+      "newMode": "100644",
+      "newBlob": "d5a09df94c94924d13f8b5cd72a193b3eddb08cb",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_b18dc89fa9ffa359663d7a50a26c207a",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 1,
+          "newLines": 1,
+          "removed": 0,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "added",
+              "newLine": 1,
+              "text": "brand new\n"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

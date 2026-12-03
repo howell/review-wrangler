@@ -1,3 +1,21 @@
 //! Protocol and map types, written once in Rust (D-08) and exported as JSON Schema.
 //!
-//! See `docs/bible.md`, Specifications → Repository layout.
+//! Everything RW sends over its local protocol, prints as JSON from the CLI, or
+//! reads as a map is defined here. The JSON Schema in `schema/` and the
+//! TypeScript types in `web/src/protocol/` are generated from these types; edit
+//! the Rust and run `mise run gen`.
+//!
+//! See `docs/bible.md`: D-08, D-14, D-32, and Specifications → Map format v0
+//! and Local protocol.
+
+pub mod diff;
+pub mod map;
+pub mod rpc;
+pub mod schema;
+pub mod subject;
+
+pub use diff::{
+    DiffLine, FileDiff, FileStatus, HUNK_FORMAT, Hunk, HunkFormat, HunkId, HunkSummary,
+    InvalidHunkId, LineKind, SubjectDiff, SubjectHunks,
+};
+pub use subject::{Revision, RevisionKind, Subject, SubjectKind, SubjectSpec};

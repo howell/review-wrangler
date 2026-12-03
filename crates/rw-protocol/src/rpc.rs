@@ -1,0 +1,114 @@
+//! The local protocol: JSON-RPC 2.0 over HTTP.
+//!
+//! M0 has two methods, `subject.resolve` and `subject.hunks`. The WebSocket for
+//! server events arrives with the first events, in M1.
+//!
+//! See `docs/bible.md`: D-08 and Specifications → Local protocol.
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::subject::SubjectSpec;
+
+/// The JSON-RPC version string every message carries.
+pub const JSONRPC_VERSION: &str = "2.0";
+
+/// `subject.resolve`: turn a subject spec into revisions.
+/// Params: [`SubjectParams`]. Result: [`crate::Subject`].
+pub const METHOD_SUBJECT_RESOLVE: &str = "subject.resolve";
+
+/// `subject.hunks`: turn a subject spec into revisions and hunks.
+/// Params: [`SubjectParams`]. Result: [`crate::SubjectDiff`].
+pub const METHOD_SUBJECT_HUNKS: &str = "subject.hunks";
+
+/// Standard JSON-RPC 2.0 error codes, and the one RW adds.
+pub mod error_code {
+    pub const PARSE_ERROR: i32 = -32700;
+    pub const INVALID_REQUEST: i32 = -32600;
+    pub const METHOD_NOT_FOUND: i32 = -32601;
+    pub const INVALID_PARAMS: i32 = -32602;
+    pub const INTERNAL_ERROR: i32 = -32603;
+    /// The request was well-formed but RW could not carry it out, for example
+    /// because a revision does not exist. The message says why.
+    pub const OPERATION_FAILED: i32 = -32000;
+}
+
+/// A JSON-RPC request.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RpcRequest {
+    /// Always `2.0`.
+    pub jsonrpc: String,
+    pub id: RpcId,
+    pub method: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub params: Option<Value>,
+}
+
+/// A request ID, echoed in the response.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum RpcId {
+    Number(i64),
+    String(String),
+    /// Used only in a response to a request whose ID could not be read.
+    Null,
+}
+
+/// A JSON-RPC response: exactly one of `result` and `error` is present.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RpcResponse {
+    /// Always `2.0`.
+    pub jsonrpc: String,
+    pub id: RpcId,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<RpcError>,
+}
+
+/// Why a request failed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct RpcError {
+    pub code: i32,
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<Value>,
+}
+
+impl RpcResponse {
+    pub fn result(id: RpcId, result: Value) -> Self {
+        Self {
+            jsonrpc: JSONRPC_VERSION.into(),
+            id,
+            result: Some(result),
+            error: None,
+        }
+    }
+
+    pub fn error(id: RpcId, code: i32, message: impl Into<String>) -> Self {
+        Self {
+            jsonrpc: JSONRPC_VERSION.into(),
+            id,
+            result: None,
+            error: Some(RpcError {
+                code,
+                message: message.into(),
+                data: None,
+            }),
+        }
+    }
+}
+
+/// Params of `subject.resolve` and `subject.hunks`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SubjectParams {
+    /// The subject to look up. When absent, the subject `rw serve` was started with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spec: Option<SubjectSpec>,
+    /// A branch or revision to compare against instead of the default branch.
+    /// The base is the merge base with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+}

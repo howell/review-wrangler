@@ -1,0 +1,1252 @@
+{
+  "$defs": {
+    "Anchor": {
+      "description": "A link to lines of code. It resolves when the blob exists on its side, the\nrange lies inside the file, and the quote equals those lines.",
+      "properties": {
+        "blobSha": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "quote": {
+          "type": "string"
+        },
+        "range": {
+          "description": "The first and last line, 1-based and inclusive.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "type": "array"
+        },
+        "side": {
+          "$ref": "#/$defs/Side"
+        }
+      },
+      "required": [
+        "file",
+        "side",
+        "blobSha",
+        "range",
+        "quote"
+      ],
+      "type": "object"
+    },
+    "BodyItem": {
+      "description": "One item in a node's body: an object with exactly one of these keys.\n\nDraft: the Bible names `Prose` and `Diagram` without defining them, so these\nshapes are placeholders for M1 to settle.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Markdown. `[[cN]]` markers refer to the node's `cites`.",
+          "properties": {
+            "prose": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "prose"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "diagram": {
+              "$ref": "#/$defs/Diagram"
+            }
+          },
+          "required": [
+            "diagram"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "snippet": {
+              "$ref": "#/$defs/Snippet"
+            }
+          },
+          "required": [
+            "snippet"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Claim": {
+      "additionalProperties": true,
+      "description": "A statement about behavior that RW tries to support with evidence.",
+      "properties": {
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "type": "array"
+        },
+        "source": {
+          "$ref": "#/$defs/ClaimSource"
+        },
+        "status": {
+          "$ref": "#/$defs/ClaimStatus"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "source",
+        "evidence",
+        "status"
+      ],
+      "type": "object"
+    },
+    "ClaimSource": {
+      "description": "Where a claim was taken from.",
+      "enum": [
+        "pr",
+        "issue",
+        "map",
+        "goals",
+        "plugin"
+      ],
+      "type": "string"
+    },
+    "ClaimStatus": {
+      "description": "Whether the evidence bears a claim out. Only RW's claims check sets this.",
+      "enum": [
+        "supported",
+        "contradicted",
+        "untested"
+      ],
+      "type": "string"
+    },
+    "Diagram": {
+      "additionalProperties": true,
+      "description": "A diagram, as source text in a named format.",
+      "properties": {
+        "format": {
+          "description": "The diagram language, such as `mermaid`.",
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "source"
+      ],
+      "type": "object"
+    },
+    "DiffLine": {
+      "description": "One line of a hunk.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/LineKind"
+        },
+        "lossy": {
+          "description": "True when the line is not valid UTF-8 and `text` has replacement characters.",
+          "type": "boolean"
+        },
+        "newLine": {
+          "description": "The 1-based line number at head. Absent for a removed line.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "oldLine": {
+          "description": "The 1-based line number at base. Absent for an added line.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "The line, including its terminator. A file's last line has none when the\nfile does not end in a newline.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ],
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": true,
+      "description": "A test result tied to a claim, recorded on both base and head.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "covers": {
+          "items": {
+            "$ref": "#/$defs/HunkId"
+          },
+          "type": "array"
+        },
+        "env": {
+          "description": "The hash of the recipe the test ran in.",
+          "type": "string"
+        },
+        "head": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "test": {
+          "type": "string"
+        },
+        "written": {
+          "$ref": "#/$defs/TestAuthor"
+        }
+      },
+      "required": [
+        "test",
+        "written",
+        "base",
+        "head",
+        "covers",
+        "env"
+      ],
+      "type": "object"
+    },
+    "Fallback": {
+      "description": "The plain-text version every snippet carries.",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "FileDiff": {
+      "description": "One changed file and its hunks.",
+      "properties": {
+        "binary": {
+          "description": "Whether either side is binary. A binary file has one hunk with no lines.",
+          "type": "boolean"
+        },
+        "hunks": {
+          "description": "The file's hunks, in order. Never empty: a change with no changed lines,\nsuch as a pure rename, has one hunk with no lines.",
+          "items": {
+            "$ref": "#/$defs/Hunk"
+          },
+          "type": "array"
+        },
+        "newBlob": {
+          "description": "The blob ID at head.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "newMode": {
+          "description": "The git file mode at head, in octal.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "newPath": {
+          "description": "The path at head. Absent for a deleted file.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "oldBlob": {
+          "description": "The blob ID at base. For a submodule this is the commit it points at.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "oldMode": {
+          "description": "The git file mode at base, in octal, such as `100644`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "oldPath": {
+          "description": "The path at base. Absent for an added file. A path that is not valid\nUTF-8 has its invalid bytes replaced.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "similarity": {
+          "description": "For a rename or copy, how alike the two files are, as a percentage from 50 to 100.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/FileStatus"
+        }
+      },
+      "required": [
+        "status",
+        "binary",
+        "hunks"
+      ],
+      "type": "object"
+    },
+    "FileStatus": {
+      "description": "How a file changed between base and head.",
+      "oneOf": [
+        {
+          "enum": [
+            "added",
+            "deleted"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "modified",
+          "description": "Content, mode or type changed in place.",
+          "type": "string"
+        },
+        {
+          "const": "renamed",
+          "description": "The file at `oldPath` is gone and `newPath` is at least 50% similar to it.",
+          "type": "string"
+        },
+        {
+          "const": "copied",
+          "description": "`newPath` is new and at least 50% similar to `oldPath`, which still exists or was renamed elsewhere.",
+          "type": "string"
+        }
+      ]
+    },
+    "Hunk": {
+      "description": "One block of changed lines in one file, with the context around it.",
+      "properties": {
+        "added": {
+          "description": "How many lines the hunk adds.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/HunkId"
+        },
+        "lines": {
+          "description": "The hunk's lines in display order: context, removed and added.",
+          "items": {
+            "$ref": "#/$defs/DiffLine"
+          },
+          "type": "array"
+        },
+        "newLines": {
+          "description": "How many head lines the hunk spans, counting context.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "newStart": {
+          "description": "The 1-based number of the hunk's first line at head, counting context.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "oldLines": {
+          "description": "How many base lines the hunk spans, counting context.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "oldStart": {
+          "description": "The 1-based number of the hunk's first line at base, counting context.\nWhen `oldLines` is 0 this is the line the hunk follows, as in a unified diff.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removed": {
+          "description": "How many lines the hunk removes.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "oldStart",
+        "oldLines",
+        "newStart",
+        "newLines",
+        "removed",
+        "added",
+        "lines"
+      ],
+      "type": "object"
+    },
+    "HunkFormat": {
+      "description": "The version of the rule that turns a hunk into an ID. Every map records it.",
+      "enum": [
+        "h1"
+      ],
+      "type": "string"
+    },
+    "HunkId": {
+      "description": "A content hash that names a hunk: `h1_` followed by 32 lowercase hex digits. The same change gives the same ID on any machine.",
+      "pattern": "^h1_[0-9a-f]{32}$",
+      "type": "string"
+    },
+    "HunkSummary": {
+      "description": "A hunk without its lines.",
+      "properties": {
+        "added": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "binary": {
+          "type": "boolean"
+        },
+        "id": {
+          "$ref": "#/$defs/HunkId"
+        },
+        "newLines": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "newPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "newStart": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "oldLines": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "oldPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "oldStart": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "removed": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "status": {
+          "$ref": "#/$defs/FileStatus"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "binary",
+        "oldStart",
+        "oldLines",
+        "newStart",
+        "newLines",
+        "removed",
+        "added"
+      ],
+      "type": "object"
+    },
+    "LineKind": {
+      "description": "Whether a line is unchanged, removed or added.",
+      "enum": [
+        "context",
+        "removed",
+        "added"
+      ],
+      "type": "string"
+    },
+    "MapAuthor": {
+      "description": "Whether RW synthesized a map or the agent that made the change drafted it.",
+      "enum": [
+        "rw",
+        "authoring-agent"
+      ],
+      "type": "string"
+    },
+    "MapFormat": {
+      "description": "The map format version.",
+      "enum": [
+        "rw-map/0"
+      ],
+      "type": "string"
+    },
+    "MapNode": {
+      "additionalProperties": true,
+      "description": "One node of a map.",
+      "properties": {
+        "body": {
+          "items": {
+            "$ref": "#/$defs/BodyItem"
+          },
+          "type": "array"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/MapNode"
+          },
+          "type": "array"
+        },
+        "cites": {
+          "description": "What the prose cites. Prose refers to these as `[[c1]]`, `[[c2]]`, and so on.",
+          "items": {
+            "$ref": "#/$defs/Anchor"
+          },
+          "type": "array"
+        },
+        "covers": {
+          "description": "The hunks this node accounts for. Leaves only.",
+          "items": {
+            "$ref": "#/$defs/HunkId"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "Stable across refreshes where possible.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/NodeKind"
+        },
+        "level": {
+          "description": "The level of detail: 0 overview, 1 chapters, 2 sketches. Level 3 is the\nsource itself and is never authored.",
+          "format": "uint8",
+          "maximum": 2,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "risk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Risk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seeAlso": {
+          "description": "Cross-references. These do not count as coverage.",
+          "items": {
+            "$ref": "#/$defs/HunkId"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "level",
+        "kind",
+        "title",
+        "body",
+        "cites",
+        "covers",
+        "children"
+      ],
+      "type": "object"
+    },
+    "MapSubject": {
+      "additionalProperties": true,
+      "description": "The revisions a map describes.",
+      "properties": {
+        "base": {
+          "description": "The base revision's ID.",
+          "type": "string"
+        },
+        "forge": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "head": {
+          "description": "The head revision's ID.",
+          "type": "string"
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "base",
+        "head"
+      ],
+      "type": "object"
+    },
+    "NodeKind": {
+      "description": "What a map node is.",
+      "enum": [
+        "summary",
+        "chapter",
+        "pattern",
+        "snippet"
+      ],
+      "type": "string"
+    },
+    "Outcome": {
+      "description": "The result of one test run.",
+      "enum": [
+        "pass",
+        "fail",
+        "error",
+        "skipped"
+      ],
+      "type": "string"
+    },
+    "Provenance": {
+      "additionalProperties": true,
+      "description": "Who wrote a map, and with what.",
+      "properties": {
+        "author": {
+          "$ref": "#/$defs/MapAuthor"
+        },
+        "createdAt": {
+          "description": "When the map was written, as an RFC 3339 timestamp.",
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "promptHash": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "rwVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "author",
+        "model",
+        "rwVersion",
+        "createdAt"
+      ],
+      "type": "object"
+    },
+    "Revision": {
+      "description": "One side of a subject.",
+      "properties": {
+        "id": {
+          "description": "The revision's ID: a commit ID, or a tree ID when `kind` is `tree`.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/RevisionKind"
+        },
+        "name": {
+          "description": "The name this revision was resolved from, such as a branch, when it has one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tree": {
+          "description": "The ID of the tree this revision compares. Equal to `id` when `kind` is `tree`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "tree"
+      ],
+      "type": "object"
+    },
+    "RevisionKind": {
+      "description": "What a revision's ID names.",
+      "oneOf": [
+        {
+          "const": "commit",
+          "description": "A commit.",
+          "type": "string"
+        },
+        {
+          "const": "tree",
+          "description": "A tree with no commit: a snapshot of the working tree, or the empty\ntree that stands in for the base of a repository with no commits.",
+          "type": "string"
+        }
+      ]
+    },
+    "Risk": {
+      "description": "How much care a chapter calls for.",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "type": "string"
+    },
+    "RpcError": {
+      "description": "Why a request failed.",
+      "properties": {
+        "code": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "data": true,
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "type": "object"
+    },
+    "RpcId": {
+      "anyOf": [
+        {
+          "format": "int64",
+          "type": "integer"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "description": "Used only in a response to a request whose ID could not be read.",
+          "type": "null"
+        }
+      ],
+      "description": "A request ID, echoed in the response."
+    },
+    "RpcRequest": {
+      "description": "A JSON-RPC request.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/RpcId"
+        },
+        "jsonrpc": {
+          "description": "Always `2.0`.",
+          "type": "string"
+        },
+        "method": {
+          "type": "string"
+        },
+        "params": true
+      },
+      "required": [
+        "jsonrpc",
+        "id",
+        "method"
+      ],
+      "type": "object"
+    },
+    "RpcResponse": {
+      "description": "A JSON-RPC response: exactly one of `result` and `error` is present.",
+      "properties": {
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RpcError"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "$ref": "#/$defs/RpcId"
+        },
+        "jsonrpc": {
+          "description": "Always `2.0`.",
+          "type": "string"
+        },
+        "result": true
+      },
+      "required": [
+        "jsonrpc",
+        "id"
+      ],
+      "type": "object"
+    },
+    "RwMap": {
+      "additionalProperties": true,
+      "description": "RW's reviewable explanation of a subject: a tree of chapters at several\nlevels of detail, with citations and a coverage ledger.",
+      "properties": {
+        "claims": {
+          "items": {
+            "$ref": "#/$defs/Claim"
+          },
+          "type": "array"
+        },
+        "format": {
+          "$ref": "#/$defs/MapFormat"
+        },
+        "hunkFormat": {
+          "$ref": "#/$defs/HunkFormat"
+        },
+        "provenance": {
+          "$ref": "#/$defs/Provenance"
+        },
+        "root": {
+          "$ref": "#/$defs/MapNode",
+          "description": "The level 0 node."
+        },
+        "subject": {
+          "$ref": "#/$defs/MapSubject"
+        },
+        "unmapped": {
+          "description": "Hunks no chapter covers. Together with every leaf's `covers`, this is the coverage ledger.",
+          "items": {
+            "$ref": "#/$defs/HunkId"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "format",
+        "hunkFormat",
+        "subject",
+        "provenance",
+        "root",
+        "unmapped",
+        "claims"
+      ],
+      "type": "object"
+    },
+    "Side": {
+      "description": "Which revision of a subject.",
+      "enum": [
+        "base",
+        "head"
+      ],
+      "type": "string"
+    },
+    "Snippet": {
+      "additionalProperties": true,
+      "description": "One piece of evidence or context in a map, in an open envelope (D-32).\n\nBuilt-in kinds are `rw/diff`, `rw/context`, `rw/test`, `rw/example` and\n`rw/finding`; plugins add their own, such as `linear/issue`.",
+      "properties": {
+        "anchors": {
+          "items": {
+            "$ref": "#/$defs/SnippetAnchor"
+          },
+          "type": "array"
+        },
+        "data": {
+          "description": "Matches the kind's published schema. Absent when the snippet is private and the map is shared."
+        },
+        "fallback": {
+          "$ref": "#/$defs/Fallback",
+          "description": "Required: what the CLI, agents and forges show."
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "description": "`namespace/name`, such as `rw/diff`.",
+          "pattern": "^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_-]*$",
+          "type": "string"
+        },
+        "kindVersion": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "provider": {
+          "description": "`rw`, or the name of the plugin that supplied the snippet.",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnippetSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trust": {
+          "$ref": "#/$defs/Trust"
+        },
+        "view": {
+          "description": "A standard view, or `app` for an MCP Apps view.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "visibility": {
+          "$ref": "#/$defs/Visibility"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "kindVersion",
+        "provider",
+        "anchors",
+        "fallback",
+        "trust",
+        "visibility"
+      ],
+      "type": "object"
+    },
+    "SnippetAnchor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Anchor"
+        },
+        {
+          "properties": {
+            "node": {
+              "description": "A map node's `id`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "node"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "claim": {
+              "description": "An index into the map's `claims`.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "subject": {
+              "const": true,
+              "description": "Always `true`.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "subject"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "What a snippet attaches to: lines of code, a map node, a claim, or the whole subject."
+    },
+    "SnippetSource": {
+      "description": "Where a snippet's data came from.",
+      "properties": {
+        "fetchedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ref": {
+          "description": "The outside system's own reference, such as `LIN-123`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Subject": {
+      "description": "A subject resolved to the two revisions it compares.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/Revision",
+          "description": "The revision the change starts from. For a branch, range or pull request\nthis is a merge base, not the tip of the target branch."
+        },
+        "head": {
+          "$ref": "#/$defs/Revision",
+          "description": "The revision under review."
+        },
+        "kind": {
+          "$ref": "#/$defs/SubjectKind"
+        },
+        "pr": {
+          "description": "The pull request number, when the subject is one.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "base",
+        "head"
+      ],
+      "type": "object"
+    },
+    "SubjectDiff": {
+      "description": "A subject with its full diff: what `rw diff --json` prints and `subject.hunks` returns.",
+      "properties": {
+        "files": {
+          "description": "The changed files, ordered by path.",
+          "items": {
+            "$ref": "#/$defs/FileDiff"
+          },
+          "type": "array"
+        },
+        "hunkFormat": {
+          "$ref": "#/$defs/HunkFormat"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        }
+      },
+      "required": [
+        "subject",
+        "hunkFormat",
+        "files"
+      ],
+      "type": "object"
+    },
+    "SubjectHunks": {
+      "description": "A subject with its hunks listed without their lines: what `rw hunks --json` prints.",
+      "properties": {
+        "hunkFormat": {
+          "$ref": "#/$defs/HunkFormat"
+        },
+        "hunks": {
+          "description": "Every hunk of the subject, ordered by file path and then by position.",
+          "items": {
+            "$ref": "#/$defs/HunkSummary"
+          },
+          "type": "array"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        }
+      },
+      "required": [
+        "subject",
+        "hunkFormat",
+        "hunks"
+      ],
+      "type": "object"
+    },
+    "SubjectKind": {
+      "description": "Which form of subject this is.",
+      "enum": [
+        "worktree",
+        "branch",
+        "range",
+        "pr"
+      ],
+      "type": "string"
+    },
+    "SubjectParams": {
+      "description": "Params of `subject.resolve` and `subject.hunks`.",
+      "properties": {
+        "base": {
+          "description": "A branch or revision to compare against instead of the default branch.\nThe base is the merge base with it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "spec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubjectSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The subject to look up. When absent, the subject `rw serve` was started with."
+        }
+      },
+      "type": "object"
+    },
+    "SubjectSpec": {
+      "description": "What to review, before RW has looked anything up.",
+      "oneOf": [
+        {
+          "description": "The working tree against HEAD. Untracked files count unless they are ignored.",
+          "properties": {
+            "kind": {
+              "const": "worktree",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A branch, or any other revision, against its merge base with the default branch.",
+          "properties": {
+            "kind": {
+              "const": "branch",
+              "type": "string"
+            },
+            "name": {
+              "description": "The branch name or revision.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A commit range `base..head`: `head` against its merge base with `base`.",
+          "properties": {
+            "base": {
+              "description": "The revision the range starts from.",
+              "type": "string"
+            },
+            "head": {
+              "description": "The revision the range ends at.",
+              "type": "string"
+            },
+            "kind": {
+              "const": "range",
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "base",
+            "head"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A pull request by number. RW fetches `refs/pull/<number>/head` and writes nothing back.",
+          "properties": {
+            "kind": {
+              "const": "pr",
+              "type": "string"
+            },
+            "number": {
+              "description": "The pull request number.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "number"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "TestAuthor": {
+      "description": "Whether a test belongs to the project or was written by RW.",
+      "enum": [
+        "project",
+        "rw"
+      ],
+      "type": "string"
+    },
+    "Trust": {
+      "description": "How evidence was obtained.",
+      "oneOf": [
+        {
+          "const": "executed",
+          "description": "It actually ran, under RW or in imported CI results.",
+          "type": "string"
+        },
+        {
+          "const": "derived",
+          "description": "Computed without running.",
+          "type": "string"
+        },
+        {
+          "const": "illustrative",
+          "description": "Written by a model, not run.",
+          "type": "string"
+        },
+        {
+          "const": "reported",
+          "description": "Fetched from an outside system, not checked by RW.",
+          "type": "string"
+        }
+      ]
+    },
+    "Visibility": {
+      "description": "Whether a snippet's data may leave this machine inside a shared map.",
+      "enum": [
+        "shareable",
+        "private"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Every type in RW's local protocol, CLI JSON output and map format. Generated from crates/rw-protocol; do not edit.",
+  "title": "Review Wrangler protocol"
+}

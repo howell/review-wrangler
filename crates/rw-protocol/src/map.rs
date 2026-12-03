@@ -1,0 +1,336 @@
+//! Map format v0 and the open snippet envelope.
+//!
+//! **Draft.** Maps arrive in milestone M1, which finalizes this format and
+//! publishes its schema under `spec/`. The types are defined now so that the
+//! protocol, the web app and the hunk model grow up around them. Nothing reads
+//! or validates maps yet.
+//!
+//! See `docs/bible.md`: D-14, D-15, D-32, and Specifications → Map format v0.
+
+use std::collections::BTreeMap;
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::diff::{HunkFormat, HunkId};
+
+/// Fields this version of RW does not know. They are kept and written back
+/// unchanged, so a round trip through an older RW loses nothing (D-14).
+pub type UnknownFields = BTreeMap<String, Value>;
+
+/// The map format version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+pub enum MapFormat {
+    #[default]
+    #[serde(rename = "rw-map/0")]
+    V0,
+}
+
+/// RW's reviewable explanation of a subject: a tree of chapters at several
+/// levels of detail, with citations and a coverage ledger.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RwMap {
+    pub format: MapFormat,
+    pub hunk_format: HunkFormat,
+    pub subject: MapSubject,
+    pub provenance: Provenance,
+    /// The level 0 node.
+    pub root: MapNode,
+    /// Hunks no chapter covers. Together with every leaf's `covers`, this is the coverage ledger.
+    pub unmapped: Vec<HunkId>,
+    pub claims: Vec<Claim>,
+    #[serde(flatten)]
+    pub unknown: UnknownFields,
+}
+
+/// The revisions a map describes.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MapSubject {
+    /// The base revision's ID.
+    pub base: String,
+    /// The head revision's ID.
+    pub head: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forge: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pr: Option<u64>,
+    #[serde(flatten)]
+    pub unknown: UnknownFields,
+}
+
+/// Who wrote a map, and with what.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Provenance {
+    pub author: MapAuthor,
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt_hash: Option<String>,
+    pub rw_version: String,
+    /// When the map was written, as an RFC 3339 timestamp.
+    pub created_at: String,
+    #[serde(flatten)]
+    pub unknown: UnknownFields,
+}
+
+/// Whether RW synthesized a map or the agent that made the change drafted it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum MapAuthor {
+    Rw,
+    AuthoringAgent,
+}
+
+/// One node of a map.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MapNode {
+    /// Stable across refreshes where possible.
+    pub id: String,
+    /// The level of detail: 0 overview, 1 chapters, 2 sketches. Level 3 is the
+    /// source itself and is never authored.
+    #[schemars(range(min = 0, max = 2))]
+    pub level: u8,
+    pub kind: NodeKind,
+    pub title: String,
+    pub body: Vec<BodyItem>,
+    /// What the prose cites. Prose refers to these as `[[c1]]`, `[[c2]]`, and so on.
+    pub cites: Vec<Anchor>,
+    /// The hunks this node accounts for. Leaves only.
+    pub covers: Vec<HunkId>,
+    /// Cross-references. These do not count as coverage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub see_also: Option<Vec<HunkId>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risk: Option<Risk>,
+    pub children: Vec<MapNode>,
+    #[serde(flatten)]
+    pub unknown: UnknownFields,
+}
+
+/// What a map node is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum NodeKind {
+    Summary,
+    Chapter,
+    Pattern,
+    Snippet,
+}
+
+/// How much care a chapter calls for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Risk {
+    Low,
+    Medium,
+    High,
+}
+
+/// One item in a node's body: an object with exactly one of these keys.
+///
+/// Draft: the Bible names `Prose` and `Diagram` without defining them, so these
+/// shapes are placeholders for M1 to settle.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum BodyItem {
+    /// Markdown. `[[cN]]` markers refer to the node's `cites`.
+    Prose(String),
+    Diagram(Diagram),
+    Snippet(Box<Snippet>),
+}
+
+/// A diagram, as source text in a named format.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Diagram {
+    /// The diagram language, such as `mermaid`.
+    pub format: String,
+    pub source: String,
+    #[serde(flatten)]
+    pub unknown: UnknownFields,
+}
+
+/// A link to lines of code. It resolves when the blob exists on its side, the
+/// range lies inside the file, and the quote equals those lines.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Anchor {
+    pub file: String,
+    pub side: Side,
+    pub blob_sha: String,
+    /// The first and last line, 1-based and inclusive.
+    pub range: (u32, u32),
+    pub quote: String,
+}
+
+/// Which revision of a subject.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Side {
+    Base,
+    Head,
+}
+
+/// One piece of evidence or context in a map, in an open envelope (D-32).
+///
+/// Built-in kinds are `rw/diff`, `rw/context`, `rw/test`, `rw/example` and
+/// `rw/finding`; plugins add their own, such as `linear/issue`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Snippet {
+    pub id: String,
+    /// `namespace/name`, such as `rw/diff`.
+    #[schemars(regex(pattern = r"^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_-]*$"))]
+    pub kind: String,
+    pub kind_version: u32,
+    /// `rw`, or the name of the plugin that supplied the snippet.
+    pub provider: String,
+    pub anchors: Vec<SnippetAnchor>,
+    /// Matches the kind's published schema. Absent when the snippet is private and the map is shared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<Value>,
+    /// A standard view, or `app` for an MCP Apps view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub view: Option<String>,
+    /// Required: what the CLI, agents and forges show.
+    pub fallback: Fallback,
+    pub trust: Trust,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<SnippetSource>,
+    pub visibility: Visibility,
+    #[serde(flatten)]
+    pub unknown: UnknownFields,
+}
+
+/// What a snippet attaches to: lines of code, a map node, a claim, or the whole subject.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(untagged)]
+pub enum SnippetAnchor {
+    Code(Anchor),
+    Node {
+        /// A map node's `id`.
+        node: String,
+    },
+    Claim {
+        /// An index into the map's `claims`.
+        claim: u32,
+    },
+    Subject {
+        /// Always `true`.
+        #[schemars(extend("const" = true))]
+        subject: bool,
+    },
+}
+
+/// The plain-text version every snippet carries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Fallback {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+}
+
+/// How evidence was obtained.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Trust {
+    /// It actually ran, under RW or in imported CI results.
+    Executed,
+    /// Computed without running.
+    Derived,
+    /// Written by a model, not run.
+    Illustrative,
+    /// Fetched from an outside system, not checked by RW.
+    Reported,
+}
+
+/// Where a snippet's data came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SnippetSource {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fetched_at: Option<String>,
+    /// The outside system's own reference, such as `LIN-123`.
+    #[serde(default, rename = "ref", skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
+}
+
+/// Whether a snippet's data may leave this machine inside a shared map.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Visibility {
+    Shareable,
+    Private,
+}
+
+/// A statement about behavior that RW tries to support with evidence.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Claim {
+    pub text: String,
+    pub source: ClaimSource,
+    pub evidence: Vec<Evidence>,
+    pub status: ClaimStatus,
+    #[serde(flatten)]
+    pub unknown: UnknownFields,
+}
+
+/// Where a claim was taken from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ClaimSource {
+    Pr,
+    Issue,
+    Map,
+    Goals,
+    Plugin,
+}
+
+/// Whether the evidence bears a claim out. Only RW's claims check sets this.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum ClaimStatus {
+    Supported,
+    Contradicted,
+    Untested,
+}
+
+/// A test result tied to a claim, recorded on both base and head.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Evidence {
+    pub test: String,
+    pub written: TestAuthor,
+    pub base: Outcome,
+    pub head: Outcome,
+    pub covers: Vec<HunkId>,
+    /// The hash of the recipe the test ran in.
+    pub env: String,
+    #[serde(flatten)]
+    pub unknown: UnknownFields,
+}
+
+/// Whether a test belongs to the project or was written by RW.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum TestAuthor {
+    Project,
+    Rw,
+}
+
+/// The result of one test run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Outcome {
+    Pass,
+    Fail,
+    Error,
+    Skipped,
+}

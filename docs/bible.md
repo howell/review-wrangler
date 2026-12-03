@@ -895,7 +895,7 @@ RW asks reviewers to trust what it says about their code, so its own tests have 
 | Layer | Tools | What it proves | When |
 | --- | --- | --- | --- |
 | Unit and integration | cargo-nextest | Each crate's behavior | Every PR |
-| Golden diffs | Fixture repos, stored hunks and IDs | Identical hunk IDs on Linux and macOS and across supported git versions | Every PR |
+| Golden diffs | Fixture repos, stored hunks and IDs | Identical hunk IDs on Linux and macOS and across supported git versions (2.39 and later) | Every PR |
 | Property tests | proptest | Brain invariants (below) | Every PR |
 | Snapshots | insta | CLI JSON, validation errors, translated forge comment bodies | Every PR |
 | Fixture repos | Scripts in `fixtures/` with fixed author and date | Rebases, force-pushes, moves, renames, generated and binary files, all reproducible | Every PR |
@@ -913,7 +913,7 @@ RW asks reviewers to trust what it says about their code, so its own tests have 
 - No accepted line vouches for more than one new line.
 - Re-anchoring is idempotent: applying it twice gives the same result as once.
 
-**Required CI checks:** rustfmt, clippy with warnings denied, nextest, golden diffs, Vitest, Playwright, and the DCO sign-off. From M3, CI also runs `rw map validate` on the PR's draft map, so every RW PR must carry a valid map. That turns dogfooding into a merge requirement.
+**Required CI checks:** rustfmt, clippy with warnings denied, nextest, golden diffs, Vitest, Playwright, the DCO sign-off, and a check that the generated schema and TypeScript types are up to date. Playwright joins in M1, with the first review flows worth testing end to end; in M0 the server and the page are tested through the Rust and Vitest suites, and CI builds the release binary and checks that it carries the web app. From M3, CI also runs `rw map validate` on the PR's draft map, so every RW PR must carry a valid map. That turns dogfooding into a merge requirement.
 
 **RW's own environment:** the repo pins its Rust toolchain with `rust-toolchain.toml` and Node and pnpm with mise, ships a devcontainer, and keeps a `.rw/env` recipe. In M5, RW uses that recipe to test itself.
 

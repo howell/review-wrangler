@@ -1,0 +1,86 @@
+# Contributing to Review Wrangler
+
+Thanks for helping. This page covers what a change needs before it can merge.
+
+## The design is written down
+
+[`docs/bible.md`](docs/bible.md) is the source of truth for RW's design. It holds the principles, the milestones, the design decisions D-01 to D-34 and the specifications.
+
+- Cite the decision or section a change implements, in the commit message and the pull request: "per D-12", or "Specifications → Hunk identity".
+- If a change conflicts with a decision, stop and open an issue or a pull request against the Bible first. Decisions change by editing their entry, with a note on what changed and why.
+- When code and the Bible's specifications differ, update `docs/bible.md` in the same commit.
+
+## Sign your work (DCO)
+
+RW uses the [Developer Certificate of Origin](https://developercertificate.org/) instead of a contributor license agreement (D-03). Every commit must carry a `Signed-off-by` line that matches its author:
+
+```sh
+git commit -s
+```
+
+By signing off you certify the following:
+
+```text
+Developer's Certificate of Origin 1.1
+
+By making a contribution to this project, I certify that:
+
+(a) The contribution was created in whole or in part by me and I
+    have the right to submit it under the open source license
+    indicated in the file; or
+
+(b) The contribution is based upon previous work that, to the best
+    of my knowledge, is covered under an appropriate open source
+    license and I have the right under that license to submit that
+    work with modifications, whether created in whole or in part
+    by me, under the same open source license (unless I am
+    permitted to submit under a different license), as indicated
+    in the file; or
+
+(c) The contribution was provided directly to me by some other
+    person who certified (a), (b) or (c) and I have not modified
+    it.
+
+(d) I understand and agree that this project and the contribution
+    are public and that a record of the contribution (including all
+    personal information I submit with it, including my sign-off) is
+    maintained indefinitely and may be redistributed consistent with
+    this project or the open source license(s) involved.
+```
+
+CI rejects a pull request if any of its commits lacks a matching sign-off. To fix one, amend it with `git commit --amend -s`, or sign off a whole branch with `git rebase --signoff main`.
+
+All contributions are licensed under [Apache-2.0](LICENSE).
+
+## Setting up
+
+RW pins its tools so that everyone builds the same thing:
+
+- Rust, through [`rust-toolchain.toml`](rust-toolchain.toml). `rustup` installs the pinned version the first time you run `cargo` here.
+- Node, pnpm and the cargo test tools, through [mise](https://mise.jdx.dev/). Run `mise install` once.
+- `git` 2.39 or later.
+
+Then:
+
+```sh
+pnpm install
+mise run build     # web app, then the rw binary with the app embedded
+```
+
+## Before each commit
+
+```sh
+mise run check
+```
+
+This runs what CI runs: rustfmt, clippy with warnings denied, the Rust tests under cargo-nextest (including the golden hunk-ID corpus), the web type check and Vitest, and a check that the generated schema and TypeScript types are up to date.
+
+Keep commits small enough to review in one sitting. Each commit message says which Bible section or decision it implements.
+
+## Hunk identity is a contract
+
+Hunk IDs name changes in maps and ledgers, so they must come out the same on every machine. The golden corpus under [`fixtures/`](fixtures/) pins them. If a change alters a golden ID, that is a new hunk format: it needs a decision in the Bible (see D-12), not just an updated golden file.
+
+## Conduct
+
+Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).

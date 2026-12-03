@@ -77,6 +77,23 @@ This runs what CI runs: rustfmt, clippy with warnings denied, the Rust tests und
 
 Keep commits small enough to review in one sitting. Each commit message says which Bible section or decision it implements.
 
+## Tests that pin output
+
+- **Golden hunks** live in `fixtures/*/golden/`. See [`fixtures/README.md`](fixtures/README.md) and the next section before touching one.
+- **Snapshots** of the CLI's output live in `crates/rw-cli/tests/snapshots/`. When you mean to change the output, run the tests, then accept the new snapshots with `cargo insta review` and commit them.
+- **Generated files**: `crates/rw-protocol/schema/` and `web/src/protocol/` are generated from the Rust types in `crates/rw-protocol`. Edit the types, run `mise run gen`, and commit the result.
+
+## Working on the web app
+
+The app in `web/` is embedded in the `rw` binary at build time. For quick changes to the page, run a server and point Vite's dev server at it:
+
+```sh
+cargo run -p rw-cli -- serve --port 4100
+RW_DEV_SERVER=http://127.0.0.1:4100 pnpm --filter @review-wrangler/web dev
+```
+
+Then open the link `rw serve` printed, with its address replaced by the dev server's. Before you commit, run `mise run build` and look at the page as `rw serve` itself serves it: the dev server does not send RW's Content Security Policy.
+
 ## Hunk identity is a contract
 
 Hunk IDs name changes in maps and ledgers, so they must come out the same on every machine. The golden corpus under [`fixtures/`](fixtures/) pins them. If a change alters a golden ID, that is a new hunk format: it needs a decision in the Bible (see D-12), not just an updated golden file.

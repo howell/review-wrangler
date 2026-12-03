@@ -38,13 +38,17 @@ Tools are pinned: Rust by `rust-toolchain.toml`; Node, pnpm, cargo-nextest and c
 | `mise run golden` | Only the golden hunk-ID corpus |
 | `mise run gen` | Regenerate the JSON Schema and the TypeScript types |
 | `mise run build` | Build the web app, then the `rw` binary with the app embedded |
+| `mise run install` | The same, installed as `rw` |
+
+Snapshots of CLI output are reviewed with `cargo insta review`. To write the golden file for a new fixture, see `fixtures/README.md`.
 
 ## Rules that are easy to break
 
 - **Hunk IDs are a contract** (D-12). The same change must give the same ID on every machine. Changing anything that alters an ID in `fixtures/*/golden/` means a new hunk format, which needs a Bible decision first. Never regenerate goldens just to make a test pass.
 - **Types are written once, in Rust** (D-08). `web/src/protocol/` is generated from `crates/rw-protocol`. Edit the Rust types and run `mise run gen`.
 - **RW computes diffs itself** (D-12). Use the `git` binary for plumbing (D-11), never for diff content, and never let user git config change what a diff contains.
-- **Untrusted by default** (D-26, D-27). The local server checks Host, Origin and a session cookie on every request. Don't add a route that skips them.
+- **The page draws RW's hunks** (D-12). The web app hands the renderer RW's hunks as a patch and never lets it diff two files itself.
+- **Untrusted by default** (D-26, D-27). The local server checks Host, Origin and a session cookie on every request. Don't add a route that skips them, and don't loosen the Content Security Policy without a decision in the Bible.
 - **No telemetry** (D-05). RW contacts nothing but the forge and model the user configured.
 - **Check library APIs before using them.** Read the current docs on docs.rs or npm; several of RW's dependencies changed their APIs recently.
 

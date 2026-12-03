@@ -50,8 +50,12 @@ jobs:
         run: mise run web:check
       - name: Web tests (Vitest)
         run: mise run web:test
-      - name: Web build
-        run: mise run web:build
+      - name: Build rw with the web app embedded
+        run: mise run build
+      - name: Check that the built rw runs and carries the app
+        run: |
+          ./target/release/rw --version
+          ./target/release/rw doctor --json | grep -q '"detail": "embedded in this binary"'
 
   generated:
     name: Generated schema and types are up to date

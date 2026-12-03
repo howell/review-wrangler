@@ -1,0 +1,60 @@
+# Working on Review Wrangler
+
+Review Wrangler (RW) is a local-first, open-source code review workbench: a Rust core and CLI shipped as one `rw` binary, a TypeScript web UI served locally, and a public JSON map format.
+
+## The Bible is the source of truth
+
+[`docs/bible.md`](docs/bible.md) holds RW's principles, milestones, dogfood gates, design decisions D-01 to D-34 and specifications. Read the parts that bear on your task before you change anything.
+
+- **Cite what you implement.** Every commit message and pull request names the Bible section or decision it implements, for example "per D-12" or "Specifications → Hunk identity".
+- **Stop and ask on a conflict.** If a change would contradict a decision, or a library can't do what the Bible assumes, stop and tell the maintainer. Don't work around it.
+- **Keep the Bible current.** When code and the Bible's specifications differ, update `docs/bible.md` in the same commit. Change a decision by editing its entry, never by adding a note elsewhere.
+- **Stay inside the current milestone.** The Bible's Milestones section says what each one includes and defers. Don't create crates or features that belong to a later milestone.
+- [`docs/research-and-architecture.md`](docs/research-and-architecture.md) is background. Where it disagrees with the Bible, the Bible wins.
+
+When the Bible is ambiguous, pick the simplest reading that keeps later milestones possible, and say which reading you picked.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `crates/rw-core` | Subjects, git access, diff engine, hunks, config |
+| `crates/rw-protocol` | Protocol and map types; JSON Schema export |
+| `crates/rw-server` | axum server, JSON-RPC, embedded UI, auth |
+| `crates/rw-cli` | The `rw` binary and its commands |
+| `web/` | React app, embedded in the binary at build time |
+| `fixtures/` | Scripts that build small git repositories, and their golden hunks |
+
+The full table, including crates that arrive in later milestones, is in the Bible under Specifications → Repository layout.
+
+## Commands
+
+Tools are pinned: Rust by `rust-toolchain.toml`; Node, pnpm, cargo-nextest and cargo-insta by `mise.toml`. Run `mise install` and `pnpm install` once.
+
+| Command | Does |
+| --- | --- |
+| `mise run check` | Everything CI runs. Run it before each commit. |
+| `mise run test` | Rust tests under cargo-nextest |
+| `mise run golden` | Only the golden hunk-ID corpus |
+| `mise run gen` | Regenerate the JSON Schema and the TypeScript types |
+| `mise run build` | Build the web app, then the `rw` binary with the app embedded |
+
+## Rules that are easy to break
+
+- **Hunk IDs are a contract** (D-12). The same change must give the same ID on every machine. Changing anything that alters an ID in `fixtures/*/golden/` means a new hunk format, which needs a Bible decision first. Never regenerate goldens just to make a test pass.
+- **Types are written once, in Rust** (D-08). `web/src/protocol/` is generated from `crates/rw-protocol`. Edit the Rust types and run `mise run gen`.
+- **RW computes diffs itself** (D-12). Use the `git` binary for plumbing (D-11), never for diff content, and never let user git config change what a diff contains.
+- **Untrusted by default** (D-26, D-27). The local server checks Host, Origin and a session cookie on every request. Don't add a route that skips them.
+- **No telemetry** (D-05). RW contacts nothing but the forge and model the user configured.
+- **Check library APIs before using them.** Read the current docs on docs.rs or npm; several of RW's dependencies changed their APIs recently.
+
+## Commits and pull requests
+
+- Small commits, each reviewable in one sitting.
+- Sign off every commit with `git commit -s` (DCO, D-03).
+- Run `mise run check` before committing.
+- Don't push, create remotes or change GitHub settings without asking the maintainer.
+
+## Draft maps (from milestone M1)
+
+From gate D1, every change made by an agent needs a draft map, written with the skill in `skills/rw-draft-map/` and reviewed in RW before it is committed. Neither exists yet: M0 and the first half of M1 are reviewed the ordinary way. This section will be filled in when the skill lands.

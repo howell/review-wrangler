@@ -822,7 +822,13 @@ Events: `map.updated`, `brain.updated`, `comments.updated`, `job.progress`.
 
 ### CLI
 
-Subjects: no argument means the working tree against HEAD; `main..feature` is a range; a branch name means that branch against its merge base with the default branch; a number or URL means a PR or MR.
+Subjects, as every command that takes one reads them:
+
+- **No argument** means the working tree against HEAD. Untracked files count unless they are ignored. In a repository with no commits, the base is the empty tree.
+- **`main..feature`** is a range: `feature` against its merge base with `main`, so it shows only what the commits in the range changed. `main...feature` means the same. An omitted end is HEAD.
+- **A branch name**, or any other revision, means that revision against its merge base with the default branch. The default branch is `default_branch` from config if set, otherwise the remote's HEAD, otherwise `main` or `master`. A local branch is preferred to its remote-tracking branch.
+- **A number or URL** means a PR or MR. Until M3 only the number works, also spelled `--pr N`: RW fetches `refs/pull/N/head` from the remote into `refs/rw/pr/N/head`, writes nothing to the forge, and takes the default branch as the target, preferring the remote-tracking branch.
+- **`--base <rev>`** compares a branch or PR against another branch instead of the default one. The base is the merge base with it.
 
 | Command | Does | Milestone |
 | --- | --- | --- |
@@ -842,6 +848,7 @@ Subjects: no argument means the working tree against HEAD; `main..feature` is a 
 
 ```text
 .git/rw/                         # found with git rev-parse --git-common-dir
+  tmp/                           # scratch files, such as the temporary index for a working-tree snapshot
   maps/<head-sha>.json           # local drafts and synthesized maps
   brains/<reviewer>/<subject>.json
   comments/<subject>/<id>.json
@@ -851,6 +858,7 @@ Subjects: no argument means the working tree against HEAD; `main..feature` is a 
   cache/snippets/<hash>          # fetched snippet data, with fetch time
   log.jsonl                      # opt-in dogfood log
 refs/rw/maps/<head-sha>          # commit whose tree holds map.json, for sharing
+refs/rw/pr/<number>/head         # a pull request's head, fetched read-only
 .rw/                             # committed, all optional
   config.toml                    # may recommend plugins; never installs them
   goals.md

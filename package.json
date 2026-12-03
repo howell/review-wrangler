@@ -1,0 +1,6 @@
+{
+  "name": "review-wrangler",
+  "private": true,
+  "license": "Apache-2.0",
+  "description": "Workspace root for Review Wrangler's web app. Tool versions are pinned in mise.toml."
+}

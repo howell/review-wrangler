@@ -1,0 +1,12 @@
+[package]
+name = "rw-core"
+description = "Review Wrangler: subjects, git access, diff engine and hunks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

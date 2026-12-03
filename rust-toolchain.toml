@@ -1,0 +1,5 @@
+# The Rust toolchain RW is built and tested with. rustup installs it on first use.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

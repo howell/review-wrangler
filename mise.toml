@@ -1,0 +1,46 @@
+# Tools RW's build and tests need, other than Rust (see rust-toolchain.toml).
+# Run `mise install` once, then `mise run check` before each commit.
+[tools]
+node = "26.14.0"
+pnpm = "12.26.0"
+cargo-nextest = "0.9.152"
+cargo-insta = "1.49.0"
+
+# `mise run check` is what CI runs. Run it before each commit.
+[tasks.check]
+description = "Everything CI runs"
+depends = ["fmt", "lint", "test", "web:check", "web:test"]
+
+[tasks.fmt]
+description = "Check Rust formatting"
+run = "cargo fmt --all --check"
+
+[tasks.lint]
+description = "Clippy, with warnings denied"
+run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
+
+[tasks.test]
+description = "Rust tests under cargo-nextest"
+run = "cargo nextest run --workspace --locked"
+
+[tasks."web:check"]
+description = "Type-check the web app"
+run = "pnpm --filter @review-wrangler/web typecheck"
+
+[tasks."web:test"]
+description = "Web tests under Vitest"
+run = "pnpm --filter @review-wrangler/web test"
+
+[tasks."web:build"]
+description = "Build the web app into web/dist"
+run = "pnpm --filter @review-wrangler/web build"
+
+[tasks.build]
+description = "Build the web app, then the rw binary with the app embedded"
+depends = ["web:build"]
+run = "cargo build --release --locked -p rw-cli"
+
+[tasks.install]
+description = "Install rw from this checkout, with the web app embedded"
+depends = ["web:build"]
+run = "cargo install --locked --path crates/rw-cli"

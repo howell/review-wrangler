@@ -1,0 +1,12 @@
+[package]
+name = "rw-protocol"
+description = "Review Wrangler: protocol and map types, with JSON Schema export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

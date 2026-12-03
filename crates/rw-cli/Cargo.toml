@@ -1,0 +1,16 @@
+[package]
+name = "rw-cli"
+description = "Review Wrangler: the rw binary and its commands"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "rw"
+path = "src/main.rs"
+
+[dependencies]

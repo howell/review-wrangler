@@ -44,3 +44,7 @@ run = "cargo build --release --locked -p rw-cli"
 description = "Install rw from this checkout, with the web app embedded"
 depends = ["web:build"]
 run = "cargo install --locked --path crates/rw-cli"
+
+[tasks.dco]
+description = "Check that every commit on this branch is signed off"
+run = "scripts/dco-check.sh HEAD"

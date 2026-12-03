@@ -1,0 +1,903 @@
+# The RW Bible: Design and Implementation Plan
+
+Sam Caldwell · December 2, 2026 · exported from claude.ai on December 3, 2026
+
+## Summary
+
+RW will be built in ten milestones, ordered so that RW reviews its own branches from week 3 and its own GitHub pull requests from week 7. The shortcut that makes this possible: the first maps are drafted by the coding agent that wrote the change, following RW's published map format. RW needs no model integration of its own to start. It verifies those maps, renders them and records what you have read. RW's own synthesis engine comes later, once dogfooding has shown what a good map needs.
+
+- **What RW is:** a local-first, open-source review workbench. It turns a change into a map you zoom through, from a bird's-eye summary down to source. It tracks exactly which changed lines you have read, across pushes and rebases. Plugins can add their own kinds of snippet, such as tickets, designs or error reports, next to the code they concern.
+- **What RW is not:** an AI reviewer. It doesn't hunt for bugs itself. It organizes, explains, runs tests, and imports findings from tools that do hunt for bugs.
+- **First users:** open-source maintainers, and developers reviewing their own coding agents' changes. Users bring their own model keys or agent.
+- **Shape of the system:** a Rust core and CLI shipped as one binary, a TypeScript web UI served locally, a public JSON map format, and snippet plugins that run as MCP servers.
+- **Dogfood gates:** local review of RW's own branches at M1 (week 3); the agent loop with reviewer brains at M2 (week 5); RW's own GitHub PRs reviewed and commented on through RW at M3 (week 7); snippets from installed plugins in RW's own reviews at M6 (week 16).
+
+This document is the source of truth for RW's design. When a decision changes, edit its entry under Design decisions rather than adding a note elsewhere. The analysis behind it, with full sources, is in [the research and architecture analysis](research-and-architecture.md).
+
+Timing assumes one developer working with coding agents. Durations are focused weeks: a pace estimate, not a commitment.
+
+## Principles
+
+Every design decision below follows from these eight rules. When a new question comes up, answer it from these first.
+
+1. **Augment the reviewer; never replace them.** RW organizes, explains and runs things. Judgment stays with the human, and RW never presents a model's opinion as a finding.
+2. **Every claim is checkable.** Each sentence in a map cites the code it came from, every changed line belongs to the map, and every piece of evidence says whether it was executed.
+3. **Deterministic before generative.** Anything git, a parser or a test run can establish is computed, not asked of a model. Models name, group and explain on top of that.
+4. **Review state is content, not pointers.** What a reviewer has read is stored as the lines themselves, so no push, rebase or new map can lose it.
+5. **Local-first, forge-neutral, bring your own model.** RW works on a laptop with no server and no account. Forges and models plug in.
+6. **Untrusted by default.** PR text, model output and PR code are all untrusted. Nothing secret reaches a model or a test run unless the user is reviewing their own code.
+7. **Scriptable and extensible.** Every operation and every piece of data is reachable from the CLI, and anyone can add a new kind of snippet through a plugin. The web UI is the best view, not the only one.
+8. **RW reviews RW.** A feature is not done until it has been used to review a real RW change.
+
+## Background
+
+The hardest part of code review is understanding the change, and coding agents now produce changes faster than people can understand them. Diff tools still present changes file by file in alphabetical order; review research has long shown that is a poor reading order, and that grouping related changes helps.
+
+**What already exists.** By late 2026, grouped, AI-written PR walkthroughs are standard: Greptile, Graphite, Cursor Origin and CodeRabbit all ship one. Stage's hosted chapters product closed in July 2026, about three months after launch, though its open-source CLI lives on. GitHub made stacked pull requests generally available in October 2026. Years earlier, Jane Street's internal tool Iron showed how to keep a reviewer's progress intact across rebases by remembering what they had accepted.
+
+**What RW does that they don't:**
+
+- levels of detail you zoom through, instead of one flat tour
+- proof of coverage: every changed line is mapped, and progress counts only code actually read
+- line-level reviewer brains that survive pushes, rebases and new maps
+- behavior evidence that ran on base and head, labeled by how it was obtained
+- comments that link several snippets, translated for forges that can't hold them
+- local-first and open, with a public map format any agent can write and snippet plugins that bring tickets, designs and other context next to the code
+
+**Research it builds on:** change decomposition (ClusterChanges, SmartCommit), review ordering (Baum et al.), systematic-edit inspection (Critics), refactoring-aware diffs (RAID), test-to-code traceability (TCTracer), intent-aware behavioral diffs (Testora), mutation testing in review (Google), semantic zoom (Code Canvas), trust calibration (JetBrains and Lund University), and automation bias in LLM-assisted review (Tufano et al.). Each is covered, with sources, in [the research and architecture analysis](research-and-architecture.md). This plan cites them where they shape a decision.
+
+## Glossary
+
+These terms have one meaning throughout RW's code, docs and UI.
+
+| Term | Meaning |
+| --- | --- |
+| Subject | What is being reviewed: a PR or MR, a branch against its base, a commit range, or the working tree against HEAD. |
+| Base / head | The two revisions a subject compares. For a PR, base is the merge base with the target branch, not the target's tip. |
+| Hunk | One contiguous block of changed lines in one file, as produced by RW's pinned diff settings. |
+| Hunk ID | A content hash that names a hunk. The same change gives the same ID on any machine, so maps and ledgers can refer to it. |
+| Map | RW's reviewable explanation of a subject: a tree of chapters at several levels of detail, with citations and a coverage ledger. |
+| Chapter | One map node that groups hunks serving a single purpose, such as "retry logic" or "rename `Config` to `Settings`". |
+| Pattern chapter | A chapter for one edit repeated across many places. It shows a few examples and lists the rest, with outliers flagged. |
+| Snippet | One piece of evidence or context in a map: a diff, surrounding context, a test, an example run, a finding from another tool, or anything a plugin provides, such as a ticket or a design. Each has a kind, its data, anchors and a text fallback. |
+| Provider | Code that finds snippets for a review, either built into RW or supplied by a plugin. It receives only the context it has declared. |
+| Renderer | What draws a snippet in the web UI: one of RW's standard views, or a plugin's own view in a sandboxed frame. |
+| Fallback | The plain-text version every snippet carries, with a link, so the CLI, agents and forge comments can show any snippet. |
+| Plugin | An installable package of providers, renderers and agent skills. Plugins run as MCP servers, never inside RW. |
+| Level of detail | One of the map's zoom levels: 0 overview, 1 chapters, 2 sketches, 3 source. |
+| Coverage ledger | The record proving every hunk sits in exactly one leaf chapter or in Unmapped. |
+| Citation | A link from a sentence in the map to the lines it describes. A citation that doesn't resolve fails validation. |
+| Draft map | A map written by the authoring agent and handed to RW. RW verifies it like any other claim. |
+| Canonical map | The single map RW shows for a given head revision, whether drafted by an agent or synthesized by RW. |
+| Brain | One reviewer's record of what they have accepted on one subject, stored line by line. |
+| Accepted line | One added or removed line a reviewer has read at source level, with its file, symbol, context and revisions. |
+| Diff of diffs | What RW shows when a line the reviewer accepted was later edited: the old change next to the new one. |
+| Claim | A statement about behavior, taken from the PR text, a linked issue, the map or `.rw/goals.md`, which RW tries to support with evidence. |
+| Evidence | A test result tied to a claim, recorded on both base and head, with its environment and the hunks it covers. |
+| Trust label | How evidence was obtained: executed (it actually ran, under RW or in imported CI results), derived (computed without running), illustrative (written by a model, not run), or reported (fetched from an outside system, not checked by RW). |
+| Recipe | Instructions for building a project's test environment, found in the repo or written by an agent. |
+| Runner | The backend that runs tests: host plus OS sandbox, a container, a microVM, or imported CI results. |
+| Overlay | Tests RW writes, kept outside the working tree and never committed unless the reviewer chooses to. |
+| Sink | Where comments go: a local agent, a GitHub or GitLab review, or a pending batch. |
+| Interdiff | The difference between two versions of the same PR, such as before and after a force-push. |
+| Dogfood gate | A milestone checkpoint where RW must review its own changes in a new way before work moves on. |
+
+## Roadmap
+
+```mermaid
+flowchart TD
+  M0["M0 · Foundations · wk 1"] --> M1["M1 · Agent-drafted maps · wk 2–3"]
+  M1 --> D1{{"D1 · Self-review"}} --> M2["M2 · Brains and the agent loop · wk 4–5"]
+  M2 --> D2{{"D2 · Agent loop"}} --> M3["M3 · GitHub PRs · wk 6–7"]
+  M3 --> D3{{"D3 · RW's own PRs"}} --> M4["M4 · RW synthesis · wk 8–10"]
+  M4 --> D4{{"D4 · No-draft maps"}} --> M5["M5 · Tests and evidence · wk 11–13"]
+  M5 --> D5{{"D5 · Evidence"}} --> M6["M6 · Snippet plugins · wk 14–16"]
+  M6 --> D6{{"D6 · Plugins"}} --> M7["M7 · GitLab and public alpha · wk 17–18"]
+  M7 --> A{{"Public alpha"}}
+  A -.-> M8["M8 · Depth · after alpha"] -.-> M9["M9 · Team server · later"]
+```
+
+Read it top to bottom: each milestone leads to its gate, and RW must pass that gate on its own code before the next milestone begins. M8 and M9 have dotted links because their order and timing are still open.
+
+## Milestones
+
+Each milestone ends in something RW can do to its own code that it couldn't do before. Work on the next milestone starts only once that milestone's dogfood gate has passed. A gate that fails points at a fix, not at a new feature. Durations are in focused weeks, as stated in the summary. These milestones replace the five phases sketched in the analysis doc.
+
+### M0 · Foundations (week 1)
+
+**Goal:** a repository, one binary, and hunk IDs that every later feature can trust.
+
+**Scope:**
+
+- Cargo and pnpm workspaces. GitHub Actions CI on Linux and macOS. Apache-2.0 license, CONTRIBUTING with a DCO sign-off check, code of conduct.
+- `rw` binary built on clap. TOML config loaded from `.rw/config.toml`, then the user's config directory.
+- Subject resolution: working tree against HEAD, branch against its base, commit range, and a read-only `--pr N` that fetches `refs/pull/N/head`.
+- Diff engine on imara-diff (histogram) with pinned settings; hunk model and hunk IDs (see Specifications); `rw diff --json` and `rw hunks --json`.
+- `rw-protocol` crate: types defined with serde and schemars, exported as JSON Schema, and generated into TypeScript for the web app. It includes the open snippet envelope (D-32).
+- Web scaffold: Vite, React and @pierre/diffs, embedded in the binary and served by `rw serve`, showing a plain diff of the subject.
+
+**Exit:** a golden corpus produces identical hunk IDs on Linux and macOS. `rw serve` shows RW's own working-tree diff in the browser.
+
+**Deferred:** maps, comments, anything that writes to a forge.
+
+### M1 · Agent-drafted maps (weeks 2–3)
+
+**Goal:** review RW's own local branches through maps written by the coding agent that made the change.
+
+**Scope:**
+
+- Map spec v0: a versioned JSON format with its schema in `spec/`. `rw map validate` checks schema, coverage and citations.
+- Coverage ledger and citation verifier. An anchor resolves when its blob exists, its range lies inside the file, and its quote matches.
+- `rw map draft --from <file>` validates and stores a draft under `.git/rw/maps/`. Errors come back in a form an agent can act on, so it can fix and resubmit.
+- Draft-map skill in `skills/rw-draft-map/` (Agent Skills format) and an AGENTS.md section, so Claude Code, Codex, Cursor and others can write maps. It teaches the agent to group by purpose, order chapters for reading, and write each level of detail.
+- `rw review [subject]` resolves the subject, finds its map and opens the browser.
+- Web UI: levels 0 to 2, level 3 via @pierre/diffs, the Unmapped chapter, a classic file-order toggle, keyboard navigation, a progress bar. Snippets go through an internal provider interface, with the five built-in kinds as its first providers, and a renderer registry with standard views. A snippet of unknown kind shows its fallback.
+- Brain v0: exact matches only. Accepting is done at level 3, per hunk or per chapter.
+- Local comments with a single anchor, exported with `rw comments export --format md` for pasting into an agent.
+
+**Exit (gate D1):** for one week, every agent-made RW change is reviewed in RW before it is committed. At least 80% of drafts pass validation after no more than two agent retries, with no hand edits.
+
+**Deferred:** fuzzy brain matching, MCP, GitHub, RW's own synthesis.
+
+### M2 · Brains and the agent loop (weeks 4–5)
+
+**Goal:** after the agent applies review feedback, the second pass shows only what changed.
+
+**Scope:**
+
+- Brain v1: accepted lines with all five matching tiers, diffs of diffs, `rw brain forget`, and the four-way check that separates upstream changes from the author's.
+- A "since your last review" view: carried lines collapsed, edited lines shown as diffs of diffs, new lines highlighted.
+- Incremental draft refresh: the skill updates the map for the new head and keeps chapter IDs stable where it can.
+- Multi-anchor comments, re-anchored on each new revision by the same matcher brains use. Comments that can't be placed are flagged as orphaned, never dropped.
+- `rw mcp`: an MCP server over stdio (rmcp) with `comments_list`, `comment_reply`, `comment_resolve`, `map_get` and `hunks_get`, plus a `/rw-resolve` skill that has the agent fetch, fix and reply.
+
+**Exit (gate D2):** a full review → fix → re-review loop on RW changes, where the re-review shows only changed lines. The adversarial matching fixtures produce zero lines wrongly carried as already read.
+
+**Deferred:** forges, synthesis.
+
+### M3 · GitHub PRs (weeks 6–7)
+
+**Goal:** RW's own GitHub PRs are reviewed in RW, with comments posted back to GitHub.
+
+**Scope:**
+
+- GitHub client in `rw-forge`, authenticating with `gh auth token` or a fine-grained token from the environment or keychain.
+- PR subjects by URL or number, including forks. Base is the merge base. Head is tracked across pushes, with interdiffs after force-pushes and one canonical map per head SHA.
+- Draft-map lookup ladder: `.git/rw/maps/`, then `refs/rw/maps/<head>` fetched from the PR's head repository (forks included), then a collapsed comment from the PR author, then RW synthesis. Until M4 the last step is a classic view with a notice.
+- The draft skill learns to push the map ref and to post the collapsed comment.
+- Other people's review threads and comments imported and shown on their anchors. The first non-code provider is built in: GitHub issues linked from the PR, shown as snippets with their text and status.
+- Sinks: post now, or add to a pending review submitted with a verdict. Translation rules and hidden `<!-- rw:v1 … -->` metadata (see Specifications), with reimport rebuilding multi-anchor comments.
+
+**Exit (gate D3):** two weeks of RW PRs reviewed and posted from RW. No comment lands on the wrong line, and every RW comment survives a round trip through GitHub.
+
+**Deferred:** GitLab, RW synthesis.
+
+### M4 · RW synthesis (weeks 8–10)
+
+**Goal:** RW writes a map itself when no draft exists, and checks the author's claims.
+
+**Scope:**
+
+- Deterministic pre-pass: generated files (including `linguist-generated` in `.gitattributes` and `@generated` headers), lockfiles, formatting-only hunks, moves and renames, and pattern clusters.
+- `rw-graph`: tree-sitter for Rust and TypeScript first. Symbols defined and used in changed hunks, with one hop of callers and callees, cached by blob hash.
+- `rw-synth`: provider adapters (Anthropic first, then any OpenAI-compatible endpoint) and an ACP client, so a user's own agent can do the synthesis. Models emit map nodes through schema-constrained tool calls.
+- The six synthesis steps from the analysis doc. Claims are extracted from the PR body, linked issues (including their acceptance criteria) and `.rw/goals.md`, and marked supported, contradicted or untested using derived evidence (executed evidence comes in M5).
+- A cost estimate before every run, a per-run cap, versioned prompts in `prompts/`, and provenance recorded in each map.
+- Eval harness in `evals/`, built from RW's merged PRs and their reviewed draft maps.
+
+**Exit (gate D4):** for two weeks, RW PRs without drafts are reviewed with RW-written maps. Every synthesized map passes validation, and eval scores are within an agreed margin of agent drafts.
+
+**Deferred:** test execution.
+
+### M5 · Tests and evidence (weeks 11–13)
+
+**Goal:** claims about RW's behavior are backed by tests run on both base and head.
+
+**Scope:**
+
+- Runner interface with two backends: host with an OS sandbox (Anthropic's sandbox-runtime: Seatbelt on macOS, bubblewrap on Linux) and containers (Docker or Podman). CI results can be imported instead.
+- The recipe ladder (see Design decisions, D-24).
+- Ingestion of JUnit XML and TAP results and LCOV or Cobertura coverage, starting with cargo-nextest, cargo-llvm-cov and Vitest, then pytest and Go.
+- Test selection: tests whose coverage touches changed hunks, plus tests named by claims.
+- Overlay tests: an agent writes tests for untested claims; RW runs them on base and head and classifies each result.
+- A claims report at level 0 and in each chapter.
+- Policy: code from anyone other than the reviewer runs only in a container, with no secrets, and with network access only while the environment is set up.
+
+**Exit (gate D5):** every RW PR shows executed evidence for its claims, and RW's own suite runs in both backends.
+
+**Deferred:** microVM backend, mutation testing.
+
+### M6 · Snippet plugins (weeks 14–16)
+
+**Goal:** other people can add new kinds of snippet to RW, and RW's own reviews use them.
+
+**Scope:**
+
+- Plugin host in `rw-plugin`: RW's MCP client, connecting to local plugins over stdio and to remote ones over HTTP.
+- The snippet profile (see Specifications): how RW asks a plugin for snippets and what comes back.
+- Manifests and permissions. Each plugin declares the context it needs, the hosts it contacts and the secrets it uses, and the user approves them at install.
+- Local plugins run in the same OS sandbox as tests, limited to their declared hosts.
+- `rw plugin install | list | remove | update` from npm, git or a local path, with a lockfile of versions and checksums.
+- Renderers: RW's standard views, plus MCP Apps views hosted in sandboxed iframes.
+- A plugin template with a TypeScript SDK generated from the same schemas, and two reference plugins: Linear, mapped onto Linear's hosted MCP server, and UI snapshots, which takes screenshots of changed web views on base and head through the runner.
+- Plugins add snippets and claims only (D-32).
+
+**Exit (gate D6):** for one week, RW PRs are reviewed with plugins installed from git, including UI snapshots on RW's own web changes. No plugin receives context it didn't declare.
+
+**Deferred:** plugins as sinks or as authors of chapters; a plugin catalog; SDKs for other languages.
+
+### M7 · GitLab and public alpha (weeks 17–18)
+
+**Scope:** GitLab merge requests, discussions and draft notes (batched review). Packaging (dist if it is still maintained, otherwise a custom release workflow) for Homebrew, a curl installer, `cargo install` and npm. User docs. Map spec v1 frozen; the plugin interface ships marked experimental. A security review covering the threat model, server hardening and a prompt-injection corpus.
+
+**Exit:** at least three outside maintainers review real changes with RW, across both forges.
+
+### M8 · Depth (after alpha)
+
+Not ordered; the dogfooding log decides what comes first. Candidates: zoom deeper than three levels, diagrams in maps, refactoring-aware snippets, SARIF and reviewdog import, Agent Trace and Entire ingestion, stacked PRs, a ratatui TUI, mutation testing, local models, a microVM runner, Windows, plugins as sinks (for example posting a review summary to Linear), a plugin catalog.
+
+### M9 · Team server (later)
+
+Shared brains for teams that opt in, organization policies, a hosted runner. Whether any of this is paid is undecided (see D-03).
+
+## Dogfooding
+
+RW's first users are individual developers reviewing their own coding agents' changes, and that is exactly how RW itself will be built. So RW's own development is the first and best test. The plan is ordered so that the earliest milestones need no forge, no model integration and no test runner: the coding agent already understands the change and can write the map, and RW only has to verify and display it. That puts self-review at week 3.
+
+### Setting up the RW repository
+
+- `.rw/config.toml` with the reviewer's identity and, from M4, model settings.
+- `.rw/goals.md`, a short statement of what RW is for. It becomes a source of claims from M4.
+- Sections in `AGENTS.md` and `CLAUDE.md` that require a draft map for every change and point at the draft-map skill.
+- A PR template with two checkboxes: "Map attached" and "Reviewed in RW".
+- A `dogfood` label for issues that come from using RW on itself, and an issue template with an Acceptance criteria section, so RW's own issues feed claims from M4.
+
+### Bootstrapping
+
+M0 and the first half of M1 are reviewed the ordinary way, on GitHub. The first change reviewed in RW is the PR that adds the draft-map skill, which is fitting: its own map is the first one the skill writes.
+
+Review with a known-good build, not the branch under review. A dogfood build is installed from `main` with `cargo install --path crates/rw-cli` and refreshed after each merge; a broken branch can't then hide its own bugs. When a change touches the UI, also look at it with the branch's build.
+
+If RW is broken, fall back to GitHub and log the failure. Shipping RW is never blocked on RW.
+
+### The loop at each gate
+
+| Gate | From | How a change is reviewed | What to watch |
+| --- | --- | --- | --- |
+| D1 Self-review | week 3 | Agent makes the change on a branch and writes the draft map. `rw review` opens it; comments are exported and pasted back to the agent. | Drafts passing validation; Unmapped hunks; minutes per review |
+| D2 Agent loop | week 5 | Agent reads comments over MCP, fixes, replies and refreshes the map. The re-review shows only what changed. | Lines re-read vs carried; any line wrongly carried |
+| D3 RW's own PRs | week 7 | The branch is pushed with its map ref. The PR is reviewed in RW and comments are posted to GitHub. | Comments on the wrong line; round-trip failures |
+| D4 No-draft maps | week 10 | PRs without a draft (written by hand or by a bot) get an RW-synthesized map. | Eval scores; cost per PR; edits a map needed |
+| D5 Evidence | week 13 | RW runs the selected tests on base and head and shows the claims report. | Claims with executed evidence; run time; flaky tests |
+| D6 Plugins | week 16 | Plugins installed from git add snippets to RW's reviews: linked issues and their acceptance criteria, and before-and-after screenshots of UI changes. | Snippets opened vs muted, per provider; plugin failures; context requested vs declared |
+
+### Measuring it
+
+RW keeps an opt-in local log in `.git/rw/log.jsonl`. It is never sent anywhere (see D-05). It records:
+
+- time spent per review, and which snippets were opened or muted, per provider
+- Unmapped hunks per map
+- lines re-read vs carried by the brain
+- defects found in review, and defects found after merge
+- hand edits made to drafts
+- friction notes captured with `rw note "…"`
+
+Once a week, a short look at the log picks the next week's top fix. Every bug found after merge that RW should have surfaced becomes an eval case in `evals/` and a regression fixture.
+
+## Design decisions
+
+Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). To change a decision, open a PR against this section that says what changed and why. Decisions the user made directly are marked *(user)*.
+
+### Product and project
+
+**D-01 · RW is not an AI reviewer**
+
+- **Decision:** RW explains, organizes and runs things. It never posts its own opinions as review comments and never approves. Findings from other tools appear as snippets labeled with where they came from.
+- **Why:** the reviewer's understanding is the product. Studies of LLM-assisted review find reviewers focus on what the tool flagged and stop looking elsewhere (Tufano et al.). AI reviewers are also a crowded market.
+- **Instead of:** an AI reviewer with a map attached.
+- **Revisit:** not planned. Importing AI reviewers' findings as snippets, or installing one as a plugin (D-32), already covers that need.
+
+**D-02 · First users and forges** *(user)*
+
+- **Decision:** open-source maintainers and individual developers reviewing their own coding agents' changes. GitHub support lands in M3 and GitLab in M7; both are in the public alpha.
+- **Why:** reviewing your own agent's work has no trust boundary to manage, and it is exactly how RW is built, so dogfooding and the target user line up.
+- **Instead of:** enterprise teams first, which need SSO, a server and policy before anything else.
+- **Revisit:** at M9.
+
+**D-03 · Apache-2.0, DCO, business model postponed** *(user)*
+
+- **Decision:** all code is Apache-2.0. Contributors sign off under the DCO; there is no CLA. Whether a paid tier exists is postponed, and RW may stay purely open source.
+- **Why:** Apache-2.0 is permissive and includes an explicit patent grant. Because it is permissive, a later team server could be built on top under any license without relicensing contributions, so no CLA is needed.
+- **Instead of:** AGPL (deters company use), MIT (no patent grant), source-available licenses such as BSL or FSL (not open source).
+- **Revisit:** if a team server is built; it would live in a separate module.
+
+**D-04 · Bring your own model or agent** *(user)*
+
+- **Decision:** RW never sells or proxies tokens. Keys come from the environment or the OS keychain. Through ACP, a user's existing coding agent can do synthesis. Agent-drafted maps cost RW nothing.
+- **Why:** no billing and no account means RW is free to run for anyone, which suits open source.
+- **Instead of:** hosted inference.
+- **Revisit:** local models through OpenAI-compatible servers in M8 *(user: later, not at launch)*.
+
+**D-05 · No telemetry**
+
+- **Decision:** RW never contacts any server except the forge and model the user configured, and the hosts that installed plugins declared (D-34). The dogfood log is local and opt-in. Diagnostic bundles from `rw doctor` are written to a file for the user to share if they choose.
+- **Why:** RW reads private code. Trust is easier to keep than to win back.
+- **Instead of:** opt-in telemetry.
+- **Revisit:** if alpha users ask for it, and then only opt-in.
+
+### Architecture
+
+**D-06 · Rust core, TypeScript web UI**
+
+- **Decision:** the core, CLI, local server and MCP server are Rust. The web UI is TypeScript and React.
+- **Why:** one static binary with no runtime to install, which matters for a tool agents and CI call. Diffing and line matching over large repos need speed. The key libraries are Rust-native: imara-diff, gitoxide, tree-sitter, axum and rmcp, the official Rust MCP SDK. The UI side has the best diff-rendering ecosystem.
+- **Instead of:** Node everywhere (quicker to write, but a runtime dependency and slower hot paths) or Go (a fine binary story, but weaker fits for the diff, git and schema libraries above).
+- **Revisit:** if Rust slows the dogfood gates (see Risks).
+
+**D-07 · One binary with a local server**
+
+- **Decision:** `rw` holds the CLI, an axum HTTP server, the MCP server and the web assets embedded at build time. The UI runs in the user's browser against 127.0.0.1.
+- **Why:** nothing else to install; works over SSH with port forwarding; the CLI and UI share one state.
+- **Instead of:** a desktop app (Electron or Tauri) or an editor extension. Both could be added later as clients of the same server. Plugins run as separate processes, never inside the binary (D-33).
+- **Revisit:** after alpha.
+
+**D-08 · Schema-first protocol**
+
+- **Decision:** JSON-RPC 2.0 over HTTP, with a WebSocket for updates. Types are written once in Rust with serde and schemars, exported as JSON Schema, and generated into TypeScript. The same schemas define the public map format.
+- **Why:** one source of truth, clients in any language, and a published contract for agents that write maps.
+- **Instead of:** Rust-to-TypeScript generators such as ts-rs or specta (no JSON Schema for third parties), gRPC (awkward in browsers) or GraphQL.
+- **Revisit:** not planned.
+
+**D-09 · State lives in git**
+
+- **Decision:** local state goes in `.git/rw/`; shareable drafts go in `refs/rw/maps/*`. Paths resolve through `git rev-parse --git-common-dir`, so all worktrees of a clone share one state.
+- **Why:** no database server; state travels with the clone and can't be committed by accident. Agents often work in worktrees.
+- **Instead of:** a database in the home directory (split from the repo), committed files (noise in history), or git notes (dropped by rebases unless configured, need explicit fetch refspecs, poor forge support).
+- **Revisit:** if file counts hurt performance, add a SQLite cache inside `.git/rw/`.
+
+**D-10 · Configuration**
+
+- **Decision:** TOML. Precedence: flags, then environment, then `.rw/config.toml`, then the user's config file, then defaults. Secrets never go in repo config. When reviewing someone else's change, repo config is read from base, never from head.
+- **Why:** TOML is familiar to Rust users. Reading config from base stops a PR from reconfiguring the tool that reviews it.
+- **Instead of:** YAML.
+- **Revisit:** not planned.
+
+**D-11 · git CLI first, gitoxide later**
+
+- **Decision:** call the `git` binary for fetch, rev-parse, merge-base and batched object reads. Move hot paths to gitoxide when profiling says so.
+- **Why:** the git CLI already handles every user's auth, config and edge cases.
+- **Instead of:** libgit2 (a C dependency that lags git) or gitoxide from day one.
+- **Revisit:** when object reads become a bottleneck, or to drop the git requirement.
+
+### Change model
+
+**D-12 · Pinned diff and hunk identity**
+
+- **Decision:** RW computes diffs itself with imara-diff's histogram algorithm, with context lines and hunk-merge distance fixed. User git settings and external diff drivers are ignored. Hunk IDs follow the rule in Specifications.
+- **Why:** maps and ledgers must name the same hunks on every machine. `git diff` output varies with config and version.
+- **Instead of:** `git diff` with forced flags, or IDs based on line numbers, which break on any shift.
+- **Revisit:** a change to the rule bumps the hunk format version, which every map records.
+
+**D-13 · A change-scoped code graph, no vector index**
+
+- **Decision:** parse the files a change touches, plus one hop of callers and callees, with tree-sitter, cached by blob hash. Anything further comes from agentic search (grep and read) during synthesis.
+- **Why:** RW explains one change; it does not need retrieval over the whole repo. Leading coding agents such as Claude Code and Cline chose agentic search over vector indexes, and Aider's repo map shows a tree-sitter graph is cheap and effective. No embedding cost, no stale index, no code sent to an embedding API.
+- **Instead of:** a whole-repo graph with embeddings, as Greptile uses.
+- **Revisit:** for very large monorepos, an optional persistent symbol index in M8.
+
+### Maps
+
+**D-14 · A public, versioned map format**
+
+- **Decision:** maps are JSON with a JSON Schema in `spec/`. v0 ships in M1 and v1 is frozen in M7. Unknown fields are preserved on round trips, and snippet kinds are open (D-32): a viewer without a kind's renderer shows its fallback.
+- **Why:** agents need a contract to write drafts. A public format invites other tools and prevents lock-in.
+- **Instead of:** an internal format.
+- **Revisit:** v2 only with a migration tool.
+
+**D-15 · Coverage and citations are enforced**
+
+- **Decision:** a map is valid only if every hunk sits in exactly one leaf chapter or in Unmapped, and every citation resolves with a matching quote. Other chapters may still cite a hunk as a cross-reference. Invalid drafts are rejected with errors; invalid synthesis output is retried, then leftover hunks go to Unmapped.
+- **Why:** principle 2. The typical failure of AI walkthroughs is skipping code silently.
+- **Instead of:** best-effort coverage.
+- **Revisit:** not planned.
+
+**D-16 · Agent drafts first, RW synthesis second** *(user: both supported)*
+
+- **Decision:** M1 relies on maps written by the authoring agent. RW's own synthesis arrives in M4. Drafts are verified like any other claim, and their provenance is shown.
+- **Why:** the fastest path to dogfooding. The authoring agent already holds the intent RW would have to reconstruct, and drafting costs RW nothing.
+- **Instead of:** synthesis first, which needs model integration and evals before any dogfooding.
+- **Revisit:** if draft quality falls short (see Risks).
+
+**D-17 · Finding a draft by revision**
+
+- **Decision:** lookup order is `.git/rw/maps/`, then `refs/rw/maps/<head>` from the PR's head repository (forks included), then a collapsed comment by the PR author that names the same head, then RW synthesis. Committing map files is opt-in. Git notes are not supported. The agent's private reasoning is never stored.
+- **Why:** local first for self-review. Refs travel with a push without touching history. Comments work when a contributor can't push refs, but GitHub caps comment size, so large maps need the ref.
+- **Instead of:** committed files only, or git notes (see D-09).
+- **Revisit:** if a forge adds native support for attaching data to a PR.
+
+**D-18 · One canonical map per head**
+
+- **Decision:** each head revision has one canonical map. A push produces a new map, either a refreshed draft or an incremental synthesis that reuses unchanged chapters. Old maps stay for history.
+- **Why:** progress lives in brains, not maps, so replacing a map loses nothing. Patching maps in place drifts.
+- **Instead of:** editing one map across pushes.
+- **Revisit:** not planned.
+
+**D-19 · Four fixed zoom levels**
+
+- **Decision:** level 0 overview, 1 chapters, 2 sketches, 3 source. Zoom with the keyboard or mouse, with breadcrumbs. Deeper zoom comes in M8.
+- **Why:** fixed levels are easy for agents to write and for RW to check. Semantic-zoom research (Code Canvas) favors a distinct presentation at each level.
+- **Instead of:** an arbitrary-depth tree from the start.
+- **Revisit:** M8.
+
+### Review state and comments
+
+**D-20 · Line-level brains** *(user: as fine-grained as possible)*
+
+- **Decision:** brains store accepted lines with their content and context, matched through five tiers plus the four-way check. Progress counts only lines read at level 3.
+- **Why:** Iron showed that recording what a reviewer has seen survives rebases. Line level fits agents' frequent small fixes.
+- **Instead of:** marks keyed by hunk ID (lost on rebase) or file-level "viewed" flags like GitHub's, which reset when a file changes.
+- **Revisit:** matching thresholds are tuned with D2 data.
+
+**D-21 · Personal brains** *(user)*
+
+- **Decision:** brains belong to one reviewer and stay local. Sharing is an explicit export or push, and later the team server.
+- **Why:** one person's reading is not another's understanding; brains also reveal how someone works.
+- **Instead of:** shared by default.
+- **Revisit:** M9.
+
+**D-22 · Comments shaped like Web Annotations**
+
+- **Decision:** a comment has a body and one or more anchors (lines of code, a chapter, a claim or a snippet), modeled on W3C Web Annotations. Comments are stored locally and delivered through sinks. Forge translation adds hidden metadata so RW can rebuild them on import.
+- **Why:** comments that link several snippets are a core feature that forges can't hold natively. A standard shape avoids inventing one. Local storage allows buffering.
+- **Instead of:** forge-native comments only.
+- **Revisit:** if forges add multi-range comments.
+
+**D-23 · MCP for the agent loop**
+
+- **Decision:** `rw mcp` exposes comments and maps to the coding agent, which reads, fixes, replies and resolves. RW ships skills for the loop.
+- **Why:** most coding agents support MCP, and the loop stays local with no forge involved.
+- **Instead of:** pasting exported markdown (the M1 stopgap) or round trips through a forge.
+- **Revisit:** not planned.
+
+### Evidence
+
+**D-24 · Runners and recipes**
+
+- **Decision:** backends are host with an OS sandbox (the reviewer's own code), containers (anyone else's code), imported CI results, and later microVMs. The environment comes from the first recipe found: `.rw/env`; then `copilot-setup-steps.yml` or `.cursor/environment.json`; then a devcontainer; then a Nix flake, Dockerfile or mise config; then the CI job; then agent-led setup, saved as a new `.rw/env` for the user to commit.
+- **Why:** projects already describe their environments for agents and CI. RW shouldn't assume a ready dev environment or require Docker or Nix.
+- **Instead of:** assuming the host is set up (breaks on others' PRs and is unsafe) or requiring Docker.
+- **Revisit:** microVMs in M8.
+
+**D-25 · Overlay tests**
+
+- **Decision:** tests RW writes live outside the working tree and run in a scratch worktree on base and head. Results are classified: fail→pass is a witness, pass→pass a guard, pass→fail a regression or intended change (the claims decide which), fail→fail is discarded, and inconsistent results are quarantined as flaky. Witnesses can be offered to the author.
+- **Why:** running new tests on both sides shows what behavior actually changed (Testora's approach). The author's tree is never touched.
+- **Instead of:** writing tests into the branch.
+- **Revisit:** mutation testing in M8.
+
+### Security
+
+**D-26 · Untrusted by default**
+
+- **Decision:** synthesis reads the code before the PR text, so the description can't steer what the map says. Synthesis tools are read-only, with no network and no secrets. Others' code runs only in containers, with no secrets, and with network access only while the environment is set up. Repo config comes from base (D-10). Model output renders as text, never raw HTML. Plugin output is untrusted in the same way (D-34).
+- **Why:** prompt injection through PR descriptions and comments is a known attack on AI review tools.
+- **Instead of:** trusting content from the forge.
+- **Revisit:** before every release, with the prompt-injection corpus.
+
+**D-27 · Local server hardening**
+
+- **Decision:** bind to 127.0.0.1 on a random port. `rw review` opens a URL with a one-time token, which is swapped for an HttpOnly, SameSite=Strict cookie. Host and Origin headers are checked to block DNS rebinding. A strict Content Security Policy, and no CORS.
+- **Why:** web pages can attack local dev servers through DNS rebinding and cross-site requests.
+- **Instead of:** an open localhost port.
+- **Revisit:** not planned.
+
+### UI
+
+**D-28 · Web UI stack**
+
+- **Decision:** React, Vite and @pierre/diffs for diff rendering; TanStack Query for server state; keyboard-first with a command palette; WCAG 2.2 AA. Plugin views render in sandboxed iframes (D-33).
+- **Why:** @pierre/diffs is built for exactly this kind of view, React has the largest ecosystem, and coding agents write it well.
+- **Instead of:** Svelte or Solid, or the Monaco diff editor (heavy and editor-focused).
+- **Revisit:** not planned.
+
+**D-29 · CLI parity now, TUI later**
+
+- **Decision:** every UI action has a CLI command with JSON output. A ratatui TUI comes in M8.
+- **Why:** principle 7; agents and scripts drive RW through the CLI.
+- **Instead of:** a TUI in the first release.
+- **Revisit:** M8.
+
+### Quality
+
+**D-30 · Versioned prompts and an eval gate**
+
+- **Decision:** prompts live in `prompts/` and each map records the prompt hash. Changing a prompt or a default model requires passing the eval job, which is built from RW's own history.
+- **Why:** model behavior drifts and regressions are silent without measurement.
+- **Instead of:** editing prompts by feel.
+- **Revisit:** not planned.
+
+**D-31 · Packaging**
+
+- **Decision:** release with dist if it is still actively maintained at M7, otherwise a custom GitHub Actions workflow. Ship a Homebrew tap, a curl installer, `cargo install`, and an npm wrapper for agent environments, with checksums and GitHub artifact attestations.
+- **Why:** reach every place reviewers and agents run.
+- **Instead of:** a single channel.
+- **Revisit:** at M7.
+
+### Extensibility
+
+**D-32 · Snippets are the extension point** *(user: snippets and claims only, at first)*
+
+- **Decision:** a snippet has a namespaced kind (such as `rw/diff` or `linear/issue`), data matching that kind's schema, anchors, a text fallback, provenance and a visibility flag. Providers find snippets and renderers draw them. RW's five built-in kinds use the same interface as plugins. At first, plugins may add snippets and claims, nothing else.
+- **Why:** RW's job is putting the right context next to the code, and snippets are where that happens. Built-ins on the public interface keep it honest. Chapters stay with RW and the authoring agent, because chapters are where coverage is enforced.
+- **Instead of:** a closed set of kinds, or hooks throughout synthesis, chapters and sinks.
+- **Revisit:** plugins as sinks after alpha (M8). Plugins writing chapters is not planned.
+
+**D-33 · Plugins are MCP servers, packaged like pi**
+
+- **Decision:** a plugin's provider is an MCP server, local over stdio or remote over HTTP, implementing RW's snippet profile. A manifest can instead map an existing server, such as Linear's, onto the profile. Custom views use MCP Apps; most plugins use RW's standard views. Packages come from npm, git or a local path and can bundle providers, views and agent skills.
+- **Why:** MCP works in any language, RW already speaks it, and many services already run MCP servers. MCP Apps, an official MCP extension since January 2026, renders views in sandboxed iframes that reach the host only through messages. The agents that draft maps can use the same plugins as tools. pi showed how simple installing packages from npm or git can be.
+- **Instead of:** in-process TypeScript plugins as in pi (full access to the reviewer's machine, and a JavaScript engine inside the binary), WebAssembly plugins as in Zed (strong isolation, harder to write), or a custom protocol (MCP without its servers).
+- **Revisit:** if the snippet profile proves broadly useful, propose it upstream as an MCP extension.
+
+**D-34 · Plugin permissions and trust**
+
+- **Decision:** a manifest declares the context a plugin receives, the hosts it contacts and the secrets it uses, and the user approves these at install. Local plugins run in the OS sandbox. Plugin output is untrusted, labeled reported, and never counts toward coverage or progress. A repo may recommend plugins, but RW never installs or enables one by itself, and for others' PRs config comes from base (D-10). A lockfile pins versions and checksums, with no silent updates. Shared maps carry references to private snippets, never their contents; each viewer fetches them with their own credentials.
+- **Why:** plugins see private code and hold third-party tokens, and RW reads strangers' PRs. A ticket's text can carry prompt injection as easily as a PR description.
+- **Instead of:** pi's model, where installed code runs with full access and users are asked to read the source first.
+- **Revisit:** before the alpha, with a malicious-plugin test corpus.
+
+## Specifications
+
+These are the starting contracts. Where code and this section disagree, the code wins until this section is updated in the same PR.
+
+### Repository layout
+
+| Path | Contents | Milestone |
+| --- | --- | --- |
+| `crates/rw-cli` | The `rw` binary and its commands | M0 |
+| `crates/rw-core` | Subjects, git access, diff engine, hunks | M0 |
+| `crates/rw-protocol` | Protocol and map types; JSON Schema export | M0 |
+| `crates/rw-server` | axum server, JSON-RPC, embedded UI, auth | M0 |
+| `crates/rw-map` | Map validation, coverage ledger, citations, draft lookup | M1 |
+| `crates/rw-brain` | Accepted lines, matching tiers, four-way check | M1 (v0), M2 |
+| `crates/rw-comments` | Annotation model, re-anchoring, sinks | M1 |
+| `crates/rw-mcp` | MCP server | M2 |
+| `crates/rw-forge` | GitHub and GitLab clients, comment translation | M3, M7 |
+| `crates/rw-graph` | Deterministic pre-pass, tree-sitter graph | M4 |
+| `crates/rw-synth` | Model adapters, ACP client, synthesis, claims | M4 |
+| `crates/rw-runner` | Runners, recipes, result ingestion, overlay tests | M5 |
+| `crates/rw-snippets` | Snippet envelope, provider interface, built-in providers, snippet cache | M1 |
+| `crates/rw-plugin` | Plugin host: MCP client, manifests, permissions, sandbox, install | M6 |
+| `web/` | React app | M0 |
+| `skills/` | Draft-map and resolve skills | M1, M2 |
+| `spec/` | JSON Schemas, format docs, example maps | M1 |
+| `fixtures/` | Scripted fixture repositories | M0 |
+| `prompts/` | Versioned prompts | M4 |
+| `evals/` | Eval cases and harness | M4 |
+| `plugins/` | Plugin template and reference plugins | M6 |
+
+### Hunk identity
+
+- **Diff settings:** imara-diff, histogram algorithm, byte-exact line comparison, 3 context lines. Hunks closer than 6 unchanged lines merge, as in git. Whitespace is never ignored; formatting-only changes are a pre-pass label, not a diff option.
+- **Renames and copies:** detected by RW at a fixed 50% similarity. A pure rename is one hunk with no lines.
+- **Binary files:** one hunk per file, with no lines.
+- **ID:** `h1_` followed by the first 16 bytes, in hex, of SHA-256 over a length-prefixed encoding of: the format version, old path, new path, old blob ID, new blob ID, removed lines, added lines, and an occurrence index (0 unless an identical hunk appears earlier in the same file pair).
+- **Scope:** an ID is exact for one revision pair. Following lines across revisions is the job of brains and comment re-anchoring, which match on content (D-20).
+
+### Map format v0
+
+The types are written in Rust (D-08). They are shown here in TypeScript notation for readability.
+
+```typescript
+type RwMap = {
+  format: "rw-map/0";
+  hunkFormat: "h1";
+  subject: { base: string; head: string; forge?: string; pr?: number };
+  provenance: { author: "rw" | "authoring-agent"; model: string; promptHash?: string;
+                rwVersion: string; createdAt: string };
+  root: MapNode;               // level 0
+  unmapped: HunkId[];
+  claims: Claim[];
+};
+
+type MapNode = {
+  id: string;                  // stable across refreshes where possible
+  level: 0 | 1 | 2;            // level 3 is the source itself, never authored
+  kind: "summary" | "chapter" | "pattern" | "snippet";
+  title: string;
+  body: Array<Prose | Diagram | Snippet>;
+  cites: Anchor[];             // prose refers to these as [[c1]], [[c2]], ...
+  covers: HunkId[];            // leaves only
+  seeAlso?: HunkId[];          // cross-references, not coverage
+  risk?: "low" | "medium" | "high";
+  children: MapNode[];
+};
+
+type Anchor = { file: string; side: "base" | "head"; blobSha: string;
+                range: [startLine: number, endLine: number]; quote: string };
+
+// Snippets are an open envelope (D-32). Built-in kinds are rw/diff, rw/context,
+// rw/test, rw/example and rw/finding; plugins add their own, e.g. linear/issue.
+type Snippet = {
+  id: string;
+  kind: string;                // "namespace/name", e.g. "rw/diff"
+  kindVersion: number;
+  provider: string;            // "rw" or the plugin's name
+  anchors: Array<Anchor | { node: string } | { claim: number } | { subject: true }>;
+  data?: unknown;              // matches the kind's published schema; absent if private and shared
+  view?: string;               // a standard view, or "app" for an MCP Apps view
+  fallback: { text: string; url?: string };   // required: CLI, agents and forges show this
+  trust: "executed" | "derived" | "illustrative" | "reported";
+  source?: { url?: string; fetchedAt?: string; ref?: string };  // ref: e.g. "LIN-123"
+  visibility: "shareable" | "private";
+};
+
+type Claim = { text: string; source: "pr" | "issue" | "map" | "goals" | "plugin";
+               evidence: Evidence[]; status: "supported" | "contradicted" | "untested" };
+
+type Evidence = { test: string; written: "project" | "rw";
+                  base: Outcome; head: Outcome;   // Outcome: pass | fail | error | skipped
+                  covers: HunkId[]; env: string };  // env: the recipe hash it ran in
+```
+
+A map is valid only if all of these hold:
+
+1. It matches the schema.
+2. Base and head resolve, and the set of hunk IDs RW computes for them equals the ledger: every hunk is in exactly one leaf's `covers` or in `unmapped`, and no unknown IDs appear.
+3. Every anchor's blob exists on its side, its range lies inside the file, and its quote equals those lines.
+4. Every `[[cN]]` marker in prose resolves, and every chapter at level 1 or 2 has at least one citation.
+5. Children are exactly one level below their parent, and only leaves have `covers`.
+6. A draft may not label evidence `executed` or set a claim's status; only RW's runner and claims check do that. Every snippet has a namespaced kind and a fallback, and a map shared beyond this machine carries no data from a snippet marked private.
+
+Length guidance (titles under 80 characters, sketches under about 120 words) produces warnings, not errors.
+
+### Brain matching
+
+```typescript
+type ReviewerBrain = {
+  reviewer: string;
+  subject: { repo: string; pr?: number; branch?: string };
+  accepted: AcceptedLine[];      // what was read, as content, not pointers
+};
+
+type AcceptedLine = {
+  file: string;
+  symbol?: string;               // enclosing function or class
+  kind: "added" | "removed";
+  text: string;
+  context: { before: string[]; after: string[] };  // three lines each side
+  base: string; head: string;    // revisions it was read against
+  scrutiny: number;              // 1 skim, 2 read, 3 careful
+  acceptedAt: string;
+  coveredBy?: string;            // the exemplar, when accepted through a pattern chapter
+};
+```
+
+A brain stores `AcceptedLine` records (above): file, symbol, added or removed, text, three lines of context on each side, the revisions it was read against, scrutiny and time. For each changed line in a new revision, RW tries these tiers in order:
+
+| Tier | Match | Result |
+| --- | --- | --- |
+| 1 Exact | Same file, kind, text and context | Carried |
+| 2 Context changed | Same file or symbol, kind and text; context differs | Carried, marked; one key reveals what changed |
+| 3 Moved | Same kind and text in another file or symbol, inside a block the pre-pass detected as moved | Carried, marked as moved |
+| 4 Edited | Same file and symbol, text similarity of at least 0.6 (normalized edit distance) | Not carried; shown as a diff of diffs |
+| 5 None | No match | Unread |
+
+Two rules guard against false carries. Each accepted line can vouch for at most one new line, assigned greedily by tier and then by position. And trivial lines (blank, braces only, or under three non-whitespace characters) carry only through tier 1.
+
+**Four-way check.** When the base moves, RW compares the reviewed change (old base to old tip) with the new one (new base to new tip) and sets aside differences that come only from the base moving. A rebase onto a busy main asks nothing new of the reviewer unless the author's change itself differs.
+
+**Scrutiny.** Each acceptance records skim, read or careful. A line accepted with less scrutiny than its chapter's risk calls for is shown as skimmed. Progress is accepted lines over changed lines, with generated and formatting-only lines excluded if the reviewer chooses. All thresholds here are starting values to tune with D2 data.
+
+**Operations.** Accept or forget a line, a hunk, a chapter or the whole subject; each stores or removes every line inside it. In a pattern chapter the reviewer may accept one exemplar for all identical instances. Each instance is still stored as its own accepted line, marked as covered by the exemplar, so the one-to-one rule above holds. Raising a chapter's required scrutiny resets lines accepted below the new level.
+
+### Comments and translation
+
+```typescript
+type Comment = {
+  id: string; author: string; body: string;      // markdown
+  anchors: Array<Anchor | { node: string } | { snippet: string }>;  // first is primary
+  replyTo?: string;
+  state: "draft" | "pending" | "posted" | "resolved" | "orphaned";
+  forge?: { kind: "github" | "gitlab"; id: string; url: string };
+  createdAt: string;
+};
+```
+
+| RW | GitHub | GitLab |
+| --- | --- | --- |
+| Primary anchor on lines in the diff | Review comment with `line`, `start_line` and `side` | Discussion with a text position, multi-line via `line_range` |
+| Primary anchor outside the diff | Review summary, with a permalink | Overall MR note, with a permalink |
+| Other anchors | Permalinks to the blob SHA and lines, in the body | Same |
+| Anchor to a chapter or claim | Review summary | Overall MR note |
+| Anchor to a snippet | Review summary, with the snippet's fallback and link | Same, in the overall MR note |
+| Batched review | Pending review, submitted with the reviewer's chosen verdict | Draft notes, published together |
+| Resolve | `resolveReviewThread` (GraphQL) | Resolve the discussion |
+| Metadata | Hidden `<!-- rw:v1 {…} -->` in the body | Same |
+
+### Snippets and plugins
+
+**Snippet profile.** A plugin's provider exposes an MCP tool named `rw_snippets`. RW calls it with a review context and gets back snippets in the envelope above, checked against the schemas the plugin publishes. The context holds only the fields the manifest declares, chosen from: subject and forge, branch name, PR title and body, linked references, changed paths, changed symbols, and hunk text. A provider may also expose `rw_claims` to return claims, such as a ticket's acceptance criteria.
+
+**Triggers.** A manifest says when its provider runs, so RW doesn't call every plugin on every review: patterns in the branch name or PR text (such as ticket IDs), globs over changed paths (such as `web/**`), or always.
+
+**Manifest.** An example for a plugin that maps Linear's hosted MCP server onto the profile:
+
+```toml
+[plugin]
+name = "linear"
+version = "0.1.0"
+kinds = ["linear/issue"]
+
+[provider]
+mcp = { url = "https://mcp.linear.app/mcp" }  # or command = ["node", "dist/server.js"]
+map = "maps/linear.toml"                      # maps the server's own tools onto rw_snippets
+
+[permissions]
+context = ["branch", "pr.title", "pr.body", "links"]
+hosts = ["mcp.linear.app"]
+secrets = ["linear"]                          # kept in the OS keychain
+
+[triggers]
+text = ['[A-Z]+-[0-9]+']
+```
+
+**Standard views:** card, key-value list, markdown, table, image, before-and-after image, checklist and link. A snippet names its view and supplies data for it; a plugin needs an MCP Apps view only for anything else.
+
+**Caching and privacy.** Fetched snippets are cached by content hash in `.git/rw/cache/snippets/` and shown as of their fetch time until refreshed. In shared maps, a private snippet keeps only its provider, kind and reference. Pushing a map ref or posting a map comment strips the data, and each viewer's RW fetches it again with their own credentials.
+
+**Installing.** `rw plugin install` accepts `npm:pkg@version`, `git:host/repo@ref` or a local path. It shows the manifest's permissions and asks before enabling. Installed plugins and their checksums are recorded in a lockfile in the user's config directory.
+
+### Local protocol
+
+JSON-RPC 2.0 over HTTP, with server events over a WebSocket.
+
+| Method | Purpose | Milestone |
+| --- | --- | --- |
+| `subject.resolve`, `subject.hunks` | Turn a subject spec into revisions and hunks | M0 |
+| `map.get`, `map.validate`, `map.putDraft` | Read, check and store maps, with their source | M1 |
+| `brain.status`, `brain.accept`, `brain.forget`, `brain.since` | Progress and the since-last-review view | M1, M2 |
+| `comments.list`, `.create`, `.update`, `.reply`, `.resolve` | Local comments | M1 |
+| `forge.sync`, `sinks.post`, `review.submit` | Import others' comments; post; submit a review | M3 |
+| `map.synthesize`, `claims.list` | Synthesis jobs and claims | M4 |
+| `tests.plan`, `tests.run`, `tests.results` | Evidence | M5 |
+| `jobs.status` | Progress and cost of long jobs | M4 |
+| `snippets.list, snippets.refresh` | Snippets for a subject or chapter; fetch them again | M1, M6 |
+| `plugins.list, plugins.permissions` | Installed plugins and what each may see | M6 |
+
+Events: `map.updated`, `brain.updated`, `comments.updated`, `job.progress`.
+
+### CLI
+
+Subjects: no argument means the working tree against HEAD; `main..feature` is a range; a branch name means that branch against its merge base with the default branch; a number or URL means a PR or MR.
+
+| Command | Does | Milestone |
+| --- | --- | --- |
+| `rw diff`, `rw hunks` | Print the subject's diff or hunks, with `--json` | M0 |
+| `rw serve`, `rw doctor` | Start the server; check setup and write a diagnostic bundle | M0 |
+| `rw review [subject]` | Find or build the map and open the browser | M1 |
+| `rw map validate \| draft \| show \| export` | Work with maps from the shell or an agent | M1 |
+| `rw brain status \| accept \| forget` | Inspect and edit a brain | M1, M2 |
+| `rw comments list \| add \| export`, `rw note` | Comments and friction notes | M1 |
+| `rw mcp` | Serve MCP over stdio | M2 |
+| `rw map push`, `rw post` | Share a draft ref; send comments to a sink | M3 |
+| `rw synth [subject]` | Synthesize a map, with `--budget` | M4 |
+| `rw test plan \| run` | Select and run tests on base and head | M5 |
+| `rw plugin install \| list \| remove \| update` | Manage plugins and approve their permissions | M6 |
+
+### Storage
+
+```text
+.git/rw/                         # found with git rev-parse --git-common-dir
+  maps/<head-sha>.json           # local drafts and synthesized maps
+  brains/<reviewer>/<subject>.json
+  comments/<subject>/<id>.json
+  overlay/<head-sha>/            # tests RW wrote (M5)
+  runs/<run-id>/                 # results and coverage (M5)
+  cache/graph/<blob-sha>         # tree-sitter facts (M4)
+  cache/snippets/<hash>          # fetched snippet data, with fetch time
+  log.jsonl                      # opt-in dogfood log
+refs/rw/maps/<head-sha>          # commit whose tree holds map.json, for sharing
+.rw/                             # committed, all optional
+  config.toml                    # may recommend plugins; never installs them
+  goals.md
+  env/                           # the project's own recipe (M5)
+<user config dir>/rw/
+  config.toml
+  plugins/                       # installed plugins (M6)
+  plugins.lock                   # versions and checksums (M6)
+```
+
+## Testing RW itself
+
+RW asks reviewers to trust what it says about their code, so its own tests have to be stronger than a typical tool's. The riskiest parts (hunk identity, brain matching, comment placement) are the most heavily tested.
+
+| Layer | Tools | What it proves | When |
+| --- | --- | --- | --- |
+| Unit and integration | cargo-nextest | Each crate's behavior | Every PR |
+| Golden diffs | Fixture repos, stored hunks and IDs | Identical hunk IDs on Linux and macOS and across supported git versions | Every PR |
+| Property tests | proptest | Brain invariants (below) | Every PR |
+| Snapshots | insta | CLI JSON, validation errors, translated forge comment bodies | Every PR |
+| Fixture repos | Scripts in `fixtures/` with fixed author and date | Rebases, force-pushes, moves, renames, generated and binary files, all reproducible | Every PR |
+| Forges | Recorded HTTP replays; live tests against sandbox repos | Comments land on the right lines and round-trip | Replays every PR; live nightly |
+| Web UI | Vitest and Testing Library; Playwright against `rw serve`; axe | Components, end-to-end review flows, accessibility | Every PR |
+| Models | Recorded responses; the eval job on live models under a budget cap | Synthesis logic; map quality over time | Replays every PR; evals on PRs touching `prompts/` or `rw-synth`, and nightly |
+| Security | Dedicated tests and fixtures | Server rejects bad Host, Origin or token; sandbox blocks writes and network; injected PR text can't skip coverage or run code | Every PR |
+| Plugins | A fake MCP provider; recorded remote servers; a malicious-plugin corpus | Plugins get only their declared context and hosts; malformed or hostile output can't break a map or the UI | Every PR |
+| Performance | Benchmarks on a large real refactor | Hunking and first paint stay fast as features land | Nightly, with alerts on regressions |
+
+**Brain invariants checked by proptest:**
+
+- Accepting every line and re-matching the same revision carries 100% of lines.
+- A line whose text changed is never carried by tiers 1 to 3.
+- No accepted line vouches for more than one new line.
+- Re-anchoring is idempotent: applying it twice gives the same result as once.
+
+**Required CI checks:** rustfmt, clippy with warnings denied, nextest, golden diffs, Vitest, Playwright, and the DCO sign-off. From M3, CI also runs `rw map validate` on the PR's draft map, so every RW PR must carry a valid map. That turns dogfooding into a merge requirement.
+
+**RW's own environment:** the repo pins its Rust toolchain with `rust-toolchain.toml` and Node and pnpm with mise, ships a devcontainer, and keeps a `.rw/env` recipe. In M5, RW uses that recipe to test itself.
+
+## Risks and open questions
+
+### Risks
+
+| Risk | Mitigation | Early warning |
+| --- | --- | --- |
+| Agent-drafted maps are shallow or grouped badly | Validation errors an agent can act on; example maps in `spec/`; iterating on the skill; RW synthesis as a backstop in M4 | Under 80% of drafts pass at D1, or reviews feel slower than plain diffs |
+| Brains carry a line whose meaning changed | Strict tier rules; the trivial-line rule; adversarial fixtures; a toggle that shows carried lines; scrutiny levels | Any wrong carry recorded in the D2 log |
+| Rust slows iteration | UI kept in TypeScript; small crates; fast linking and build caching; coding agents write Rust well | A gate slips by more than a week twice |
+| Forge API quirks (comments only on diff lines, rate limits, fork permissions) | Translation falls back to the review summary; recorded replays; nightly live tests | Misplaced or failed posts at D3 |
+| Users' model costs are too high | Agent drafts cost nothing; estimates and caps before every run; incremental synthesis | Cost per RW PR in the dogfood log |
+| Prompt injection through PR text or code comments | D-26; the injection corpus; synthesis can't run anything | Any corpus case that changes a map |
+| Plugin snippets bury the code in noise | Snippets must attach to something; a cap per chapter; mute a provider per repo; snippets never count toward progress | Snippets muted more often than opened in the D6 log |
+| A malicious or compromised plugin | Declared context and hosts approved at install; the OS sandbox; pinned checksums; no automatic installs (D-34) | Any corpus plugin that sees or sends more than it declared |
+| Plugin interface changes break plugins | Marked experimental at alpha; versioned kinds and profile; reference plugins updated in the same PR as the interface | Breakage reports after a release |
+| Scope creep | Dogfood gates; M8 is the parking lot; one milestone at a time | Work started outside the current milestone |
+| Incumbents copy the features | An open format and local-first design are hard for hosted vendors to copy; ship quickly; build a community | Competitor launches |
+| One maintainer | This plan, decision IDs and the public spec make the project legible to contributors | Unanswered issues and PRs |
+
+### Open questions
+
+- **GitHub App or user token?** Start with the user's `gh` token. An App could post as RW and receive webhooks, but needs hosting. Decide at M9.
+- **When does Windows arrive?** Path handling, sandboxing and git behavior differ. Planned for M8; adding a compile-only Windows CI job at M7 would catch drift early.
+- **Name and binary.** Check "Review Wrangler" for trademark conflicts and `rw` for clashes with existing commands and package names before M7.
+- **Which ecosystems follow Rust and TypeScript** for the code graph? Python and Go are likely, since their test results are already ingested in M5.
+- **Map refs pile up.** Decide a pruning policy (`rw map prune`) and confirm at M3 that forges accept many custom refs.
+- **Drafts and synthesis together.** When a draft exists, which synthesis steps still run (for example the claims check)? Decide at M4.
+- **A plugin catalog?** Rely on npm and git alone, or host an index like pi's package catalog. Decide after the alpha.
+- **Propose the snippet profile upstream?** If other review tools want the same plugins, the profile could become an MCP extension, as MCP Apps did.
+
+## Sources
+
+The full red team, prior-art comparison and research survey are in [the research and architecture analysis](research-and-architecture.md). The sources this plan relies on directly:
+
+**Prior art**
+
+- [Stage is sunsetting](https://stagereview.app/blog/stage-is-sunsetting) and the [Stage CLI](https://github.com/ReviewStage/stage-cli)
+- [Greptile review interface](https://www.greptile.com/docs/code-review/review-interface), [Graphite Code Tours](https://graphite.com/blog/code-tours), [Cursor Origin Code Tours](https://docs.grok.com/build/agents-window/origin/code-tours)
+- [GitHub stacked pull requests, generally available](https://github.blog/changelog/2026-10-06-stacked-pull-requests-generally-available)
+- Jane Street Iron: [Code review that isn't boring](https://blog.janestreet.com/code-review-that-isnt-boring/), [the code review talk](https://www.janestreet.com/tech-talks/janestreet-code-review/), [Scrutinize your code in style](https://blog.janestreet.com/scrutinizing-your-code-in-style/)
+
+**Research**
+
+- [Tufano et al.](https://arxiv.org/abs/2411.11401v3) on reviewers working with automated reviews; [JetBrains Research](https://blog.jetbrains.com/research/2026/10/review-ai-generated/) on reviewing AI-generated code; [Trust-Calibrated Code Review](https://arxiv.org/abs/2606.01969)
+- [Testora](https://arxiv.org/abs/2503.18597v3), intent-aware differential testing of PRs
+- Change decomposition: [ClusterChanges](https://www.microsoft.com/en-us/research/publication/helping-developers-help-themselves-automatic-decomposition-of-code-review-changesets/), [SmartCommit](https://2021.esec-fse.org/details/fse-2021-papers/20/SmartCommit-A-Graph-Based-Interactive-Assistant-for-Activity-Oriented-Commits)
+- Review ordering: [Baum et al.](https://tobiasbaum.github.io/rp/optimalordering.pdf), [Breaking the Alphabet (ICSE 2026)](https://conf.researchr.org/details/icse-2026/icse-2026-research-track/310/Breaking-the-Alphabet-Rethinking-File-Ordering-in-Code-Review)
+- [Critics](https://tianyi-zhang.github.io/files/fse2014-demo-critics.pdf), [RAID](https://arxiv.org/abs/2103.11453), [TCTracer](https://link.springer.com/article/10.1007/s10664-021-10079-1), [Practical mutation testing at Google](https://research.google/pubs/practical-mutation-testing-at-scale-a-view-from-google/), [Code Canvas](https://www.microsoft.com/en-us/research/publication/code-canvas-zooming-towards-better-development-environments/)
+
+**Formats and protocols**
+
+- [W3C Web Annotation Data Model](https://www.w3.org/TR/annotation-model), [SARIF](https://github.com/microsoft/sarif-tutorials/blob/master/docs/1-Introduction.md), [Agent Client Protocol](https://zed.dev/acp), [Agent Trace](https://github.com/cursor/agent-trace), [Entire](https://github.com/entireio/cli)
+- Forge APIs: [GitHub pull request reviews](https://docs.github.com/en/rest/pulls/reviews), [GitHub review comments](https://docs.github.com/en/rest/pulls/comments), [GitLab draft notes](https://docs.gitlab.com/api/draft_notes/)
+
+**Technology**
+
+- [imara-diff](https://docs.rs/imara-diff), [rmcp](https://docs.rs/crate/rmcp), [@pierre/diffs](https://diffs.com/docs), [sandbox-runtime](https://github.com/anthropic-experimental/sandbox-runtime), [dist](https://axodotdev.github.io/cargo-dist/)
+- Agent environments: [copilot-setup-steps.yml](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/customize-the-agent-environment), [Cursor cloud agents](https://cursor.com/docs/cloud-agent), [Codex cloud environments](https://developers.openai.com/codex/cloud/environments)
+- Indexing: [Aider's repository map](https://aider.chat/docs/repomap.html), [Why Cline doesn't index your codebase](https://cline.bot/blog/why-cline-doesnt-index-your-codebase-and-why-thats-a-good-thing), [Boris Cherny on Claude Code's agentic search](https://x.com/bcherny/status/2017824286489383315)
+- Extensibility: [pi packages](https://pi.dev/docs/latest/packages), [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) and [its launch as an official extension](https://blog.modelcontextprotocol.io/posts/2026-01-26-mcp-apps/), [Linear's MCP server](https://linear.app/docs/mcp)
+
+**Security**
+
+- [PromptPwnd](https://aikido.dev/blog/promptpwnd-github-actions-ai-agents), [Comment and Control prompt injection](https://labs.cloudsecurityalliance.org/research/csa-research-note-comment-control-github-prompt-injection-20/)

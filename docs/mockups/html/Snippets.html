@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RW source and behavior snippets</title>
+
+</head>
+<body>
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F4F1}
+a{color:#2B59C3;text-decoration:none}a:hover{color:#1E3F8A}
+</style>
+
+<div style="font-family: Inter, system-ui, sans-serif; color: #17191C; background: #F4F4F1; min-height: 1100px; font-size: 14px; line-height: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 10px 24px; background: #FFFFFF; border-bottom: 1px solid #E3E3DE">
+<div style="display: flex; align-items: center; gap: 10px"><div style="width: 28px; height: 28px; border-radius: 7px; background: #17191C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px">RW</div><span style="font-weight: 600">Review Wrangler</span></div>
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 420px; min-width: 0"><span style="color: #5E636B">fieldnote/api</span><span style="font-weight: 600">#1287 Add rate limiting to the public API</span></div>
+<div style="display: flex; align-items: center; gap: 16px"><div style="display: flex; flex-direction: column; gap: 4px; width: 190px"><span style="font-size: 12px; color: #5E636B">Seen at source: 43 of 148 hunks</span><div style="height: 6px; border-radius: 3px; background: #E3E3DE"><div style="width: 29%; height: 6px; border-radius: 3px; background: #2B59C3"></div></div></div><button type="button" style="height: 40px; padding: 0 16px; border-radius: 8px; border: none; background: #17191C; color: #FFFFFF; font: 600 14px Inter, sans-serif">Submit review</button></div>
+</header>
+<nav aria-label="Zoom and view" style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 8px 24px; background: #FFFFFF; border-bottom: 1px solid #E3E3DE">
+<div role="group" aria-label="Zoom level" style="display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: #EEF0F2"><a href="Main.dc.html" style="padding: 7px 12px; border-radius: 7px; color: #3D434A">0 Overview</a><a href="Chapter.dc.html" style="padding: 7px 12px; border-radius: 7px; color: #3D434A">1 Chapter</a><a href="Chapter.dc.html" style="padding: 7px 12px; border-radius: 7px; color: #3D434A">2 Sketch</a><a href="Snippets.dc.html" aria-current="page" style="padding: 7px 12px; border-radius: 7px; background: #FFFFFF; color: #17191C; font-weight: 600">3 Source</a></div>
+<nav aria-label="Breadcrumb" style="font-size: 13px; color: #5E636B"><a href="Main.dc.html">Overview</a> › <a href="Chapter.dc.html">1 Token-bucket limiter</a> › <span style="color: #17191C; font-weight: 600">1.1 Bucket math</span></nav>
+<div style="flex: 1 1 0"></div>
+<div role="group" aria-label="View" style="display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: #EEF0F2"><a href="Snippets.dc.html" aria-current="page" style="padding: 7px 14px; border-radius: 7px; background: #FFFFFF; color: #17191C; font-weight: 600">Map</a><a href="Files.dc.html" style="padding: 7px 14px; border-radius: 7px; color: #3D434A">Files</a></div>
+</nav>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 14px 32px; border-bottom: 1px solid #E3E3DE; background: #FAFAF8">
+<span style="font-size: 12px; color: #5E636B; font-weight: 600">SHOW</span>
+<span style="font-size: 12px; padding: 4px 10px; border-radius: 14px; background: #17191C; color: #FFFFFF">Diff</span><span style="font-size: 12px; padding: 4px 10px; border-radius: 14px; background: #17191C; color: #FFFFFF">Context</span><span style="font-size: 12px; padding: 4px 10px; border-radius: 14px; background: #17191C; color: #FFFFFF">Tests</span><span style="font-size: 12px; padding: 4px 10px; border-radius: 14px; background: #17191C; color: #FFFFFF">Examples</span><span style="font-size: 12px; padding: 4px 10px; border-radius: 14px; background: #17191C; color: #FFFFFF">Findings</span><span style="font-size: 12px; padding: 4px 10px; border-radius: 14px; border: 1px solid #D5D7D2; color: #3D434A">Comments: 2</span>
+<div style="flex: 1 1 0"></div>
+<a href="Chapter.dc.html" style="font-size: 13px; color: #3D434A">↑ Up to sketches</a>
+<a href="Chapter.dc.html" style="font-size: 13px; color: #3D434A">Next: 1.2 Choosing the bucket key →</a>
+<button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #2B59C3; background: #FFFFFF; color: #2B59C3; font: 600 13px Inter, sans-serif">Mark 1.1 seen</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; padding: 24px 32px 40px; align-items: flex-start">
+<div style="flex: 6 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<section aria-label="Diff snippet" style="background: #FFFFFF; border: 1px solid #E3E3DE; border-radius: 12px; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid #E3E3DE"><span style="font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; background: #EAF6EE; color: #1A7F37">DIFF</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px">src/limiter/bucket.ts</span><span style="font-size: 12px; color: #5E636B">new file · lines 1–20 of 20</span><div style="flex: 1 1 0"></div><span style="font-size: 12px; color: #5E636B">Unified</span><span style="font-size: 12px; color: #5E636B">·</span><span style="font-size: 12px; color: #5E636B">Split</span></div>
+<div style="font: 400 12.5px/20px 'JetBrains Mono', monospace; white-space: pre; padding: 8px 0; overflow-x: auto">
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">1</span><span style="width: 16px; color: #1A7F37">+</span><span>export type Bucket = {</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">2</span><span style="width: 16px; color: #1A7F37">+</span><span>  tokens: number; capacity: number;</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">3</span><span style="width: 16px; color: #1A7F37">+</span><span>  refillPerMs: number; updatedAt: number;</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">4</span><span style="width: 16px; color: #1A7F37">+</span><span>};</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">5</span><span style="width: 16px; color: #1A7F37">+</span><span> </span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">6</span><span style="width: 16px; color: #1A7F37">+</span><span>export function bucketFor(limitPerMin: number, now: number): Bucket {</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">7</span><span style="width: 16px; color: #1A7F37">+</span><span>  return { tokens: limitPerMin, capacity: limitPerMin,</span></div>
+<div style="display: flex; background: #DCE6FA; box-shadow: inset 3px 0 0 #2B59C3"><span style="width: 40px; text-align: right; padding-right: 10px; color: #3D434A">8</span><span style="width: 16px; color: #1A7F37">+</span><span style="flex: 1">           refillPerMs: limitPerMin / 60_000, updatedAt: now };</span><span style="font: 600 11px Inter, sans-serif; padding: 1px 7px; margin-right: 12px; border-radius: 9px; background: #2B59C3; color: #FFFFFF">A · linked</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">9</span><span style="width: 16px; color: #1A7F37">+</span><span>}</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">10</span><span style="width: 16px; color: #1A7F37">+</span><span> </span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">11</span><span style="width: 16px; color: #1A7F37">+</span><span>export function take(b: Bucket, now: number, cost = 1): boolean {</span></div>
+<div style="display: flex; background: #FFF4DB; box-shadow: inset 3px 0 0 #D98A00"><span style="width: 40px; text-align: right; padding-right: 10px; color: #3D434A">12</span><span style="width: 16px; color: #1A7F37">+</span><span>  const elapsed = now - b.updatedAt;</span></div>
+<div style="margin: 4px 16px 8px 66px; padding: 10px 12px; border-radius: 8px; border: 1px solid #F0C36A; background: #FFFBF0; font: 400 13px/19px Inter, sans-serif; white-space: normal"><b style="color: #6B3A00">Imported finding</b> <span style="font-size: 12px; color: #5E636B">ci-review.sarif · AI review bot</span><br>elapsed can go negative when updatedAt was written by a replica with a faster clock, which removes tokens.</div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">13</span><span style="width: 16px; color: #1A7F37">+</span><span>  b.tokens = Math.min(b.capacity, b.tokens + elapsed * b.refillPerMs);</span></div>
+<div style="margin: 4px 16px 8px 66px; padding: 10px 12px; border-radius: 8px; border: 1px solid #E3E3DE; background: #FFFFFF; font: 400 13px/19px Inter, sans-serif; white-space: normal"><b>Dana R.</b> <span style="font-size: 12px; color: #5E636B">on GitHub · 2 h ago</span><br>Should capacity allow a burst above the per-minute limit, or is equal intended?<div style="margin-top: 6px; font-size: 12px; color: #5E636B"><b style="color: #17191C">Mara K.</b> Equal is intended; bursts come from idle refill.</div></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">14</span><span style="width: 16px; color: #1A7F37">+</span><span>  b.updatedAt = now;</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">15</span><span style="width: 16px; color: #1A7F37">+</span><span>  if (b.tokens &lt; cost) return false;</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">16</span><span style="width: 16px; color: #1A7F37">+</span><span>  b.tokens -= cost;</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">17</span><span style="width: 16px; color: #1A7F37">+</span><span>  return true;</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">18</span><span style="width: 16px; color: #1A7F37">+</span><span>}</span></div>
+</div>
+</section>
+<section aria-label="Context snippet" style="background: #FFFFFF; border: 1px solid #E3E3DE; border-radius: 12px; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid #E3E3DE"><span style="font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; background: #EEF0F2; color: #4A5560">CONTEXT · UNCHANGED</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px">src/auth/principal.ts</span><span style="font-size: 12px; color: #5E636B">lines 4–9</span></div>
+<div style="font: 400 12.5px/20px 'JetBrains Mono', monospace; white-space: pre; padding: 8px 0; color: #3D434A; overflow-x: auto">
+<div style="display: flex"><span style="width: 40px; text-align: right; padding-right: 26px; color: #6B7078">4</span><span>export type Principal = {</span></div>
+<div style="display: flex"><span style="width: 40px; text-align: right; padding-right: 26px; color: #6B7078">5</span><span>  tokenId: string;</span></div>
+<div style="display: flex; background: #F4F4F1"><span style="width: 40px; text-align: right; padding-right: 26px; color: #6B7078">6</span><span>  kind: "user" | "service";   // service = internal callers</span></div>
+<div style="display: flex"><span style="width: 40px; text-align: right; padding-right: 26px; color: #6B7078">7</span><span>};</span></div>
+</div>
+<p style="margin: 0; padding: 0 16px 14px; font-size: 13px; color: #3D434A">Shown because the limiter never reads <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">kind</code>, so service tokens get user limits. Feeds the claims mismatch.</p>
+</section>
+</div>
+<div style="flex: 5 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 18px">
+<section aria-label="Test snippet" style="background: #FFFFFF; border: 1px solid #E3E3DE; border-radius: 12px; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid #E3E3DE"><span style="font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; background: #EEF2FC; color: #1E3F8A">TEST</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 12.5px">test/limiter.test.ts</span><span style="font-size: 12px; color: #5E636B">lines 28–34</span><div style="flex: 1 1 0"></div><span style="font-size: 12px; color: #0F5A46; padding: 2px 8px; border-radius: 10px; border: 1px solid #9FD6C3; background: #E3F4EE">Executed · passes on head</span></div>
+<div style="font: 400 12.5px/20px 'JetBrains Mono', monospace; white-space: pre; padding: 8px 0; overflow-x: auto">
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">28</span><span style="width: 16px; color: #1A7F37">+</span><span>it("burst_then_empty", () => {</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">29</span><span style="width: 16px; color: #1A7F37">+</span><span>  const b = { tokens: 5, capacity: 5,</span></div>
+<div style="display: flex; background: #DCE6FA; box-shadow: inset 3px 0 0 #2B59C3"><span style="width: 40px; text-align: right; padding-right: 10px; color: #3D434A">30</span><span style="width: 16px; color: #1A7F37">+</span><span style="flex: 1">    refillPerMs: 5 / 60, updatedAt: 0 };</span><span style="font: 600 11px Inter, sans-serif; padding: 1px 7px; margin-right: 12px; border-radius: 9px; background: #2B59C3; color: #FFFFFF">B · linked</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">31</span><span style="width: 16px; color: #1A7F37">+</span><span>  for (let i = 0; i &lt; 5; i++) expect(take(b, 0)).toBe(true);</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">32</span><span style="width: 16px; color: #1A7F37">+</span><span>  expect(take(b, 0)).toBe(false);</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">33</span><span style="width: 16px; color: #1A7F37">+</span><span>  expect(take(b, 1000)).toBe(true);</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 40px; text-align: right; padding-right: 10px; color: #6B7078">34</span><span style="width: 16px; color: #1A7F37">+</span><span>});</span></div>
+</div>
+</section>
+<section aria-label="Linked comment" style="background: #FFFFFF; border: 2px solid #2B59C3; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><b>You</b><span style="font: 600 11px Inter, sans-serif; padding: 1px 7px; border-radius: 9px; background: #2B59C3; color: #FFFFFF">A</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #3D434A">bucket.ts:8</span><span aria-hidden="true" style="color: #5E636B">↔</span><span style="font: 600 11px Inter, sans-serif; padding: 1px 7px; border-radius: 9px; background: #2B59C3; color: #FFFFFF">B</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #3D434A">limiter.test.ts:30</span><div style="flex: 1 1 0"></div><span style="font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #FFF4DB; color: #8A4B00">Pending · GitHub batch</span></div>
+<p style="margin: 0; font-size: 13px; line-height: 20px">These look out of sync. bucketFor() refills per millisecond (limit / 60,000) but the test builds a per-second rate (5 / 60), so line 33 passes with refill 1,000× too fast. Could the test use bucketFor()?</p>
+<div style="display: flex; gap: 12px; font-size: 13px"><a href="Comment.dc.html" style="font-weight: 600">Edit or change sink</a><a href="Comment.dc.html" style="color: #3D434A">Preview on GitHub</a></div>
+</section>
+<section aria-label="Example snippet" style="background: #FFFFFF; border: 1px solid #E3E3DE; border-radius: 12px; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid #E3E3DE"><span style="font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; background: #E3F4EE; color: #0F5A46">EXAMPLE</span><b style="font-size: 13px">Internal token, 1,001 requests in 60 s</b><div style="flex: 1 1 0"></div><span style="font-size: 12px; color: #0F5A46; padding: 2px 8px; border-radius: 10px; border: 1px solid #9FD6C3; background: #E3F4EE">Executed in sandbox</span></div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px 16px">
+<div style="padding: 10px 12px; border-radius: 8px; background: #F7F7F5"><div style="font-size: 12px; font-weight: 600; color: #5E636B; margin-bottom: 4px">BASE · main</div><div style="font: 400 12.5px/20px 'JetBrains Mono', monospace">1–1,001 → 200 OK</div></div>
+<div style="padding: 10px 12px; border-radius: 8px; background: #FFFBF0; border: 1px solid #F0C36A"><div style="font-size: 12px; font-weight: 600; color: #8A4B00; margin-bottom: 4px">HEAD · a41c9e2</div><div style="font: 400 12.5px/20px 'JetBrains Mono', monospace">1–1,000 → 200 OK<br>1,001 → 429, Retry-After: 1</div></div>
+</div>
+<p style="margin: 0; padding: 0 16px 14px; font-size: 12px; color: #5E636B; line-height: 18px">Generated by RW as examples/burst_internal.ts · container, no network, no secrets · 4.2 s. <a href="Main.dc.html" style="color: #8A4B00; font-weight: 600">Contradicts the description</a></p>
+</section>
+<section aria-label="Untested behavior" style="background: #FFFFFF; border: 1px dashed #A9AEB4; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 9px; background: #EEF0F2; color: #4A5560">UNTESTED BEHAVIOR</span><span style="font-size: 12px; color: #5E636B">mutation run on changed lines</span></div>
+<p style="margin: 0; font-size: 13px; line-height: 19px">Changing <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">&lt;</code> to <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">&lt;=</code> on bucket.ts:15 survives every test: no test spends the last token exactly.</p>
+</section>
+</div>
+</div>
+</div>
+
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

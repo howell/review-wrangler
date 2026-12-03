@@ -1,0 +1,8 @@
+# Text is stored with LF endings on every platform.
+* text=auto eol=lf
+
+# Golden files and snapshots are compared byte for byte; never convert them.
+fixtures/**/golden/** -text
+**/snapshots/*.snap -text
+
+*.png binary

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RW synthesis setup and progress</title>
+
+</head>
+<body>
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F4F1}
+a{color:#2B59C3;text-decoration:none}a:hover{color:#1E3F8A}
+</style>
+
+<div style="font-family: Inter, system-ui, sans-serif; color: #17191C; background: #F4F4F1; min-height: 1120px; font-size: 14px; line-height: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 10px 24px; background: #FFFFFF; border-bottom: 1px solid #E3E3DE">
+<div style="display: flex; align-items: center; gap: 10px"><div style="width: 28px; height: 28px; border-radius: 7px; background: #17191C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px">RW</div><span style="font-weight: 600">Review Wrangler</span></div>
+<span style="color: #5E636B">New review</span>
+</header>
+<div style="max-width: 1240px; margin: 0 auto; padding: 24px 24px 40px; display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; box-sizing: border-box">
+<section aria-label="Set up the map" style="flex: 1 1 520px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E3DE; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 18px">
+<h1 style="margin: 0; font-size: 20px; line-height: 26px">What do you want to review?</h1>
+<fieldset style="border: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<legend style="font-size: 12px; font-weight: 600; color: #5E636B; letter-spacing: 0.04em; margin-bottom: 8px">SUBJECT</legend>
+<label style="display: flex; gap: 10px; padding: 12px; border-radius: 8px; border: 1px solid #E3E3DE"><input type="radio" name="subject" style="width: 18px; height: 18px"><span><b>Working tree</b><br><span style="font-size: 13px; color: #5E636B">3 files with uncommitted edits</span></span></label>
+<label style="display: flex; gap: 10px; padding: 12px; border-radius: 8px; border: 1px solid #E3E3DE"><input type="radio" name="subject" style="width: 18px; height: 18px"><span><b>Branch</b><br><span style="font-size: 13px; color: #5E636B">rate-limit against main</span></span></label>
+<label style="display: flex; gap: 10px; padding: 12px; border-radius: 8px; border: 2px solid #2B59C3; background: #F3F6FD"><input type="radio" name="subject" checked style="width: 18px; height: 18px"><span><b>Pull request #1287</b><br><span style="font-size: 13px; color: #5E636B">fieldnote/api on GitHub</span></span></label>
+<label style="display: flex; gap: 10px; padding: 12px; border-radius: 8px; border: 1px solid #E3E3DE"><input type="radio" name="subject" style="width: 18px; height: 18px"><span><b>Whole stack</b><br><span style="font-size: 13px; color: #5E636B">3 stacked PRs, one map per layer</span></span></label>
+</fieldset>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 12px; font-weight: 600; color: #5E636B; letter-spacing: 0.04em">ENGINE</div>
+<div role="group" aria-label="Engine" style="display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: #EEF0F2; align-self: flex-start"><button type="button" aria-pressed="true" style="height: 36px; padding: 0 14px; border-radius: 7px; border: none; background: #FFFFFF; font: 600 13px Inter, sans-serif; color: #17191C">Your agent via ACP</button><button type="button" aria-pressed="false" style="height: 36px; padding: 0 14px; border-radius: 7px; border: none; background: transparent; font: 500 13px Inter, sans-serif; color: #3D434A">Provider API key</button></div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px"><div style="flex: 1 1 220px; display: flex; flex-direction: column; gap: 4px"><label for="agent" style="font-size: 13px; color: #3D434A">Agent</label><select id="agent" style="height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid #D5D7D2; background: #FFFFFF; font: 500 13px Inter, sans-serif"><option>Claude Code (installed)</option><option>Codex</option><option>Gemini CLI</option></select></div><div style="flex: 1 1 220px; display: flex; flex-direction: column; gap: 4px"><label for="prompts" style="font-size: 13px; color: #3D434A">Prompt profile</label><select id="prompts" style="height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid #D5D7D2; background: #FFFFFF; font: 500 13px Inter, sans-serif"><option>Project: .rw/prompts (2 overrides)</option><option>RW default</option></select></div></div>
+<p style="margin: 0; font-size: 12px; color: #5E636B">The agent gets read-only tools: read, search, run-in-sandbox. No credentials, no network.</p>
+</div>
+<fieldset style="border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+<legend style="font-size: 12px; font-weight: 600; color: #5E636B; letter-spacing: 0.04em; margin-bottom: 8px">CONTEXT</legend>
+<label style="display: flex; gap: 10px; align-items: center"><input type="checkbox" checked style="width: 18px; height: 18px"><span>PR description and comments <span style="font-size: 12px; color: #8A4B00">untrusted · read after the code</span></span></label>
+<label style="display: flex; gap: 10px; align-items: center"><input type="checkbox" checked style="width: 18px; height: 18px"><span>Linked issue from the tracker, over MCP</span></label>
+<label style="display: flex; gap: 10px; align-items: center"><input type="checkbox" checked style="width: 18px; height: 18px"><span>Author's agent sessions <span style="font-size: 12px; color: #5E636B">Agent Trace · shared by author</span></span></label>
+</fieldset>
+<fieldset style="border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+<legend style="font-size: 12px; font-weight: 600; color: #5E636B; letter-spacing: 0.04em; margin-bottom: 8px">EVIDENCE AND OTHER TOOLS</legend>
+<label style="display: flex; gap: 10px; align-items: center"><input type="checkbox" checked style="width: 18px; height: 18px"><span>Run tests and examples in a sandbox <span style="font-size: 12px; color: #5E636B">devcontainer.json · Docker</span></span></label>
+<label style="display: flex; gap: 10px; align-items: center"><input type="checkbox" style="width: 18px; height: 18px"><span>Mutation run on changed lines</span></label>
+<label style="display: flex; gap: 10px; align-items: center"><input type="checkbox" checked style="width: 18px; height: 18px"><span>Import findings: <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">ci-review.sarif</span>, <span style="font-family: 'JetBrains Mono', monospace; font-size: 12px">semgrep.sarif</span></span></label>
+</fieldset>
+<div style="padding: 14px; border-radius: 10px; background: #E3F4EE; display: flex; flex-wrap: wrap; align-items: center; gap: 12px"><span style="flex: 1 1 280px; font-size: 13px; line-height: 19px; color: #0F3F32"><b>Shared maps exist.</b> Map r3 for a41c9e2 was synthesized in CI with the project profile. A new push arrived, so r4 is updating incrementally. Comments and progress carry over.</span><button type="button" style="height: 44px; padding: 0 16px; border-radius: 8px; border: none; background: #0F5A46; color: #FFFFFF; font: 600 13px Inter, sans-serif">Open r3 now</button></div>
+<button type="button" style="align-self: flex-start; height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D5D7D2; background: #FFFFFF; color: #17191C; font: 600 13px Inter, sans-serif">Regenerate as a personal overlay</button>
+</section>
+<section aria-label="Synthesis progress" style="flex: 1 1 460px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E3DE; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 10px"><h2 style="margin: 0; font-size: 16px; flex: 1">Map r4 · updating after push 7c2e910</h2><span style="font-size: 12px; color: #5E636B">incremental</span></div>
+<ol style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px">
+<li style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F2"><span style="width: 22px; height: 22px; border-radius: 11px; background: #0F5A46; color: #FFFFFF; font-size: 12px; display: flex; align-items: center; justify-content: center; flex: none">✓</span><span style="flex: 1"><b>Resolve subject</b><br><span style="font-size: 13px; color: #5E636B">Interdiff a41c9e2..7c2e910 · 2 files · 3 hunks changed</span></span><span style="font-size: 12px; color: #5E636B">0.3 s</span></li>
+<li style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F2"><span style="width: 22px; height: 22px; border-radius: 11px; background: #0F5A46; color: #FFFFFF; font-size: 12px; display: flex; align-items: center; justify-content: center; flex: none">✓</span><span style="flex: 1"><b>Pre-pass, no model</b><br><span style="font-size: 13px; color: #5E636B">Re-anchored 4 comments and 41 seen marks · pattern still 212 edits, 2 outliers</span></span><span style="font-size: 12px; color: #5E636B">1.1 s</span></li>
+<li style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F2"><span style="width: 22px; height: 22px; border-radius: 11px; background: #0F5A46; color: #FFFFFF; font-size: 12px; display: flex; align-items: center; justify-content: center; flex: none">✓</span><span style="flex: 1"><b>Update map, levels 0–1</b><br><span style="font-size: 13px; color: #5E636B">5 chapters reused unchanged; chapter 4 rewritten</span></span><span style="font-size: 12px; color: #5E636B">9 s</span></li>
+<li style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F2"><span style="width: 22px; height: 22px; border-radius: 11px; border: 2px solid #2B59C3; box-sizing: border-box; flex: none"></span><span style="flex: 1; display: flex; flex-direction: column; gap: 6px"><span><b>Behavior evidence</b><br><span style="font-size: 13px; color: #5E636B">Re-running the 2 examples the push affects</span></span><span style="display: block; height: 6px; border-radius: 3px; background: #E3E3DE"><span style="display: block; width: 50%; height: 6px; border-radius: 3px; background: #2B59C3"></span></span></span><span style="font-size: 12px; color: #5E636B">6 s</span></li>
+<li style="display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #EEF0F2; color: #5E636B"><span style="width: 22px; height: 22px; border-radius: 11px; border: 1px solid #C9CBC6; box-sizing: border-box; flex: none"></span><span style="flex: 1"><b style="color: #3D434A">Verify</b><br><span style="font-size: 13px">Coverage, citations, claims check</span></span></li>
+<li style="display: flex; gap: 12px; padding: 10px 0; color: #5E636B"><span style="width: 22px; height: 22px; border-radius: 11px; border: 1px dashed #A9AEB4; box-sizing: border-box; flex: none"></span><span style="flex: 1"><b style="color: #3D434A">Deeper levels</b><br><span style="font-size: 13px">Written on demand as reviewers zoom</span></span></li>
+</ol>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">
+<div style="padding: 12px; border-radius: 10px; background: #F7F7F5"><div style="font-size: 22px; font-weight: 700; line-height: 28px">149/149</div><div style="font-size: 12px; color: #5E636B">hunks mapped</div></div>
+<div style="padding: 12px; border-radius: 10px; background: #F7F7F5"><div style="font-size: 22px; font-weight: 700; line-height: 28px">41</div><div style="font-size: 12px; color: #5E636B">seen marks kept</div></div>
+<div style="padding: 12px; border-radius: 10px; background: #FFF4DB"><div style="font-size: 22px; font-weight: 700; line-height: 28px; color: #8A4B00">1</div><div style="font-size: 12px; color: #6B3A00">claim mismatch, still open</div></div>
+</div>
+<div style="padding: 12px 14px; border-radius: 8px; background: #17191C; color: #D8DBDF; font: 400 12px/19px 'JetBrains Mono', monospace; white-space: pre-wrap">interdiff  limits.yaml +2 −1 · limiter.test.ts +3 −3
+sandbox    examples/burst_internal.ts  head 1,000×200 +429 (unchanged)
+sandbox    examples/headers_present.ts running…</div>
+<div style="font-size: 12px; color: #5E636B; line-height: 18px">Provenance: Claude Code via ACP · prompt profile sha 9f3c1e · rw 0.4.2 · sandbox image node:22-slim</div>
+</section>
+</div>
+</div>
+
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1120}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

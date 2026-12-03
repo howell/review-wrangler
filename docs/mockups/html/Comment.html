@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RW linked comment and sinks</title>
+
+</head>
+<body>
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F4F1}
+a{color:#2B59C3;text-decoration:none}a:hover{color:#1E3F8A}
+</style>
+
+<div style="font-family: Inter, system-ui, sans-serif; color: #17191C; background: #F4F4F1; min-height: 980px; font-size: 14px; line-height: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 10px 24px; background: #FFFFFF; border-bottom: 1px solid #E3E3DE">
+<div style="display: flex; align-items: center; gap: 10px"><div style="width: 28px; height: 28px; border-radius: 7px; background: #17191C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px">RW</div><span style="font-weight: 600">Review Wrangler</span></div>
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 420px; min-width: 0"><span style="color: #5E636B">fieldnote/api</span><span style="font-weight: 600">#1287 Add rate limiting to the public API</span></div>
+<a href="Snippets.dc.html" style="font-size: 13px">Back to snippets</a>
+</header>
+<div style="max-width: 1240px; margin: 0 auto; padding: 24px 24px 40px; display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; box-sizing: border-box">
+<section aria-label="Comment composer" style="flex: 1 1 520px; min-width: 0; background: #FFFFFF; border: 1px solid #E3E3DE; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<h1 style="margin: 0; font-size: 20px; line-height: 26px">Comment linking 2 snippets</h1>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 12px; font-weight: 600; color: #5E636B; letter-spacing: 0.04em">ANCHORS</div>
+<div style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; border: 1px solid #E3E3DE"><span style="font: 600 11px Inter, sans-serif; padding: 1px 7px; border-radius: 9px; background: #2B59C3; color: #FFFFFF">A</span><div style="flex: 1; min-width: 0"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">src/limiter/bucket.ts:8 · head a41c9e2</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #5E636B">“refillPerMs: limitPerMin / 60_000”</div></div><span style="font-size: 11px; color: #5E636B">primary</span></div>
+<div style="display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 8px; border: 1px solid #E3E3DE"><span style="font: 600 11px Inter, sans-serif; padding: 1px 7px; border-radius: 9px; background: #2B59C3; color: #FFFFFF">B</span><div style="flex: 1; min-width: 0"><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px">test/limiter.test.ts:30 · head a41c9e2</div><div style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #5E636B">“refillPerMs: 5 / 60”</div></div></div>
+<button type="button" style="align-self: flex-start; height: 36px; padding: 0 12px; border-radius: 8px; border: 1px dashed #A9AEB4; background: #FFFFFF; color: #3D434A; font: 500 13px Inter, sans-serif">+ Add anchor: code, test, example or finding</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px"><label for="body" style="font-size: 12px; font-weight: 600; color: #5E636B; letter-spacing: 0.04em">COMMENT</label><textarea id="body" rows="4" style="padding: 10px 12px; border-radius: 8px; border: 1px solid #D5D7D2; font: 400 14px/21px Inter, sans-serif; resize: vertical">These look out of sync. bucketFor() refills per millisecond (limit / 60,000) but the test builds a per-second rate (5 / 60), so line 33 passes with refill 1,000× too fast. Could the test use bucketFor()?</textarea></div>
+<fieldset style="border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+<legend style="font-size: 12px; font-weight: 600; color: #5E636B; letter-spacing: 0.04em; margin-bottom: 8px">SEND TO</legend>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 8px; border: 2px solid #2B59C3; background: #F3F6FD"><input type="radio" name="sink" checked style="margin-top: 3px; width: 18px; height: 18px"><span><b>Pending GitHub review</b> <span style="font-size: 12px; color: #5E636B">3 waiting</span><br><span style="font-size: 13px; color: #5E636B">Posted together when you submit the review</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 8px; border: 1px solid #E3E3DE"><input type="radio" name="sink" style="margin-top: 3px; width: 18px; height: 18px"><span><b>GitHub now</b><br><span style="font-size: 13px; color: #5E636B">Posts as a single comment immediately</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 8px; border: 1px solid #E3E3DE"><input type="radio" name="sink" style="margin-top: 3px; width: 18px; height: 18px"><span><b>My coding agent</b> <span style="font-size: 12px; color: #5E636B">local, over MCP</span><br><span style="font-size: 13px; color: #5E636B">Claude Code in ~/src/api sees it with both anchors and can reply here</span></span></label>
+<label style="display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: 8px; border: 1px solid #E3E3DE"><input type="radio" name="sink" style="margin-top: 3px; width: 18px; height: 18px"><span><b>Keep as a private note</b><br><span style="font-size: 13px; color: #5E636B">Stays in your local review state</span></span></label>
+</fieldset>
+<div style="display: flex; gap: 10px; flex-wrap: wrap"><button type="button" style="height: 44px; padding: 0 18px; border-radius: 8px; border: none; background: #2B59C3; color: #FFFFFF; font: 600 14px Inter, sans-serif">Add to pending review</button><a href="Snippets.dc.html" style="display: flex; align-items: center; height: 44px; padding: 0 16px; border-radius: 8px; border: 1px solid #D5D7D2; color: #17191C">Cancel</a></div>
+</section>
+<div style="flex: 1 1 460px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+<section aria-label="How it posts to GitHub" style="background: #FFFFFF; border: 1px solid #E3E3DE; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 16px">How it will appear on GitHub</h2>
+<p style="margin: 0; font-size: 13px; color: #5E636B; line-height: 19px">GitHub comments attach to one line, so RW translates: the primary anchor becomes a line comment and the other anchors become permalinks.</p>
+<div style="border: 1px solid #D5D7D2; border-radius: 8px; overflow: hidden">
+<div style="padding: 8px 12px; background: #F7F7F5; border-bottom: 1px solid #E3E3DE; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #3D434A">src/limiter/bucket.ts · line 8</div>
+<div style="padding: 12px; font-size: 13px; line-height: 20px">These look out of sync. bucketFor() refills per millisecond (limit / 60,000) but the test builds a per-second rate (5 / 60), so line 33 passes with refill 1,000× too fast. Could the test use bucketFor()?<div style="margin-top: 8px; color: #5E636B">Also see: <a href="Snippets.dc.html" style="font-family: 'JetBrains Mono', monospace; font-size: 12px">test/limiter.test.ts#L30</a></div><div style="margin-top: 8px; font-size: 12px; color: #5E636B">Linked in Review Wrangler</div></div>
+</div>
+<div style="padding: 10px 12px; border-radius: 8px; background: #F7F7F5; font: 400 11.5px/17px 'JetBrains Mono', monospace; color: #4A5560; word-break: break-all">&lt;!-- rw:v1 link=A,B A=bucket.ts@a41c9e2:8 B=limiter.test.ts@a41c9e2:30 --&gt;</div>
+<p style="margin: 0; font-size: 12px; color: #5E636B; line-height: 17px">Hidden metadata lets RW rebuild the link when it reads comments back. Anchors outside the diff, such as an example's output, go into the review summary.</p>
+</section>
+<section aria-label="Pending review" style="background: #FFFFFF; border: 1px solid #E3E3DE; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px"><h2 style="margin: 0; font-size: 16px; flex: 1">Pending review</h2><span style="font-size: 12px; color: #5E636B">4 with this one</span></div>
+<div style="display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid #EEF0F2; font-size: 13px; line-height: 19px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #5E636B; width: 130px; flex: none">limits.yaml:7</span><span>Should service tokens be exempt, as the description says?</span></div>
+<div style="display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid #EEF0F2; font-size: 13px; line-height: 19px"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #5E636B; width: 130px; flex: none">key.ts:14</span><span>The first X-Forwarded-For hop is client-controlled.</span></div>
+<div style="display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid #EEF0F2; font-size: 13px; line-height: 19px"><span style="font-size: 12px; color: #5E636B; width: 130px; flex: none">Example output</span><span>Attaching the 1,001-request run. <span style="color: #5E636B">Goes to the review summary.</span></span></div>
+<div style="display: flex; gap: 10px; padding: 10px 0; font-size: 13px; line-height: 19px; background: #F3F6FD"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #1E3F8A; width: 130px; flex: none">A ↔ B</span><span>These look out of sync… <span style="color: #5E636B">(this comment)</span></span></div>
+<button type="button" style="height: 44px; border-radius: 8px; border: none; background: #17191C; color: #FFFFFF; font: 600 14px Inter, sans-serif">Submit review with 4 comments</button>
+</section>
+</div>
+</div>
+</div>
+
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":980}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

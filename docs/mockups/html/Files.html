@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>RW classic file view with map overlay</title>
+
+</head>
+<body>
+
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F4F1}
+a{color:#2B59C3;text-decoration:none}a:hover{color:#1E3F8A}
+</style>
+
+<div style="font-family: Inter, system-ui, sans-serif; color: #17191C; background: #F4F4F1; min-height: 860px; font-size: 14px; line-height: 20px">
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 10px 24px; background: #FFFFFF; border-bottom: 1px solid #E3E3DE">
+<div style="display: flex; align-items: center; gap: 10px"><div style="width: 28px; height: 28px; border-radius: 7px; background: #17191C; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px">RW</div><span style="font-weight: 600">Review Wrangler</span></div>
+<div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; flex: 1 1 420px; min-width: 0"><span style="color: #5E636B">fieldnote/api</span><span style="font-weight: 600">#1287 Add rate limiting to the public API</span></div>
+<div style="display: flex; align-items: center; gap: 16px"><div style="display: flex; flex-direction: column; gap: 4px; width: 190px"><span style="font-size: 12px; color: #5E636B">Seen at source: 41 of 148 hunks</span><div style="height: 6px; border-radius: 3px; background: #E3E3DE"><div style="width: 28%; height: 6px; border-radius: 3px; background: #2B59C3"></div></div></div><button type="button" style="height: 40px; padding: 0 16px; border-radius: 8px; border: none; background: #17191C; color: #FFFFFF; font: 600 14px Inter, sans-serif">Submit review</button></div>
+</header>
+<nav aria-label="View options" style="display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 8px 24px; background: #FFFFFF; border-bottom: 1px solid #E3E3DE">
+<label for="order" style="font-size: 13px; color: #5E636B">Order files by</label>
+<select id="order" style="height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid #D5D7D2; background: #FFFFFF; font: 500 13px Inter, sans-serif"><option>Map order (chapter, then dependency)</option><option>Path (alphabetical)</option><option>Commit</option><option>Risk</option></select>
+<span style="font-size: 12px; color: #5E636B">Hunks keep their chapter tag in every order</span>
+<div style="flex: 1 1 0"></div>
+<div role="group" aria-label="View" style="display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: #EEF0F2"><a href="Main.dc.html" style="padding: 7px 14px; border-radius: 7px; color: #3D434A">Map</a><a href="Files.dc.html" aria-current="page" style="padding: 7px 14px; border-radius: 7px; background: #FFFFFF; color: #17191C; font-weight: 600">Files</a></div>
+</nav>
+<div style="display: flex; flex-wrap: wrap; align-items: stretch">
+<aside aria-label="Changed files" style="flex: 1 1 280px; max-width: 320px; padding: 16px 12px; border-right: 1px solid #E3E3DE; background: #FAFAF8; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; font-size: 13px">
+<div style="display: flex; align-items: center; gap: 8px; padding: 8px 8px 4px"><span style="font: 600 11px Inter, sans-serif; padding: 1px 6px; border-radius: 5px; background: #DCE6FA; color: #1E3F8A">1</span><b style="font-size: 12px">Token-bucket limiter</b></div>
+<a href="Snippets.dc.html" style="display: flex; gap: 8px; padding: 5px 8px 5px 30px; border-radius: 6px; color: #17191C; font-family: 'JetBrains Mono', monospace; font-size: 12px"><span style="flex: 1">limiter/bucket.ts</span><span style="color: #1A7F37">✓</span></a>
+<a href="Snippets.dc.html" style="display: flex; gap: 8px; padding: 5px 8px 5px 30px; border-radius: 6px; color: #17191C; font-family: 'JetBrains Mono', monospace; font-size: 12px"><span style="flex: 1">limiter/key.ts</span></a>
+<a href="Snippets.dc.html" style="display: flex; gap: 8px; padding: 5px 8px 5px 30px; border-radius: 6px; color: #17191C; font-family: 'JetBrains Mono', monospace; font-size: 12px"><span style="flex: 1">limiter/respond.ts</span><span style="color: #1A7F37">✓</span></a>
+<div style="display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px"><span style="font: 600 11px Inter, sans-serif; padding: 1px 6px; border-radius: 5px; background: #D6F0EA; color: #0F5A46">2</span><b style="font-size: 12px">Middleware wiring</b></div>
+<a href="Files.dc.html" aria-current="page" style="display: flex; gap: 8px; padding: 5px 8px 5px 30px; border-radius: 6px; background: #E8EEFB; color: #17191C; font-family: 'JetBrains Mono', monospace; font-size: 12px"><span style="flex: 1">http/pipeline.ts</span><span style="font-family: Inter, sans-serif; font-size: 11px; color: #5E636B">2 · 5</span></a>
+<a href="Files.dc.html" style="display: flex; gap: 8px; padding: 5px 8px 5px 30px; border-radius: 6px; color: #17191C; font-family: 'JetBrains Mono', monospace; font-size: 12px"><span style="flex: 1">http/server.ts</span><span style="color: #1A7F37">✓</span></a>
+<div style="display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px"><span style="font: 600 11px Inter, sans-serif; padding: 1px 6px; border-radius: 5px; background: #EBE3F7; color: #5B3A8C">3</span><b style="font-size: 12px">Redis bucket store</b><span style="font-size: 11px; color: #5E636B">3 files</span></div>
+<div style="display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px"><span style="font: 600 11px Inter, sans-serif; padding: 1px 6px; border-radius: 5px; background: #FFE8D1; color: #8A4B00">4</span><b style="font-size: 12px">Limits and defaults</b><span style="font-size: 11px; color: #5E636B">3 files</span></div>
+<div style="display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px"><span style="font: 600 11px Inter, sans-serif; padding: 1px 6px; border-radius: 5px; background: #E7E9EC; color: #3D434A">5</span><b style="font-size: 12px">Rename (pattern)</b></div>
+<div style="padding: 4px 8px 4px 30px; font-size: 12px; color: #5E636B">212 identical edits in 41 files, folded</div>
+<a href="Files.dc.html" style="display: flex; gap: 8px; padding: 5px 8px 5px 30px; border-radius: 6px; color: #17191C; font-family: 'JetBrains Mono', monospace; font-size: 12px"><span style="flex: 1">auth/admin.ts</span><span style="font-family: Inter, sans-serif; font-size: 11px; font-weight: 600; color: #8A4B00">differs</span></a>
+<a href="Files.dc.html" style="display: flex; gap: 8px; padding: 5px 8px 5px 30px; border-radius: 6px; color: #17191C; font-family: 'JetBrains Mono', monospace; font-size: 12px"><span style="flex: 1">jobs/export.ts</span><span style="font-family: Inter, sans-serif; font-size: 11px; font-weight: 600; color: #8A4B00">differs</span></a>
+<div style="display: flex; align-items: center; gap: 8px; padding: 10px 8px 4px"><span style="font: 600 11px Inter, sans-serif; padding: 1px 6px; border-radius: 5px; background: #E2F1DA; color: #2F5A1E">6</span><b style="font-size: 12px">Tests and docs</b><span style="font-size: 11px; color: #5E636B">8 files</span></div>
+</aside>
+<main style="flex: 999 1 560px; min-width: 0; padding: 20px 28px 40px; display: flex; flex-direction: column; gap: 18px; box-sizing: border-box">
+<section aria-label="http/pipeline.ts diff" style="background: #FFFFFF; border: 1px solid #E3E3DE; border-radius: 12px; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid #E3E3DE"><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 500">src/http/pipeline.ts</span><span style="font-size: 12px; color: #5E636B">+2 −2 · 2 hunks in 2 chapters</span></div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 16px; background: #F7F7F5; border-bottom: 1px solid #EEF0F2"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #5E636B">@@ -10,3 +10,3 @@</span><a href="Main.dc.html" style="font: 600 11px Inter, sans-serif; padding: 1px 8px; border-radius: 9px; background: #E7E9EC; color: #3D434A">5 · Rename (pattern)</a><span style="font-size: 12px; color: #5E636B">matches the pattern exemplar</span><div style="flex: 1 1 0"></div><input id="h1" type="checkbox" checked style="width: 18px; height: 18px"><label for="h1" style="font-size: 12px; color: #3D434A">Seen</label></div>
+<div style="font: 400 12.5px/20px 'JetBrains Mono', monospace; white-space: pre; padding: 6px 0; overflow-x: auto">
+<div style="display: flex"><span style="width: 36px; text-align: right; color: #6B7078">10</span><span style="width: 36px; text-align: right; padding-right: 10px; color: #6B7078">10</span><span style="width: 16px"> </span><span>import { authenticate } from "../auth";</span></div>
+<div style="display: flex; background: #FDECEC"><span style="width: 36px; text-align: right; color: #6B7078">11</span><span style="width: 36px; padding-right: 10px"> </span><span style="width: 16px; color: #B42318">−</span><span>export function audit(ctx) { log(ctx.user.id, ctx.path); }</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 36px"> </span><span style="width: 36px; text-align: right; padding-right: 10px; color: #6B7078">11</span><span style="width: 16px; color: #1A7F37">+</span><span>export function audit(ctx) { log(ctx.principal.tokenId, ctx.path); }</span></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 8px 16px; background: #F7F7F5; border-top: 1px solid #EEF0F2; border-bottom: 1px solid #EEF0F2"><span style="font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #5E636B">@@ -41,6 +41,7 @@</span><a href="Chapter.dc.html" style="font: 600 11px Inter, sans-serif; padding: 1px 8px; border-radius: 9px; background: #D6F0EA; color: #0F5A46">2 · Middleware wiring</a><span style="font-size: 12px; color: #5E636B">order matters: after auth, before router</span><div style="flex: 1 1 0"></div><input id="h2" type="checkbox" style="width: 18px; height: 18px"><label for="h2" style="font-size: 12px; color: #3D434A">Seen</label></div>
+<div style="font: 400 12.5px/20px 'JetBrains Mono', monospace; white-space: pre; padding: 6px 0; overflow-x: auto">
+<div style="display: flex"><span style="width: 36px; text-align: right; color: #6B7078">41</span><span style="width: 36px; text-align: right; padding-right: 10px; color: #6B7078">41</span><span style="width: 16px"> </span><span>export function buildPipeline(app: App) {</span></div>
+<div style="display: flex"><span style="width: 36px; text-align: right; color: #6B7078">42</span><span style="width: 36px; text-align: right; padding-right: 10px; color: #6B7078">42</span><span style="width: 16px"> </span><span>  app.use(requestId());</span></div>
+<div style="display: flex"><span style="width: 36px; text-align: right; color: #6B7078">43</span><span style="width: 36px; text-align: right; padding-right: 10px; color: #6B7078">43</span><span style="width: 16px"> </span><span>  app.use(authenticate());</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 36px"> </span><span style="width: 36px; text-align: right; padding-right: 10px; color: #6B7078">44</span><span style="width: 16px; color: #1A7F37">+</span><span>  app.use(rateLimit({ store: redisStore(app.redis), limits: loadLimits() }));</span></div>
+<div style="display: flex"><span style="width: 36px; text-align: right; color: #6B7078">44</span><span style="width: 36px; text-align: right; padding-right: 10px; color: #6B7078">45</span><span style="width: 16px"> </span><span>  app.use(router());</span></div>
+<div style="display: flex; background: #FDECEC"><span style="width: 36px; text-align: right; color: #6B7078">45</span><span style="width: 36px; padding-right: 10px"> </span><span style="width: 16px; color: #B42318">−</span><span>  app.use(errors());</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 36px"> </span><span style="width: 36px; text-align: right; padding-right: 10px; color: #6B7078">46</span><span style="width: 16px; color: #1A7F37">+</span><span>  app.use(errors({ expose: ["rate_limited"] }));</span></div>
+<div style="display: flex"><span style="width: 36px; text-align: right; color: #6B7078">46</span><span style="width: 36px; text-align: right; padding-right: 10px; color: #6B7078">47</span><span style="width: 16px"> </span><span>}</span></div>
+</div>
+</section>
+<section aria-label="Pattern outlier" style="background: #FFFFFF; border: 1px solid #F0C36A; border-radius: 12px; overflow: hidden">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid #E3E3DE; background: #FFFBF0"><span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 500">src/auth/admin.ts</span><span style="font: 600 11px Inter, sans-serif; padding: 1px 8px; border-radius: 9px; background: #E7E9EC; color: #3D434A">5 · Rename (pattern)</span><span style="font-size: 12px; font-weight: 600; color: #8A4B00">Outlier 1 of 2</span></div>
+<p style="margin: 0; padding: 10px 16px 0; font-size: 13px; color: #3D434A">The pattern is <code style="font-family: 'JetBrains Mono', monospace; font-size: 12px">ctx.user.X → ctx.principal.X</code>. This site changes the condition as well as the name.</p>
+<div style="font: 400 12.5px/20px 'JetBrains Mono', monospace; white-space: pre; padding: 8px 0; overflow-x: auto">
+<div style="display: flex"><span style="width: 36px; text-align: right; color: #6B7078">86</span><span style="width: 36px; text-align: right; padding-right: 10px; color: #6B7078">86</span><span style="width: 16px"> </span><span>export function requireAdmin(ctx) {</span></div>
+<div style="display: flex"><span style="width: 36px; text-align: right; color: #6B7078">87</span><span style="width: 36px; text-align: right; padding-right: 10px; color: #6B7078">87</span><span style="width: 16px"> </span><span>  // admins only</span></div>
+<div style="display: flex; background: #FDECEC"><span style="width: 36px; text-align: right; color: #6B7078">88</span><span style="width: 36px; padding-right: 10px"> </span><span style="width: 16px; color: #B42318">−</span><span>  if (!ctx.user?.isAdmin) throw forbidden();</span></div>
+<div style="display: flex; background: #EAF6EE"><span style="width: 36px"> </span><span style="width: 36px; text-align: right; padding-right: 10px; color: #6B7078">88</span><span style="width: 16px; color: #1A7F37">+</span><span>  if (ctx.principal.kind !== "service") throw forbidden();</span></div>
+<div style="display: flex"><span style="width: 36px; text-align: right; color: #6B7078">89</span><span style="width: 36px; text-align: right; padding-right: 10px; color: #6B7078">89</span><span style="width: 16px"> </span><span>}</span></div>
+</div>
+</section>
+</main>
+<aside aria-label="This file in the map" style="flex: 1 1 260px; max-width: 300px; padding: 20px; border-left: 1px solid #E3E3DE; background: #FFFFFF; box-sizing: border-box; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 15px">This file in the map</h2>
+<a href="Chapter.dc.html" style="display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 10px; border: 1px solid #E3E3DE; color: #17191C"><span style="display: flex; gap: 8px; align-items: center"><span style="font: 600 11px Inter, sans-serif; padding: 1px 6px; border-radius: 5px; background: #D6F0EA; color: #0F5A46">2</span><b>Middleware wiring</b></span><span style="font-size: 13px; color: #5E636B; line-height: 18px">Hunk 2. Open the chapter to read it with the limiter it wires in.</span></a>
+<a href="Main.dc.html" style="display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 10px; border: 1px solid #E3E3DE; color: #17191C"><span style="display: flex; gap: 8px; align-items: center"><span style="font: 600 11px Inter, sans-serif; padding: 1px 6px; border-radius: 5px; background: #E7E9EC; color: #3D434A">5</span><b>Rename (pattern)</b></span><span style="font-size: 13px; color: #5E636B; line-height: 18px">Hunk 1. Identical to the exemplar; reviewing one counts for all 210.</span></a>
+<div style="padding: 12px; border-radius: 10px; background: #F7F7F5; font-size: 13px; line-height: 19px; color: #3D434A"><b style="color: #17191C">Progress is shared.</b> Ticking Seen here marks the same hunk in the map, and the map's coverage ledger counts it.</div>
+</aside>
+</div>
+</div>
+
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

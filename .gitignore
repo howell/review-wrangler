@@ -1,0 +1,16 @@
+# Build output
+/target/
+node_modules/
+/web/dist/
+
+# Test and tool scratch
+*.snap.new
+*.pending-snap
+/web/coverage/
+
+# Local environment
+.DS_Store
+.env
+.env.*
+mise.local.toml
+.claude/settings.local.json

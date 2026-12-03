@@ -1,0 +1,56 @@
+//! Errors from git access, subject resolution and diffing.
+
+use std::path::PathBuf;
+
+/// What went wrong, in words a user can act on.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("cannot run git ({0}). RW needs git 2.39 or later on the PATH")]
+    GitNotFound(#[source] std::io::Error),
+
+    #[error("`git {command}` failed: {stderr}")]
+    Git { command: String, stderr: String },
+
+    #[error("unexpected output from `git {command}`: {detail}")]
+    UnexpectedGitOutput { command: String, detail: String },
+
+    #[error("{} is not inside a git repository", path.display())]
+    NotARepository { path: PathBuf },
+
+    #[error("this repository has no working tree, so there is no working-tree subject to review")]
+    NoWorkTree,
+
+    #[error("no branch or revision named `{0}`")]
+    UnknownRevision(String),
+
+    #[error(
+        "`{a}` and `{b}` have no common ancestor, so there is no merge base to compare against"
+    )]
+    NoMergeBase { a: String, b: String },
+
+    #[error(
+        "cannot tell which branch is the default (tried {tried}). Set `default_branch` in .rw/config.toml, or pass --base"
+    )]
+    NoDefaultBranch { tried: String },
+
+    #[error("{0}")]
+    InvalidSubject(String),
+
+    #[error("object {id} is missing from the repository")]
+    MissingObject { id: String },
+
+    #[error("{context}: {source}")]
+    Io {
+        context: String,
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+pub type Result<T> = std::result::Result<T, Error>;
+
+impl Error {
+    pub(crate) fn io(context: impl Into<String>, source: std::io::Error) -> Self {
+        Self::Io { context: context.into(), source }
+    }
+}

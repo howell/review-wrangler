@@ -1,3 +1,9 @@
 //! Subjects, git access, the diff engine and hunks.
 //!
-//! See `docs/bible.md`, Specifications → Repository layout.
+//! See `docs/bible.md`: D-11, D-12, and Specifications → Hunk identity and CLI.
+
+pub mod error;
+pub mod git;
+
+pub use error::{Error, Result};
+pub use git::Git;

@@ -9,7 +9,11 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
+rw-core = { path = "crates/rw-core" }
 rw-protocol = { path = "crates/rw-protocol" }
+
+clap = { version = "4.6.10", features = ["derive"] }
+insta = "1.49.0"
 
 # Hunk IDs depend on this crate's exact output (D-12). Upgrading it is a hunk
 # format change unless every golden ID in fixtures/ stays the same.

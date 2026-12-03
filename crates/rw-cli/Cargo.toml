@@ -14,3 +14,14 @@ name = "rw"
 path = "src/main.rs"
 
 [dependencies]
+rw-core.workspace = true
+rw-protocol.workspace = true
+
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+tempfile.workspace = true

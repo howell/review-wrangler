@@ -1,0 +1,389 @@
+---
+source: crates/rw-cli/tests/cli.rs
+expression: "stdout(rw(&built.root).args([\"diff\", \"--json\", TAGGED]))"
+---
+{
+  "subject": {
+    "kind": "range",
+    "base": {
+      "id": "e87b85122b50b38769f56c88b4aee4e4ff8d8d19",
+      "kind": "commit",
+      "tree": "097dede176e1367d057bd3ab237ae26a341c1f5d"
+    },
+    "head": {
+      "id": "b31ce2d4ed8c4f5a3ac8c51235123c1f1220bdfa",
+      "kind": "commit",
+      "tree": "b8072dedf80b5832d5b77b6e5e0f628e92100765",
+      "name": "fixture-head"
+    }
+  },
+  "hunkFormat": "h1",
+  "files": [
+    {
+      "status": "modified",
+      "oldPath": "handlers.txt",
+      "newPath": "handlers.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "7eeec14a6274386eb4809ce7f5831e7306c375f0",
+      "newBlob": "a045ef76369236a92c48292448bf6e79d0a22cdb",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_cf905e258007f18f11fd925fe53861f0",
+          "oldStart": 8,
+          "oldLines": 7,
+          "newStart": 8,
+          "newLines": 7,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 8,
+              "newLine": 8,
+              "text": "filler 1 8\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 9,
+              "newLine": 9,
+              "text": "filler 1 9\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 10,
+              "newLine": 10,
+              "text": "filler 1 10\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 11,
+              "text": "    return None\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 11,
+              "text": "    return Some(value)\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 12,
+              "newLine": 12,
+              "text": "filler 2 1\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 13,
+              "newLine": 13,
+              "text": "filler 2 2\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 14,
+              "newLine": 14,
+              "text": "filler 2 3\n"
+            }
+          ]
+        },
+        {
+          "id": "h1_1100712e7f73b6457ea75b3a011b4e92",
+          "oldStart": 19,
+          "oldLines": 7,
+          "newStart": 19,
+          "newLines": 7,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 19,
+              "newLine": 19,
+              "text": "filler 2 8\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 20,
+              "newLine": 20,
+              "text": "filler 2 9\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 21,
+              "newLine": 21,
+              "text": "filler 2 10\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 22,
+              "text": "    return None\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 22,
+              "text": "    return Some(value)\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 23,
+              "newLine": 23,
+              "text": "filler 3 1\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 24,
+              "newLine": 24,
+              "text": "filler 3 2\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 25,
+              "newLine": 25,
+              "text": "filler 3 3\n"
+            }
+          ]
+        },
+        {
+          "id": "h1_03607b123bd04c08ebff995d4bfc7c2e",
+          "oldStart": 30,
+          "oldLines": 7,
+          "newStart": 30,
+          "newLines": 7,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 30,
+              "newLine": 30,
+              "text": "filler 3 8\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 31,
+              "newLine": 31,
+              "text": "filler 3 9\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 32,
+              "newLine": 32,
+              "text": "filler 3 10\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 33,
+              "text": "    return None\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 33,
+              "text": "    return Some(value)\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 34,
+              "newLine": 34,
+              "text": "filler 4 1\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 35,
+              "newLine": 35,
+              "text": "filler 4 2\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 36,
+              "newLine": 36,
+              "text": "filler 4 3\n"
+            }
+          ]
+        },
+        {
+          "id": "h1_b9e889ff2478e6f0ab83ba629f7033b1",
+          "oldStart": 41,
+          "oldLines": 6,
+          "newStart": 41,
+          "newLines": 8,
+          "removed": 0,
+          "added": 2,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 41,
+              "newLine": 41,
+              "text": "filler 4 8\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 42,
+              "newLine": 42,
+              "text": "filler 4 9\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 43,
+              "newLine": 43,
+              "text": "filler 4 10\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 44,
+              "text": "    log(value);\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 45,
+              "text": "    count += 1;\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 44,
+              "newLine": 46,
+              "text": "filler 5 1\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 45,
+              "newLine": 47,
+              "text": "filler 5 2\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 46,
+              "newLine": 48,
+              "text": "filler 5 3\n"
+            }
+          ]
+        },
+        {
+          "id": "h1_afc573e7cfd1f7468283ce89dca14af8",
+          "oldStart": 51,
+          "oldLines": 6,
+          "newStart": 53,
+          "newLines": 8,
+          "removed": 0,
+          "added": 2,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 51,
+              "newLine": 53,
+              "text": "filler 5 8\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 52,
+              "newLine": 54,
+              "text": "filler 5 9\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 53,
+              "newLine": 55,
+              "text": "filler 5 10\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 56,
+              "text": "    log(value);\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 57,
+              "text": "    count += 1;\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 54,
+              "newLine": 58,
+              "text": "filler 6 1\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 55,
+              "newLine": 59,
+              "text": "filler 6 2\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 56,
+              "newLine": 60,
+              "text": "filler 6 3\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "other.txt",
+      "newPath": "other.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "7c38cea1de74dbe777da948b81219a2033d7eaca",
+      "newBlob": "a6b34d8c8b7f25bd66a8a22c03c1f76d16be8b23",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_427fd62fdde0b2155a0feb426d752b2d",
+          "oldStart": 1,
+          "oldLines": 7,
+          "newStart": 1,
+          "newLines": 7,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 1,
+              "newLine": 1,
+              "text": "other 1\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 2,
+              "newLine": 2,
+              "text": "other 2\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 3,
+              "newLine": 3,
+              "text": "other 3\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 4,
+              "text": "    return None\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 4,
+              "text": "    return Some(value)\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 5,
+              "newLine": 5,
+              "text": "other 4\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 6,
+              "newLine": 6,
+              "text": "other 5\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 7,
+              "newLine": 7,
+              "text": "other 6\n"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

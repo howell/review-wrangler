@@ -1,0 +1,154 @@
+---
+source: crates/rw-cli/tests/cli.rs
+expression: "stdout(rw(&built.root).args([\"diff\", TAGGED]))"
+---
+diff --git a/docs/appendix.md b/docs/appendix.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..698bb1af23669401053720cea540192a6ac40ec1
+--- /dev/null
++++ b/docs/appendix.md
+@@ -0,0 +1,5 @@ h1_76e47498eb53c7e0567e72035505b399
++## Appendix
++
++The long explanation.
++It has three lines.
++This is the third.
+diff --git a/docs/guide.md b/docs/guide.md
+index 52278ab13a422259497e9f8a55d660a8b83d5e0c..5f3253b3fe9d52043a143ecb75d41b8e9ea573fa 100644
+--- a/docs/guide.md
++++ b/docs/guide.md
+@@ -8,12 +8,6 @@ h1_935beeb0b9718197371957ac4ad5fa1f
+ intro 8
+ intro 9
+ intro 10
+-## Appendix
+-
+-The long explanation.
+-It has three lines.
+-This is the third.
+-
+ guide 1
+ guide 2
+ guide 3
+diff --git a/lib/shared.txt b/lib/exact_copy.txt
+similarity index 100%
+copy from lib/shared.txt
+copy to lib/exact_copy.txt
+@@ -0,0 +0,0 @@ h1_1bfcf5f163746b1a2789d505b3618a0a (copied without changes)
+diff --git a/lib/shared.txt b/lib/shared.txt
+index f3942c37d50128e21c7723519cbeb95e1a77cdfb..3af765288a3aa6387301eedcda7ed87e6d752e41 100644
+--- a/lib/shared.txt
++++ b/lib/shared.txt
+@@ -1,4 +1,4 @@ h1_36bcc5f4f6a39c6f13d297df435eecdc
+-shared 1
++shared one, edited
+ shared 2
+ shared 3
+ shared 4
+diff --git a/lib/shared.txt b/lib/shared_copy.txt
+similarity index 85%
+copy from lib/shared.txt
+copy to lib/shared_copy.txt
+index f3942c37d50128e21c7723519cbeb95e1a77cdfb..adeb8b9a1d171b8699bdca5da1c5f0982a6d8f38 100644
+--- a/lib/shared.txt
++++ b/lib/shared_copy.txt
+@@ -15,6 +15,6 @@ h1_e1306bfb373b7883a1e590d573caaed5
+ shared 15
+ shared 16
+ shared 17
+-shared 18
+-shared 19
++copy eighteen
++copy nineteen
+ shared 20
+diff --git a/moved_within.txt b/moved_within.txt
+index 1ec8ff2b810f1515db9c5852fc6d8a0252dd8242..816ce01e431b051f2e1b77cb79c859d601a44f6a 100644
+--- a/moved_within.txt
++++ b/moved_within.txt
+@@ -1,9 +1,3 @@ h1_a31fbf5fd1520e7698d81bcc55ecf801
+-fn helper() {
+-    setup();
+-    run();
+-    teardown();
+-}
+-
+ body 1
+ body 2
+ body 3
+@@ -18,3 +12,9 @@ h1_75779dd81db4bc269c552818354bf8e0
+ body 12
+ body 13
+ body 14
++
++fn helper() {
++    setup();
++    run();
++    teardown();
++}
+diff --git a/src/beta.txt b/src/beta_v2.txt
+similarity index 68%
+rename from src/beta.txt
+rename to src/beta_v2.txt
+index 001fe29d9c4102561342164af82bbbf88e849acb..e267f392b29c92df1eb95fd0f4284e164797c357 100644
+--- a/src/beta.txt
++++ b/src/beta_v2.txt
+@@ -2,15 +2,15 @@ h1_8494b81d29126934c7e1de682e079be9
+ beta 2
+ beta 3
+ beta 4
+-beta 5
++beta five, edited
+ beta 6
+ beta 7
+ beta 8
+ beta 9
+ beta 10
+ beta 11
+-beta 12
+-beta 13
++beta twelve, edited
++beta thirteen, edited
+ beta 14
+ beta 15
+ beta 16
+diff --git a/src/gamma.txt b/src/gamma.txt
+deleted file mode 100644
+index 2be17c7f96139c6755f83bc358e6c8e1030e6193..0000000000000000000000000000000000000000
+--- a/src/gamma.txt
++++ /dev/null
+@@ -1,12 +0,0 @@ h1_e97b03a0b936568ff307dc6d929cdc05
+-gamma 1
+-gamma 2
+-gamma 3
+-gamma 4
+-gamma 5
+-gamma 6
+-gamma 7
+-gamma 8
+-gamma 9
+-gamma 10
+-gamma 11
+-gamma 12
+diff --git a/src/gamma_rewrite.txt b/src/gamma_rewrite.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..bd091d88710b6cad17d4942ef98033941a4e0a6b
+--- /dev/null
++++ b/src/gamma_rewrite.txt
+@@ -0,0 +1,12 @@ h1_1395f495952b4c1d8198dcf5da939fa8
++gamma 1
++gamma 2
++rewritten 1
++rewritten 2
++rewritten 3
++rewritten 4
++rewritten 5
++rewritten 6
++rewritten 7
++rewritten 8
++rewritten 9
++rewritten 10
+diff --git a/src/alpha.txt b/src/renamed/alpha.txt
+similarity index 100%
+rename from src/alpha.txt
+rename to src/renamed/alpha.txt
+@@ -0,0 +0,0 @@ h1_79beacd51edd7c442dd49ac3da672096 (renamed without changes)

@@ -1,0 +1,42 @@
+---
+source: crates/rw-cli/tests/cli.rs
+expression: "output.replace('\\0', \"␀\")"
+---
+diff --git a/data.bin b/assets/data.bin
+similarity index 100%
+rename from data.bin
+rename to assets/data.bin
+Binary files a/data.bin and b/assets/data.bin differ
+@@ -0,0 +0,0 @@ h1_acf9990e951b3ee4f9c0a7a01a723917 (binary file)
+diff --git a/late_nul.txt b/late_nul.txt
+index 343ba57b630f35befece78979b7b24cbfd0fe465..28a6bbee995b6692afde8b2b606334b398900128 100644
+--- a/late_nul.txt
++++ b/late_nul.txt
+@@ -898,4 +898,4 @@ h1_0befa8c7ec8d0780c2fcd7ecb6217f22
+ padding 898
+ padding 899
+ padding 900
+-tail␀tail
++tail␀tail, edited
+diff --git a/logo.bin b/logo.bin
+index cec5dfecbea60931bd4b09eb4937be8fb2ab9af4..f9e63cda3783523811da53c7937ac26982cf1436 100644
+Binary files a/logo.bin and b/logo.bin differ
+@@ -0,0 +0,0 @@ h1_1414580705ab1bbb3459b4f41435e104 (binary file)
+diff --git a/new.bin b/new.bin
+new file mode 100644
+index 0000000000000000000000000000000000000000..5ef0fdfa0290e581e486ccd359792e087b577c91
+Binary files a/new.bin and b/new.bin differ
+@@ -0,0 +0,0 @@ h1_747ebd9c94279414da4feb8f02b753bd (binary file)
+diff --git a/notes.txt b/notes.txt
+index 9e905f0118935e3d5267b0610334bbe2ec0e9891..1462423229272291d42fb11eb574bde362230987 100644
+Binary files a/notes.txt and b/notes.txt differ
+@@ -0,0 +0,0 @@ h1_cbbd566f3be37fcb877d95e6d6269b19 (binary file)
+diff --git a/old.bin b/old.bin
+deleted file mode 100644
+index 009e8b7bf572f4b88abc11d3336fa34b4fa31d8e..0000000000000000000000000000000000000000
+Binary files a/old.bin and b/old.bin differ
+@@ -0,0 +0,0 @@ h1_173eb25a035b0f0ba971dc1cbdc29ab4 (binary file)
+diff --git a/was.bin b/was.bin
+index 24193968deb4e1c9097b76aee2286fef8f7fd43b..d0791af45dfd79143882bb26c37d61bf0c512294 100644
+Binary files a/was.bin and b/was.bin differ
+@@ -0,0 +0,0 @@ h1_fab806fd32504f5f2fe1aec0a358d4b2 (binary file)

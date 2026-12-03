@@ -1,0 +1,61 @@
+---
+source: crates/rw-cli/tests/cli.rs
+expression: "stdout(rw(&built.root).args([\"diff\", TAGGED]))"
+---
+diff --git a/converted.txt b/converted.txt
+index 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402..e1587ff9ea6ced3af32e07e4b6b68d21374907ec 100644
+--- a/converted.txt
++++ b/converted.txt
+@@ -1,3 +1,3 @@ h1_d9c690f4d0d4b2fd67c8d905a8e92474
+-one
+-two
+-three
++one␍
++two␍
++three␍
+diff --git a/gains_newline.txt b/gains_newline.txt
+index 3db2affb966d98160734abe907f15e88127554d2..a7638868b60318dceaf656d2667616514b75eb83 100644
+--- a/gains_newline.txt
++++ b/gains_newline.txt
+@@ -1,2 +1,2 @@ h1_09ffb28a6f90c40bab078e21923fe069
+ first
+-last
+\ No newline at end of file
++last
+diff --git a/lone_cr.txt b/lone_cr.txt
+index fde9681ec3abac06c3358493413a632cf85f72d0..dbe490ec066360ef09d52f073e670023ccbda422 100644
+--- a/lone_cr.txt
++++ b/lone_cr.txt
+@@ -1,2 +1,2 @@ h1_44f8516101422f5f8f7b44bd402e581a
+-a␍b␍c
++a␍B␍c
+ next
+diff --git a/loses_newline.txt b/loses_newline.txt
+index a7638868b60318dceaf656d2667616514b75eb83..3db2affb966d98160734abe907f15e88127554d2 100644
+--- a/loses_newline.txt
++++ b/loses_newline.txt
+@@ -1,2 +1,2 @@ h1_5623027dc190644350db9791728ad08d
+ first
+-last
++last
+\ No newline at end of file
+diff --git a/mixed.txt b/mixed.txt
+index 67121cc6d2fd101efcb31f8316ce5604bf52f9a9..db55e203ad4358d9fb0acc377144beefa496608d 100644
+--- a/mixed.txt
++++ b/mixed.txt
+@@ -1,3 +1,3 @@ h1_8845dae4c9e13d9ae7b244eadb3e1134
+ unix
+-windows␍
++windows
+ unix again
+diff --git a/windows.txt b/windows.txt
+index 22a3d28c5b2fca0eae83be1a2ed619e357f6a1e6..3d1ad69578b04030efd96650528a4db39745cdcd 100644
+--- a/windows.txt
++++ b/windows.txt
+@@ -1,5 +1,5 @@ h1_120420f095c780c8e4dd0f1a59d1a27d
+ one␍
+ two␍
+-three␍
++THREE␍
+ four␍
+ five␍

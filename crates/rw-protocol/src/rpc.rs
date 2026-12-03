@@ -78,12 +78,7 @@ pub struct RpcError {
 
 impl RpcResponse {
     pub fn result(id: RpcId, result: Value) -> Self {
-        Self {
-            jsonrpc: JSONRPC_VERSION.into(),
-            id,
-            result: Some(result),
-            error: None,
-        }
+        Self { jsonrpc: JSONRPC_VERSION.into(), id, result: Some(result), error: None }
     }
 
     pub fn error(id: RpcId, code: i32, message: impl Into<String>) -> Self {
@@ -91,11 +86,7 @@ impl RpcResponse {
             jsonrpc: JSONRPC_VERSION.into(),
             id,
             result: None,
-            error: Some(RpcError {
-                code,
-                message: message.into(),
-                data: None,
-            }),
+            error: Some(RpcError { code, message: message.into(), data: None }),
         }
     }
 }

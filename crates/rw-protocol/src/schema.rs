@@ -93,10 +93,7 @@ mod tests {
             "Claim",
             "Evidence",
         ] {
-            assert!(
-                definitions.contains_key(name),
-                "schema has no definition for {name}"
-            );
+            assert!(definitions.contains_key(name), "schema has no definition for {name}");
         }
     }
 

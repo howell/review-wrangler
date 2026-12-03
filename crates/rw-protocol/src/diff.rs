@@ -36,11 +36,7 @@ impl HunkId {
             hex.len() == HUNK_ID_HEX_LEN
                 && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
         });
-        if well_formed {
-            Ok(Self(id))
-        } else {
-            Err(InvalidHunkId(id))
-        }
+        if well_formed { Ok(Self(id)) } else { Err(InvalidHunkId(id)) }
     }
 
     /// Builds an ID from the first 16 bytes of the hunk's SHA-256 digest.
@@ -257,11 +253,7 @@ impl SubjectDiff {
                 })
             })
             .collect();
-        SubjectHunks {
-            subject: self.subject.clone(),
-            hunk_format: self.hunk_format,
-            hunks,
-        }
+        SubjectHunks { subject: self.subject.clone(), hunk_format: self.hunk_format, hunks }
     }
 }
 

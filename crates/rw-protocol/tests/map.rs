@@ -87,16 +87,8 @@ fn the_bible_shape_parses() {
     assert_eq!(snippet.kind, "linear/issue");
     assert_eq!(snippet.trust, Trust::Reported);
     assert_eq!(snippet.visibility, Visibility::Private);
-    assert_eq!(
-        snippet.source.as_ref().and_then(|s| s.reference.as_deref()),
-        Some("LIN-123")
-    );
-    assert_eq!(
-        snippet.anchors[0],
-        SnippetAnchor::Node {
-            node: "retry".into()
-        }
-    );
+    assert_eq!(snippet.source.as_ref().and_then(|s| s.reference.as_deref()), Some("LIN-123"));
+    assert_eq!(snippet.anchors[0], SnippetAnchor::Node { node: "retry".into() });
     assert_eq!(snippet.anchors[1], SnippetAnchor::Claim { claim: 0 });
     assert_eq!(snippet.anchors[2], SnippetAnchor::Subject { subject: true });
 }
@@ -106,10 +98,7 @@ fn unknown_fields_survive_a_round_trip() {
     let original = example_map();
     let map: RwMap = serde_json::from_value(original.clone()).expect("the example map parses");
     let written = serde_json::to_value(&map).expect("a map serializes");
-    assert_eq!(
-        written, original,
-        "D-14: unknown fields are preserved on round trips"
-    );
+    assert_eq!(written, original, "D-14: unknown fields are preserved on round trips");
 }
 
 #[test]

@@ -9,7 +9,14 @@ cargo-insta = "1.49.0"
 # `mise run check` is what CI runs. Run it before each commit.
 [tasks.check]
 description = "Everything CI runs"
-depends = ["fmt", "lint", "test", "web:check", "web:test"]
+run = [
+  { task = "fmt" },
+  { task = "lint" },
+  { task = "test" },
+  { task = "gen:check" },
+  { task = "web:check" },
+  { task = "web:test" },
+]
 
 [tasks.fmt]
 description = "Check Rust formatting"
@@ -22,6 +29,20 @@ run = "cargo clippy --workspace --all-targets --locked -- -D warnings"
 [tasks.test]
 description = "Rust tests under cargo-nextest"
 run = "cargo nextest run --workspace --locked"
+
+[tasks.gen]
+description = "Regenerate the JSON Schema and the TypeScript types from crates/rw-protocol"
+run = [
+  "cargo run --quiet --locked -p rw-protocol --example export_schema",
+  "pnpm --filter @review-wrangler/web gen:types",
+]
+
+[tasks."gen:check"]
+description = "Fail if the generated schema or TypeScript types are out of date"
+run = [
+  { task = "gen" },
+  "git diff --exit-code -- crates/rw-protocol/schema web/src/protocol",
+]
 
 [tasks."web:check"]
 description = "Type-check the web app"

@@ -9,8 +9,10 @@ fn example_map() -> Value {
         "hunkFormat": "h1",
         "subject": { "base": "1111111", "head": "2222222", "pr": 7 },
         "provenance": {
-            "author": "authoring-agent",
-            "model": "example-model",
+            "authors": [
+                { "kind": "agent", "model": "example-model", "name": "example-agent" },
+                { "kind": "person", "name": "Ada", "futureAuthorField": true }
+            ],
             "rwVersion": "0.1.0",
             "createdAt": "2026-12-03T00:00:00Z"
         },
@@ -76,7 +78,11 @@ fn example_map() -> Value {
 #[test]
 fn the_bible_shape_parses() {
     let map: RwMap = serde_json::from_value(example_map()).expect("the example map parses");
-    assert_eq!(map.provenance.author, MapAuthor::AuthoringAgent);
+    assert!(matches!(
+        &map.provenance.authors[..],
+        [MapAuthor::Agent { model, .. }, MapAuthor::Person { name, .. }]
+            if model == "example-model" && name == "Ada"
+    ));
     assert_eq!(map.subject.pr, Some(7));
     let chapter = &map.root.children[0];
     assert_eq!(chapter.kind, NodeKind::Chapter);
@@ -106,4 +112,32 @@ fn a_malformed_hunk_id_is_rejected() {
     let mut map = example_map();
     map["unmapped"] = json!(["h1_not-a-hunk-id"]);
     assert!(serde_json::from_value::<RwMap>(map).is_err());
+}
+
+/// D-35: a map needs no model. A person can write one, and RW computes the
+/// starting map from the diff alone.
+#[test]
+fn a_map_can_be_written_without_a_model() {
+    for authors in [
+        json!([{ "kind": "person", "name": "Ada" }]),
+        json!([{ "kind": "rw" }]),
+        json!([{ "kind": "rw", "model": "example-model", "promptHash": "abc123" }]),
+    ] {
+        let mut map = example_map();
+        map["provenance"]["authors"] = authors.clone();
+        let parsed: RwMap = serde_json::from_value(map).expect("the map parses");
+        let written = serde_json::to_value(&parsed.provenance.authors).expect("authors serialize");
+        assert_eq!(written, authors);
+    }
+}
+
+#[test]
+fn an_author_of_an_unknown_kind_is_rejected() {
+    let mut map = example_map();
+    map["provenance"]["authors"] = json!([{ "kind": "plugin", "name": "linear" }]);
+    assert!(serde_json::from_value::<RwMap>(map).is_err());
+
+    let mut map = example_map();
+    map["provenance"]["authors"] = json!([{ "kind": "agent" }]);
+    assert!(serde_json::from_value::<RwMap>(map).is_err(), "an agent names its model");
 }

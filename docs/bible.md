@@ -977,10 +977,18 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 | Invariants | Statements that hold for any input, listed below. proptest in Rust, fast-check in the web app | A generator, shared across crates | M0 |
 | Second opinions | RW against something that does not share its code: `git apply` accepts RW's hunks as a patch and yields the head; a separate script recomputes every hunk ID from this document; from M3, GitHub's own diff of a pull request | The corpus and generated inputs | M0 |
 | One corpus, every surface | Each scenario repository in `fixtures/` goes through the CLI's text, its JSON, the RPC and the real page in a browser. They must agree line for line, and a fact one surface states about a file, each must state | A scenario repository; one of them is hostile on purpose | M0 |
+| Real pull requests | RW over pull requests pinned from other projects and kept in a mirror repository. Each goes through the second opinions, and a quick subset through the page in a browser. What is pinned per pull request is a digest of its hunk IDs, not its output | A line in `fixtures/real/manifest.json` | M0 |
 | Repository states | A table of awkward repository states against each kind of subject. RW must agree with git or fail with a clear message, and must leave the repository byte for byte as it found it | A row in the table | M0 |
 | Mutation testing | cargo-mutants alters the code a PR changed and reports every alteration no test noticed. It reports and does not block a merge | None | M1 |
 | Fuzzing | A fuzzer feeds the parsers of input that strangers control, starting with maps | A seed from the corpus | M1 |
 | Map conformance | A public set of maps in `spec/`, each with its expected verdict and the rule it breaks. It tests RW's validator and gives other tools something to check against | A map | M1 |
+
+**Real pull requests.** The fixtures hold only the cases their author thought of, and RW's own changes are small. So the tests also run over real pull requests from other open-source projects, chosen for what they contain: large renames, generated files, submodules, binary assets, CRLF endings, long force-push histories, and changes that introduced a bug a later one fixed.
+
+- **What is pinned.** For each pull request: the tip of its target branch, its head, and up to three earlier heads from before force-pushes. The commits live in a mirror repository, so the tests do not depend on a project keeping its history. The mirror holds commits only: no review comments and no names beyond what the commits carry. Each project's code stays under its own licence, and only permissively licensed projects are used.
+- **What is checked.** A real pull request comes with no expected output, so it goes through the checks that supply their own answer: the second opinions, the page agreeing with the JSON, and a time limit. Its hunk count and one digest of its hunk IDs are recorded, so a change that alters IDs reads as "IDs changed in 3 of 36 pull requests", not as thousands of changed lines.
+- **When.** A quick subset runs on every PR, on every surface. All of them, with their earlier pushes, run nightly.
+- **Later milestones** use the same pull requests: push histories for brains (M2), and GitHub's own diff and comment positions for comment placement (M3).
 
 **What these tests avoid.** Line-coverage targets. Stand-ins at seams inside RW: a page test that replaces the renderer says nothing about what is drawn. Screenshot comparisons. Regenerating a snapshot or a golden file to make a test pass. Snapshots pin contracts (hunk IDs, JSON shapes, error messages) and never decide whether a diff is right.
 
@@ -995,6 +1003,7 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 | Property tests | proptest, fast-check | The invariants below | Every PR |
 | Snapshots | insta | CLI JSON, validation errors, map changes, translated forge comment bodies | Every PR |
 | Fixture repos | Scripts in `fixtures/` with fixed author and date | Rebases, force-pushes, moves, renames, generated and binary files, hostile content, all reproducible | Every PR |
+| Real pull requests | Commits pinned from other projects, in a mirror repository | RW's hunks are right on changes nobody wrote for the tests | Quick subset every PR; all nightly |
 | Forges | Recorded HTTP replays; live tests against sandbox repos | Comments land on the right lines and round-trip | Replays every PR; live nightly |
 | Web UI | Vitest and Testing Library; Playwright against the built `rw` binary; axe | Components; the corpus drawn exactly as RW computed it; end-to-end review flows; accessibility | Every PR |
 | Models | Recorded responses; the eval job on live models under a budget cap | Synthesis logic; map quality over time | Replays every PR; evals on PRs touching `prompts/` or `rw-synth`, and nightly |
@@ -1023,7 +1032,7 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 
 ### Continuous integration
 
-**Required checks:** rustfmt, clippy with warnings denied, nextest, golden diffs (also under the oldest supported git), Vitest, Playwright against the built binary, the DCO sign-off, and a check that the generated schema and TypeScript types are up to date. The web app is built before the Rust tests run, so the server's tests see the real page. From M1 the mutation report is posted on each PR and is not required. From M3, CI also runs `rw map validate` on the PR's draft map, so every RW PR must carry a valid map. That turns dogfooding into a merge requirement.
+**Required checks:** rustfmt, clippy with warnings denied, nextest (with the quick subset of real pull requests), golden diffs (also under the oldest supported git), Vitest, Playwright against the built binary, the DCO sign-off, and a check that the generated schema and TypeScript types are up to date. The web app is built before the Rust tests run, so the server's tests see the real page. From M1 the mutation report is posted on each PR and is not required. From M3, CI also runs `rw map validate` on the PR's draft map, so every RW PR must carry a valid map. That turns dogfooding into a merge requirement.
 
 **RW's own environment:** the repo pins its Rust toolchain with `rust-toolchain.toml`, and Node, pnpm and the cargo test tools with mise. From M5 it also ships a devcontainer and a `.rw/env` recipe, which RW uses to test itself.
 

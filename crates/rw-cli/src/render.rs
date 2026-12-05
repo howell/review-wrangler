@@ -302,6 +302,59 @@ mod tests {
         assert_eq!(quoted("csi\u{9b}".as_bytes()), "\"a/csi\\302\\233\"");
     }
 
+    /// Whether text could change what a terminal shows around it: any control
+    /// character but a tab and a line's own terminator, or a character that
+    /// reorders or hides text. Written from the specification's ranges, not
+    /// from `shown`.
+    fn a_terminal_would_obey(text: &str) -> bool {
+        let characters: Vec<char> = text.chars().collect();
+        characters.iter().enumerate().any(|(index, character)| match u32::from(*character) {
+            0x09 | 0x0A => false,
+            0x0D => characters.get(index + 1) != Some(&'\n'),
+            0x00..=0x1F | 0x7F..=0x9F => true,
+            0x061C | 0x200E | 0x200F | 0x200B | 0x2060 | 0xFEFF | 0x2028 | 0x2029 => true,
+            0x202A..=0x202E | 0x2066..=0x2069 => true,
+            _ => false,
+        })
+    }
+
+    proptest::proptest! {
+        /// Invariant: whatever bytes a line holds, what is written for it is
+        /// UTF-8 with nothing in it a terminal would obey.
+        #[test]
+        fn no_line_can_reach_the_terminal_as_control_characters(
+            content in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..200),
+        ) {
+            let mut out = Vec::new();
+            write_line(&mut out, &content).expect("writing to a Vec cannot fail");
+            let text = String::from_utf8(out).expect("what is written to a terminal is UTF-8");
+            proptest::prop_assert!(!a_terminal_would_obey(&text), "{:?}", text);
+        }
+
+        /// The same for a file name, which is also written without a line break.
+        #[test]
+        fn no_file_name_can_reach_the_terminal_as_control_characters(
+            path in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..80),
+        ) {
+            let mut out = Vec::new();
+            write_path(&mut out, b"a/", &path).expect("writing to a Vec cannot fail");
+            let text = String::from_utf8(out).expect("what is written to a terminal is UTF-8");
+            proptest::prop_assert!(!a_terminal_would_obey(&text), "{:?}", text);
+            proptest::prop_assert!(!text.contains('\n') && !text.contains('\r'), "{:?}", text);
+        }
+
+        /// And for text: valid UTF-8 with those characters scattered through it.
+        #[test]
+        fn no_text_can_reach_the_terminal_as_control_characters(
+            text in "[a-z \\x00-\\x1f\\x7f-\\u{a0}\\u{61c}\\u{200b}-\\u{200f}\\u{2028}-\\u{202e}\\u{2060}-\\u{2069}\\u{feff}]{0,60}",
+        ) {
+            let mut out = Vec::new();
+            write_line(&mut out, text.as_bytes()).expect("writing to a Vec cannot fail");
+            let written = String::from_utf8(out).expect("UTF-8");
+            proptest::prop_assert!(!a_terminal_would_obey(&written), "{:?}", written);
+        }
+    }
+
     fn line(content: &[u8]) -> String {
         let mut out = Vec::new();
         write_line(&mut out, content).expect("writing to a Vec cannot fail");

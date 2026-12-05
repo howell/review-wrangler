@@ -46,7 +46,13 @@ jobs:
       # and not the placeholder a build without the app serves.
       - name: Build the web app
         run: mise run web:build
+      # Real pull requests from other projects (fixtures/real/). The tests
+      # below run the quick subset; nightly.yml runs them all.
+      - name: Download the corpus of real pull requests
+        run: mise run corpus:fetch
       - name: Rust tests (cargo-nextest)
+        env:
+          RW_CORPUS_REQUIRED: "1"
         run: mise run test
       - name: Golden hunk IDs
         run: mise run golden
@@ -57,6 +63,8 @@ jobs:
       - name: Install the browser for the browser tests
         run: pnpm --filter @review-wrangler/web exec playwright install --with-deps chromium
       - name: Browser tests (Playwright, against the built rw)
+        env:
+          RW_CORPUS_REQUIRED: "1"
         run: mise run e2e
       - name: Build rw with the web app embedded
         run: mise run build

@@ -23,6 +23,7 @@ rust-embed = { version = "8.14.0", features = ["debug-embed"] }
 # Hunk IDs depend on this crate's exact output (D-12). Upgrading it is a hunk
 # format change unless every golden ID in fixtures/ stays the same.
 imara-diff = { version = "=0.2.0", default-features = false }
+proptest = "1.12.0"
 sha2 = "0.11.3"
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }

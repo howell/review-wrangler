@@ -6,16 +6,21 @@ pnpm = "12.26.0"
 cargo-nextest = "0.9.152"
 cargo-insta = "1.49.0"
 
-# `mise run check` is what CI runs. Run it before each commit.
+# `mise run check` is what to run before each commit: every check CI makes of
+# the code. CI also builds the release binary, checks commit sign-offs
+# (`mise run dco`) and repeats the golden corpus under the oldest supported git.
 [tasks.check]
-description = "Everything CI runs"
+description = "Every check CI makes of the code"
 run = [
   { task = "fmt" },
   { task = "lint" },
+  # Before the Rust tests, so that the server's tests see the real page.
+  { task = "web:build" },
   { task = "test" },
   { task = "gen:check" },
   { task = "web:check" },
   { task = "web:test" },
+  { task = "e2e" },
 ]
 
 [tasks.fmt]
@@ -60,6 +65,18 @@ run = "pnpm --filter @review-wrangler/web test"
 description = "Build the web app into web/dist"
 run = "pnpm --filter @review-wrangler/web build"
 
+[tasks.e2e]
+description = "Browser tests: the built rw binary and the page it serves, over the corpus"
+depends = ["web:build"]
+run = [
+  "cargo build --locked -p rw-cli",
+  "pnpm --filter @review-wrangler/web e2e",
+]
+
+[tasks."e2e:install"]
+description = "Download the browser the browser tests use (once). Or set RW_E2E_CHANNEL=chrome to use an installed Chrome"
+run = "pnpm --filter @review-wrangler/web exec playwright install chromium"
+
 [tasks.build]
 description = "Build the web app, then the rw binary with the app embedded"
 depends = ["web:build"]
@@ -71,5 +88,5 @@ depends = ["web:build"]
 run = "cargo install --locked --path crates/rw-cli"
 
 [tasks.dco]
-description = "Check that every commit on this branch is signed off"
+description = "Check that every commit in the history is signed off"
 run = "scripts/dco-check.sh HEAD"

@@ -12,6 +12,7 @@ Each directory has a `build.sh`. It takes a destination directory and builds the
 | `identical-hunks` | The same change several times in one file, told apart by the occurrence index |
 | `whitespace` | Indentation, tabs, trailing spaces and blank lines: whitespace is never ignored |
 | `boundaries` | Hunk merging at 6 and 7 lines; empty files, mode changes, a symbolic link, text that is not UTF-8 |
+| `hostile` | Content and names chosen to make a diff show something other than the change: code hidden after a thousand spaces, escape sequences, bidirectional controls, invisible characters, names that are not UTF-8, and changes of mode and type |
 | `worktree` | Uncommitted, staged, untracked and ignored files, for the working-tree subject |
 | `subjects` | A branch, a range and a pull request, for subject resolution |
 
@@ -19,12 +20,25 @@ Tagged fixtures mark their two revisions with the tags `fixture-base` and `fixtu
 
 ## Golden files
 
-`<fixture>/golden/*.json` holds the full diff RW computes for the fixture, in the form `rw diff --json` prints: files, hunks, hunk IDs and lines. `crates/rw-core/tests/golden.rs` rebuilds each fixture and compares. CI runs it on Linux and macOS against the same files, which is what proves hunk IDs are identical across them.
+## The corpus
+
+[`corpus.json`](corpus.json) lists every case: a fixture, the repository inside it and a subject. Each surface's tests run over that one list, so a case added there is checked everywhere:
+
+| Surface | Checked by | Against |
+| --- | --- | --- |
+| JSON | `crates/rw-core/tests/golden.rs` | The golden file |
+| Text (`rw diff`, `rw hunks`) | `crates/rw-cli/tests/surfaces.rs` | The JSON, line for line; and nothing a terminal would obey gets through |
+| RPC | `crates/rw-cli/tests/serve.rs` | The JSON |
+| The page, in a browser | `web/e2e/corpus.spec.ts` | The JSON, row for row, and every fact the JSON states about a file |
+
+## Golden files
+
+`<fixture>/golden/*.json` holds the full diff RW computes for a case, in the form `rw diff --json` prints: files, hunks, hunk IDs and lines. `crates/rw-core/tests/golden.rs` rebuilds each fixture and compares. CI runs it on Linux and macOS, and under the oldest git RW supports, against the same files, which is what proves hunk IDs are identical across them.
 
 **A golden file changes only when the hunk format changes**, and that needs a decision in the Bible first (D-12; Specifications → Hunk identity). Never regenerate goldens to make a test pass.
 
 To add a fixture:
 
-1. Write `fixtures/<name>/build.sh`. Use `printf` for file contents so the bytes are exact, and stay within bash 3.2.
-2. Add a test for it in `crates/rw-core/tests/golden.rs`.
-3. Write its golden file once with `RW_UPDATE_GOLDEN=1 mise run golden`, then read the file and check that every hunk is what you intended.
+1. Write `fixtures/<name>/build.sh`. Use `printf` for file contents so the bytes are exact, and stay within bash 3.2. For anything a filesystem might refuse or alter as a file (a name that is not UTF-8, a symbolic link, a submodule, an exact mode), build the commit through the index with `fx_put`, `fx_gitlink`, `fx_drop` and `fx_commit_index` from `lib.sh`.
+2. Add a case for it to `corpus.json`.
+3. Write its golden file once with `RW_UPDATE_GOLDEN=1 mise run golden`, check with `git status` that no other golden file changed, then read the new file and check that every hunk is what you intended.

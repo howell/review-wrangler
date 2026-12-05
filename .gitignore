@@ -7,6 +7,8 @@ node_modules/
 *.snap.new
 *.pending-snap
 /web/coverage/
+/web/test-results/
+/web/playwright-report/
 
 # Local environment
 .DS_Store

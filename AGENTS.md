@@ -29,18 +29,33 @@ The full table, including crates that arrive in later milestones, is in the Bibl
 
 ## Commands
 
-Tools are pinned: Rust by `rust-toolchain.toml`; Node, pnpm, cargo-nextest and cargo-insta by `mise.toml`. Run `mise install` and `pnpm install` once.
+Tools are pinned: Rust by `rust-toolchain.toml`; Node, pnpm, cargo-nextest and cargo-insta by `mise.toml`. Run `mise install`, `pnpm install` and `mise run e2e:install` once.
 
 | Command | Does |
 | --- | --- |
-| `mise run check` | Everything CI runs. Run it before each commit. |
+| `mise run check` | Every check CI makes of the code. Run it before each commit. |
 | `mise run test` | Rust tests under cargo-nextest |
+| `mise run e2e` | Browser tests: the built `rw` and the page it serves |
 | `mise run golden` | Only the golden hunk-ID corpus |
 | `mise run gen` | Regenerate the JSON Schema and the TypeScript types |
 | `mise run build` | Build the web app, then the `rw` binary with the app embedded |
 | `mise run install` | The same, installed as `rw` |
 
 Snapshots of CLI output are reviewed with `cargo insta review`. To write the golden file for a new fixture, see `fixtures/README.md`.
+
+## Tests
+
+The Bible's "Testing RW itself" says how RW is tested. In short: correctness rests on a few harnesses, and a fix or a feature adds a case to one as data. Don't write a new one-off test where a case would do.
+
+| To cover | Add |
+| --- | --- |
+| A change RW must diff or display correctly | A scenario to a fixture's `build.sh`, or a new fixture and a line in `fixtures/corpus.json`. Every surface's tests then run over it: JSON, text, RPC and the page in a browser. |
+| A state a repository can be in | A row to the table in `crates/rw-cli/tests/states.rs` |
+| A rule that holds for any input | An invariant, listed in the Bible |
+
+- **Every fix lands with the case that fails without it.**
+- **Don't stand in for a part of RW inside a test.** A page test that replaces the renderer says nothing about what is drawn.
+- **Don't regenerate a snapshot or a golden file to make a test pass.**
 
 ## Rules that are easy to break
 

@@ -227,6 +227,8 @@ pub fn check_git_apply(repo: &Path, changes: &[FileChange]) -> Vec<String> {
         }
     }
 
+    // What git said on standard error, even when it succeeded.
+    let said = std::cell::RefCell::new(String::new());
     let run = |args: &[&str], input: &[u8]| -> Result<Vec<u8>, String> {
         let mut git = Command::new("git");
         git.arg("-C").arg(repo).args(args);
@@ -244,6 +246,10 @@ pub fn check_git_apply(repo: &Path, changes: &[FileChange]) -> Vec<String> {
         let output = child.wait_with_output().map_err(|error| error.to_string())?;
         if !output.status.success() {
             return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+        }
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if !stderr.trim().is_empty() {
+            said.borrow_mut().push_str(&format!("[git {}] {} ", args[0], stderr.trim()));
         }
         Ok(output.stdout)
     };
@@ -292,6 +298,19 @@ pub fn check_git_apply(repo: &Path, changes: &[FileChange]) -> Vec<String> {
                 name(change)
             ));
         }
+    }
+    if !failures.is_empty() {
+        // Enough to tell a wrong hunk from a git that did something else.
+        let version = run(&["--version"], b"").unwrap_or_default();
+        let shown: String = String::from_utf8_lossy(&listed).chars().take(160).collect();
+        failures.push(format!(
+            "(for the above: {}; {} entries staged, {} listed after the patch, starting {:?}; git said: {:?})",
+            String::from_utf8_lossy(&version).trim(),
+            entries.iter().filter(|byte| **byte == b'\n').count(),
+            result.len(),
+            shown.replace('\0', "|"),
+            said.borrow().trim()
+        ));
     }
     failures
 }

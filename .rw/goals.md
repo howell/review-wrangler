@@ -1,6 +1,6 @@
 # What Review Wrangler is for
 
-Draft, written from the Summary of [the RW Bible](../docs/bible.md) for the maintainer to review. From milestone M4, RW reads this file as a source of claims to check against each change, so every line below is meant to be something a change can support or contradict.
+Written from the Summary of [the RW Bible](../docs/bible.md). From milestone M4, RW reads this file as a source of claims to check against each change, so every line below is meant to be something a change can support or contradict.
 
 ## Purpose
 

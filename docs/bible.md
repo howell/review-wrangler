@@ -963,8 +963,8 @@ Subjects, as every command that takes one reads them:
 
 - **No argument** means the working tree against HEAD. Untracked files count unless they are ignored. In a repository with no commits, the base is the empty tree.
 - **`main..feature`** is a range: `feature` against its merge base with `main`, so it shows only what the commits in the range changed. `main...feature` means the same. An omitted end is HEAD.
-- **A branch name**, or any other revision, means that revision against its merge base with the default branch. The default branch is `default_branch` from the user's own settings if set, otherwise the remote's HEAD, otherwise `main` or `master`. A local branch is preferred to its remote-tracking branch.
-- **A number or URL** means a PR or MR. Until M3 only the number works, also spelled `--pr N`: RW fetches `refs/pull/N/head` from the remote into `refs/rw/pr/N/head`, writes nothing to the forge, and takes the default branch as the target, preferring the remote-tracking branch.
+- **A branch name**, or any other revision, means that revision against its merge base with the default branch. The default branch is `default_branch` from the user's own settings if set, otherwise the remote's HEAD, otherwise `main` or `master`. It can exist as a local branch and as a remote-tracking branch, and either can lag behind the other. RW uses whichever gives the merge base nearer to the branch under review. A branch cut from `origin/main` is then not shown as holding everything merged since the local `main` was last pulled, nor the other way round. One merge base is nearer when it builds on the other. When neither builds on the other, the two have diverged and the branch holds both: RW uses the local branch and says so in a note. RW fetches nothing for a branch.
+- **A number or URL** means a PR or MR. Until M3 only the number works, also spelled `--pr N`: RW fetches `refs/pull/N/head` from the remote into `refs/rw/pr/N/head` and writes nothing to the forge. Its target is the remote's default branch, fetched in the same step into `refs/rw/pr/N/target`: the remote's HEAD, or the branch `default_branch` names. The comparison then never rests on a remote-tracking branch that is older than the pull request, which would show other people's merged work as part of it. With `--base`, only the head is fetched.
 - **`--base <rev>`** compares a branch or PR against another branch instead of the default one. The base is the merge base with it.
 - **A snapshot** (from M1), named as `rw snapshot` printed it: the working tree as it was then, against the HEAD it was taken from.
 
@@ -1016,6 +1016,7 @@ refs/rw/maps/<head-sha>          # commit whose tree holds map.json, for sharing
                                  # Named by head commit so it can be found; RW checks the map's trees after fetching
 refs/rw/snapshots/<n>            # a working tree recorded for review (M1); its parent is the HEAD it was taken from
 refs/rw/pr/<number>/head         # a pull request's head, fetched read-only
+refs/rw/pr/<number>/target       # the branch it is compared against, fetched with it
 .rw/                             # committed, all optional
   config.toml                    # may recommend plugins; never installs them
   goals.md

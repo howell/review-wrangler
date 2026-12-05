@@ -214,6 +214,82 @@ const STATES: &[State] = &[
         ),
     },
     State {
+        name: "a pull request cut from a main that is newer than the last fetch",
+        fixture: None,
+        arrange: |repo| {
+            // origin/main here is still where it was before someone else's
+            // work was merged. The pull request holds only pr.txt.
+            let upstream = an_origin_that_has_moved_on(repo);
+            write(&upstream, "pr.txt", "the pull request\n");
+            git(&upstream, &["add", "--all"]);
+            git(&upstream, &["commit", "--quiet", "-m", "the pull request"]);
+            git(&upstream, &["push", "--quiet", "origin", "HEAD:refs/pull/8/head"]);
+            true
+        },
+        subject: &["8"],
+        expect: Expect::Paths(&["pr.txt"]),
+    },
+    State {
+        name: "a branch cut from origin/main while the local main lags behind",
+        fixture: None,
+        arrange: |repo| {
+            an_origin_that_has_moved_on(repo);
+            git(repo, &["fetch", "--quiet", "origin"]);
+            git(repo, &["checkout", "--quiet", "-b", "mine", "origin/main"]);
+            write(repo, "mine.txt", "mine\n");
+            git(repo, &["add", "--all"]);
+            git(repo, &["commit", "--quiet", "-m", "mine"]);
+            git(repo, &["checkout", "--quiet", "main"]);
+            true
+        },
+        subject: &["mine"],
+        expect: Expect::Paths(&["mine.txt"]),
+    },
+    State {
+        name: "a branch cut from the local main while origin/main lags behind",
+        fixture: None,
+        arrange: |repo| {
+            an_origin_that_has_moved_on(repo);
+            // Not fetched: origin/main is the older of the two here.
+            write(repo, "local.txt", "committed here, not pushed\n");
+            git(repo, &["add", "--all"]);
+            git(repo, &["commit", "--quiet", "-m", "local work on main"]);
+            git(repo, &["checkout", "--quiet", "-b", "mine"]);
+            write(repo, "mine.txt", "mine\n");
+            git(repo, &["add", "--all"]);
+            git(repo, &["commit", "--quiet", "-m", "mine"]);
+            git(repo, &["checkout", "--quiet", "main"]);
+            true
+        },
+        subject: &["mine"],
+        expect: Expect::Paths(&["mine.txt"]),
+    },
+    State {
+        name: "a branch that builds on a local main and an origin/main that have diverged",
+        fixture: None,
+        arrange: |repo| {
+            an_origin_that_has_moved_on(repo);
+            git(repo, &["fetch", "--quiet", "origin"]);
+            write(repo, "local.txt", "committed here, not pushed\n");
+            git(repo, &["add", "--all"]);
+            git(repo, &["commit", "--quiet", "-m", "local work on main"]);
+            git(repo, &["checkout", "--quiet", "-b", "both"]);
+            git(repo, &["merge", "--quiet", "--no-edit", "origin/main"]);
+            write(repo, "both.txt", "both\n");
+            git(repo, &["add", "--all"]);
+            git(repo, &["commit", "--quiet", "-m", "both"]);
+            git(repo, &["checkout", "--quiet", "main"]);
+            true
+        },
+        subject: &["both"],
+        // Neither merge base builds on the other, so RW keeps to the local
+        // branch and says so. Against it, the merged upstream work shows.
+        expect: Expect::PathsAndNote(
+            &["both.txt", "upstream.txt"],
+            "`main` and `origin/main` have diverged",
+        ),
+    },
+    State {
         name: "a pull request, in a repository with a FETCH_HEAD of its own",
         fixture: Some(("subjects", "work")),
         arrange: |repo| {
@@ -371,6 +447,26 @@ fn check(state: &State) -> Result<Outcome, String> {
 enum Keep {
     Fixture(#[allow(dead_code)] support::Built),
     Scratch(#[allow(dead_code)] tempfile::TempDir),
+}
+
+/// Gives `repo` a remote, `origin`, that has been fetched once and has since
+/// gained a commit on `main` adding `upstream.txt`: someone else's merged
+/// work. `repo` has not fetched it. Returns a second clone, at that commit,
+/// to push more from.
+fn an_origin_that_has_moved_on(repo: &Path) -> PathBuf {
+    let root = repo.parent().expect("has a parent");
+    git(root, &["init", "--quiet", "--bare", "--initial-branch=main", "origin.git"]);
+    git(repo, &["remote", "add", "origin", "../origin.git"]);
+    git(repo, &["push", "--quiet", "origin", "main"]);
+    git(repo, &["fetch", "--quiet", "origin"]);
+
+    git(root, &["clone", "--quiet", "origin.git", "upstream"]);
+    let upstream = root.join("upstream");
+    write(&upstream, "upstream.txt", "someone else's merged work\n");
+    git(&upstream, &["add", "--all"]);
+    git(&upstream, &["commit", "--quiet", "-m", "someone else's merged work"]);
+    git(&upstream, &["push", "--quiet", "origin", "main"]);
+    upstream
 }
 
 /// A small repository with one commit: `src/s.txt` and `docs/d.txt`.

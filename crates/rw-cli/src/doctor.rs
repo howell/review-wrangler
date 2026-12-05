@@ -188,8 +188,8 @@ pub fn examine(directory: &Path, get: &dyn Fn(&str) -> Option<String>) -> Report
         let options = config
             .as_ref()
             .map_or_else(ResolveOptions::default, |config| config.resolve_options(None));
-        match default_branch(git, &options, false) {
-            Ok(target) => add("default branch", Status::Ok, target.name),
+        match default_branch(git, &options) {
+            Ok(found) => add("default branch", Status::Ok, found.preferred().name.clone()),
             Err(error) => add("default branch", Status::Warning, error.to_string()),
         }
 

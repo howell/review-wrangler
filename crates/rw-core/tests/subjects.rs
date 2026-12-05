@@ -138,27 +138,32 @@ fn the_default_branch_comes_from_the_remote_head_then_main_or_master() {
     let git_repo = Git::discover(&work).expect("a repository");
     let options = ResolveOptions::default();
 
-    let local = default_branch(&git_repo, &options, false).expect("found");
-    assert_eq!(local.name, "main");
-    let tracking = default_branch(&git_repo, &options, true).expect("found");
-    assert_eq!(tracking.name, "origin/main");
+    // Both forms of it are found: the local branch and the remote-tracking one.
+    let found = default_branch(&git_repo, &options).expect("found");
+    assert_eq!(found.local.as_ref().map(|target| target.name.as_str()), Some("main"));
+    assert_eq!(found.tracking.as_ref().map(|target| target.name.as_str()), Some("origin/main"));
+    assert_eq!(found.preferred().name, "main");
+    let name = |options: &ResolveOptions| {
+        default_branch(&git_repo, options).expect("found").preferred().name.clone()
+    };
 
     // The remote's HEAD wins over the names RW would guess.
     git(&work, &["branch", "--quiet", "master", "feature"]);
     git(&work, &["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/feature"]);
-    assert_eq!(default_branch(&git_repo, &options, false).expect("found").name, "feature");
+    assert_eq!(name(&options), "feature");
 
     // With no remote, main is tried before master.
     git(&work, &["remote", "remove", "origin"]);
-    assert_eq!(default_branch(&git_repo, &options, false).expect("found").name, "main");
+    assert_eq!(name(&options), "main");
+    assert_eq!(default_branch(&git_repo, &options).expect("found").tracking, None);
     git(&work, &["checkout", "--quiet", "feature"]);
     git(&work, &["branch", "--quiet", "-D", "main"]);
-    assert_eq!(default_branch(&git_repo, &options, false).expect("found").name, "master");
+    assert_eq!(name(&options), "master");
 
     // A configured name is used as given, and reported when it does not exist.
     let configured =
         ResolveOptions { default_branch: Some("trunk".into()), ..ResolveOptions::default() };
-    let error = default_branch(&git_repo, &configured, false).expect_err("no such branch");
+    let error = default_branch(&git_repo, &configured).expect_err("no such branch");
     assert!(
         matches!(&error, Error::NoDefaultBranch { tried } if tried.contains("trunk")),
         "{error}"

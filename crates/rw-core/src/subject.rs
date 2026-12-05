@@ -7,8 +7,10 @@
 //! - `main..feature`: a range. The base is the merge base of its two ends, so a
 //!   range shows only what the commits in it changed.
 //! - A branch name, or any revision: that revision against its merge base with
-//!   the default branch.
-//! - A number: a pull request, fetched read-only from `refs/pull/<n>/head`.
+//!   the default branch, local or remote-tracking, whichever gives the merge
+//!   base nearer to it.
+//! - A number: a pull request, fetched read-only from `refs/pull/<n>/head`
+//!   together with the branch it targets.
 
 use rw_protocol::{Revision, RevisionKind, Subject, SubjectKind, SubjectSpec};
 
@@ -100,14 +102,17 @@ pub fn resolve(git: &Git, spec: &SubjectSpec, options: &ResolveOptions) -> Resul
 
         SubjectSpec::Branch { name } => {
             let head = existing_commit(git, name)?;
-            let target = comparison_target(git, options, false)?;
+            let (target, note) = match &options.base {
+                Some(base) => (named_target(git, base)?, None),
+                None => nearest_default_branch(git, options, name, &head)?,
+            };
             let base = merge_base(git, &target, name, &head)?;
             Ok(Subject {
                 kind: SubjectKind::Branch,
                 base: commit_revision(git, base, None)?,
                 head: commit_revision(git, head, Some(name.clone()))?,
                 pr: None,
-                notes: Vec::new(),
+                notes: note.into_iter().collect(),
             })
         }
 
@@ -117,7 +122,7 @@ pub fn resolve(git: &Git, spec: &SubjectSpec, options: &ResolveOptions) -> Resul
                     "the range {base}..{head} already names its base, so --base {other} does not apply"
                 )));
             }
-            let start = Target { name: base.clone(), commit: existing_commit(git, base)? };
+            let start = named_target(git, base)?;
             let end = existing_commit(git, head)?;
             let merge = merge_base(git, &start, head, &end)?;
             Ok(Subject {
@@ -130,11 +135,34 @@ pub fn resolve(git: &Git, spec: &SubjectSpec, options: &ResolveOptions) -> Resul
         }
 
         SubjectSpec::Pr { number } => {
-            let head = git.fetch_pull_request(&options.remote, *number)?;
+            let remote = &options.remote;
             let name = format!("refs/rw/pr/{number}/head");
-            // The forge knows a pull request's real target branch; until RW
-            // asks it (M3), the default branch stands in.
-            let target = comparison_target(git, options, true)?;
+            let (head, target) = match &options.base {
+                // The user named what to compare against, so nothing else is fetched.
+                Some(base) => {
+                    let fetched = git.fetch_pull_request(remote, *number, None)?;
+                    (fetched.head, named_target(git, base)?)
+                }
+                // The forge knows a pull request's real target branch; until
+                // RW asks it (M3), the remote's default branch stands in. It
+                // is fetched with the head, so that it is never older than
+                // the point the pull request branched from.
+                None => {
+                    let (source, called) = match &options.default_branch {
+                        Some(branch) => {
+                            (format!("refs/heads/{branch}"), format!("{remote}/{branch}"))
+                        }
+                        None => ("HEAD".to_owned(), format!("the default branch of `{remote}`")),
+                    };
+                    let fetched = git.fetch_pull_request(remote, *number, Some(&source))?;
+                    let commit = fetched.target.ok_or_else(|| Error::NoPullRequestTarget {
+                        remote: remote.clone(),
+                        target: source,
+                        number: *number,
+                    })?;
+                    (fetched.head, Target { name: called, commit })
+                }
+            };
             let base = merge_base(git, &target, &name, &head)?;
             Ok(Subject {
                 kind: SubjectKind::Pr,
@@ -155,12 +183,28 @@ pub struct Target {
     pub commit: String,
 }
 
+/// The default branch as this repository holds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DefaultBranch {
+    /// The local branch of that name, when there is one.
+    pub local: Option<Target>,
+    /// The branch as the remote had it at the last fetch, when that is known.
+    pub tracking: Option<Target>,
+}
+
+impl DefaultBranch {
+    /// The local branch if there is one, otherwise the remote-tracking one.
+    pub fn preferred(&self) -> &Target {
+        self.local.as_ref().or(self.tracking.as_ref()).expect("a default branch has one of the two")
+    }
+}
+
 /// Finds the default branch.
 ///
 /// The name comes from `options.default_branch`, then from the remote's HEAD,
-/// then from whichever of `main` and `master` exists. A local branch of that
-/// name is preferred to the remote-tracking one, unless `prefer_remote` is set.
-pub fn default_branch(git: &Git, options: &ResolveOptions, prefer_remote: bool) -> Result<Target> {
+/// then from whichever of `main` and `master` exists, locally or as a
+/// remote-tracking branch.
+pub fn default_branch(git: &Git, options: &ResolveOptions) -> Result<DefaultBranch> {
     let remote = &options.remote;
     let mut names: Vec<String> = Vec::new();
     if let Some(name) = &options.default_branch {
@@ -181,26 +225,68 @@ pub fn default_branch(git: &Git, options: &ResolveOptions, prefer_remote: bool) 
 
     let mut tried = Vec::new();
     for name in &names {
-        let local = (format!("refs/heads/{name}"), name.clone());
-        let tracking = (format!("refs/remotes/{remote}/{name}"), format!("{remote}/{name}"));
-        let order = if prefer_remote { [tracking, local] } else { [local, tracking] };
-        for (full, short) in order {
+        let mut find = |full: String, short: String| -> Result<Option<Target>> {
             if git.ref_exists(&full)?
                 && let Some(commit) = git.commit(&full)?
             {
-                return Ok(Target { name: short, commit });
+                return Ok(Some(Target { name: short, commit }));
             }
             tried.push(short);
+            Ok(None)
+        };
+        let local = find(format!("refs/heads/{name}"), name.clone())?;
+        let tracking = find(format!("refs/remotes/{remote}/{name}"), format!("{remote}/{name}"))?;
+        if local.is_some() || tracking.is_some() {
+            return Ok(DefaultBranch { local, tracking });
         }
     }
     Err(Error::NoDefaultBranch { tried: tried.join(", ") })
 }
 
-fn comparison_target(git: &Git, options: &ResolveOptions, prefer_remote: bool) -> Result<Target> {
-    match &options.base {
-        Some(base) => Ok(Target { name: base.clone(), commit: existing_commit(git, base)? }),
-        None => default_branch(git, options, prefer_remote),
-    }
+/// Picks what a branch is compared against: the local default branch or its
+/// remote-tracking branch, whichever gives the merge base nearer to the branch.
+///
+/// A branch cut from `origin/main` while the local `main` lags behind would
+/// otherwise show everything merged in between as its own work, and the same
+/// the other way round. One merge base is nearer than the other when it
+/// builds on it. When neither builds on the other, the two have diverged and
+/// the branch holds both; RW then keeps to the local branch and returns a
+/// note saying so.
+fn nearest_default_branch(
+    git: &Git,
+    options: &ResolveOptions,
+    head_name: &str,
+    head: &str,
+) -> Result<(Target, Option<String>)> {
+    let default = default_branch(git, options)?;
+    let (local, tracking) = match (default.local, default.tracking) {
+        (Some(local), Some(tracking)) => (local, tracking),
+        (Some(only), None) | (None, Some(only)) => return Ok((only, None)),
+        (None, None) => unreachable!("default_branch returns at least one"),
+    };
+    let from_local = git.merge_base(&local.commit, head)?;
+    let from_tracking = git.merge_base(&tracking.commit, head)?;
+    Ok(match (from_local, from_tracking) {
+        (Some(near_local), Some(near_tracking)) if near_local != near_tracking => {
+            if git.is_ancestor(&near_local, &near_tracking)? {
+                (tracking, None)
+            } else if git.is_ancestor(&near_tracking, &near_local)? {
+                (local, None)
+            } else {
+                let note = format!(
+                    "`{}` and `{}` have diverged, and `{head_name}` builds on both. RW compared it against `{}`. To compare against the other, pass --base {}.",
+                    local.name, tracking.name, local.name, tracking.name
+                );
+                (local, Some(note))
+            }
+        }
+        (None, Some(_)) => (tracking, None),
+        _ => (local, None),
+    })
+}
+
+fn named_target(git: &Git, name: &str) -> Result<Target> {
+    Ok(Target { name: name.to_owned(), commit: existing_commit(git, name)? })
 }
 
 fn existing_commit(git: &Git, revision: &str) -> Result<String> {

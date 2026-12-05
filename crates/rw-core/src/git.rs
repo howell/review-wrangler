@@ -195,6 +195,11 @@ impl Git {
         Ok(self.probe(["merge-base", a, b])?.map(|stdout| text_of(&stdout)))
     }
 
+    /// Whether `ancestor` is `descendant` or one of the commits it builds on.
+    pub fn is_ancestor(&self, ancestor: &str, descendant: &str) -> Result<bool> {
+        Ok(self.probe(["merge-base", "--is-ancestor", ancestor, descendant])?.is_some())
+    }
+
     /// What a symbolic ref points at, in short form: `main` for `HEAD`, or
     /// `origin/main` for `refs/remotes/origin/HEAD`.
     pub fn symbolic_ref(&self, name: &str) -> Result<Option<String>> {
@@ -314,36 +319,77 @@ impl Git {
         Ok(Snapshot { tree: text_of(&tree.stdout), notes })
     }
 
-    /// Fetches `refs/pull/<number>/head` from a remote into `refs/rw/pr/<number>/head`
-    /// and returns the commit it points at. Nothing is written to the remote.
-    pub fn fetch_pull_request(&self, remote: &str, number: u64) -> Result<String> {
-        let local = format!("refs/rw/pr/{number}/head");
-        let refspec = format!("+refs/pull/{number}/head:{local}");
-        // Credential prompts and progress belong to the user's terminal.
-        let status = self
-            .command()
-            // FETCH_HEAD belongs to the user's own fetches and pulls.
-            .args([
-                "fetch",
-                "--no-tags",
-                "--no-write-fetch-head",
-                "--quiet",
-                "--end-of-options",
-                remote,
-                &refspec,
-            ])
-            .stdout(Stdio::null())
-            .status()
-            .map_err(Error::GitNotFound)?;
-        if !status.success() {
-            return Err(Error::Git {
-                command: format!("fetch {remote} {refspec}"),
-                stderr: format!(
-                    "could not fetch pull request {number} from `{remote}`; git's own message is above"
-                ),
+    /// Fetches a pull request's head into `refs/rw/pr/<number>/head`, and with
+    /// it the branch it is compared against into `refs/rw/pr/<number>/target`.
+    ///
+    /// `target` names that branch as the remote does: `HEAD` for the remote's
+    /// default branch, or `refs/heads/<name>`. Fetching it with the head means
+    /// the comparison never rests on a remote-tracking branch that was last
+    /// updated before the pull request branched off, which would show other
+    /// people's merged work as part of the pull request. Pass `None` when the
+    /// user named the base themselves.
+    ///
+    /// Nothing is written to the forge, to the user's own refs or to
+    /// `FETCH_HEAD`.
+    pub fn fetch_pull_request(
+        &self,
+        remote: &str,
+        number: u64,
+        target: Option<&str>,
+    ) -> Result<FetchedPullRequest> {
+        let head_ref = format!("refs/rw/pr/{number}/head");
+        let target_ref = format!("refs/rw/pr/{number}/target");
+        let head_spec = format!("+refs/pull/{number}/head:{head_ref}");
+        let target_spec = target.map(|source| format!("+{source}:{target_ref}"));
+
+        let fetch = |refspecs: &[&str]| -> Result<bool> {
+            // Credential prompts and progress belong to the user's terminal.
+            let status = self
+                .command()
+                // FETCH_HEAD belongs to the user's own fetches and pulls.
+                .args([
+                    "fetch",
+                    "--no-tags",
+                    "--no-write-fetch-head",
+                    "--quiet",
+                    "--end-of-options",
+                ])
+                .arg(remote)
+                .args(refspecs)
+                .stdout(Stdio::null())
+                .status()
+                .map_err(Error::GitNotFound)?;
+            Ok(status.success())
+        };
+        let no_pull_request = || Error::Git {
+            command: format!("fetch {remote} {head_spec}"),
+            stderr: format!(
+                "could not fetch pull request {number} from `{remote}`; git's own message is above"
+            ),
+        };
+
+        let Some(target_spec) = target_spec else {
+            if !fetch(&[&head_spec])? {
+                return Err(no_pull_request());
+            }
+            let head = self.commit(&head_ref)?.ok_or(Error::UnknownRevision(head_ref))?;
+            return Ok(FetchedPullRequest { head, target: None });
+        };
+        if !fetch(&[&head_spec, &target_spec])? {
+            // One fetch failed for both. Asking for the head alone tells which
+            // of the two the remote does not have.
+            if !fetch(&[&head_spec])? {
+                return Err(no_pull_request());
+            }
+            return Err(Error::NoPullRequestTarget {
+                remote: remote.to_owned(),
+                target: target.unwrap_or_default().to_owned(),
+                number,
             });
         }
-        self.commit(&local)?.ok_or(Error::UnknownRevision(local))
+        let head = self.commit(&head_ref)?.ok_or(Error::UnknownRevision(head_ref))?;
+        let target = self.commit(&target_ref)?.ok_or(Error::UnknownRevision(target_ref))?;
+        Ok(FetchedPullRequest { head, target: Some(target) })
     }
 
     /// The content of a file as it is at a revision, or `None` if the
@@ -438,6 +484,16 @@ impl Drop for ObjectReader {
         drop(self.stdin.take());
         let _ = self.child.wait();
     }
+}
+
+/// What fetching a pull request brought in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FetchedPullRequest {
+    /// The commit at the pull request's head.
+    pub head: String,
+    /// The commit at the tip of the branch it is compared against, when that
+    /// was fetched too.
+    pub target: Option<String>,
 }
 
 /// The working tree, recorded as a tree object.

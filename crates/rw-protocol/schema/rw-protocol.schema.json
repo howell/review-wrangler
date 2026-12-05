@@ -614,7 +614,7 @@
           "type": "array"
         },
         "id": {
-          "description": "Stable across refreshes where possible.",
+          "description": "Stable across revisions and refreshes where possible.",
           "type": "string"
         },
         "kind": {
@@ -731,6 +731,13 @@
         "createdAt": {
           "description": "When the map was written, as an RFC 3339 timestamp.",
           "type": "string"
+        },
+        "replaces": {
+          "description": "The revision this map was made from (D-18): an earlier revision for the\nsame head, or the map of an earlier head. Absent for a first map.\n\nDraft: a revision's ID is derived from the map's content, and M1 pins\nits encoding.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "rwVersion": {
           "type": "string"

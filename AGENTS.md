@@ -4,7 +4,7 @@ Review Wrangler (RW) is a local-first, open-source code review workbench: a Rust
 
 ## The Bible is the source of truth
 
-[`docs/bible.md`](docs/bible.md) holds RW's principles, milestones, dogfood gates, design decisions D-01 to D-35 and specifications. Read the parts that bear on your task before you change anything.
+[`docs/bible.md`](docs/bible.md) holds RW's principles, milestones, dogfood gates, design decisions D-01 to D-36 and specifications. Read the parts that bear on your task before you change anything.
 
 - **Cite what you implement.** Every commit message and pull request names the Bible section or decision it implements, for example "per D-12" or "Specifications → Hunk identity".
 - **Stop and ask on a conflict.** If a change would contradict a decision, or a library can't do what the Bible assumes, stop and tell the maintainer. Don't work around it.

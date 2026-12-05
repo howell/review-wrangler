@@ -415,7 +415,7 @@ export interface MapNode {
    */
   covers: HunkId[]
   /**
-   * Stable across refreshes where possible.
+   * Stable across revisions and refreshes where possible.
    */
   id: string
   kind: NodeKind
@@ -463,6 +463,14 @@ export interface Provenance {
    * When the map was written, as an RFC 3339 timestamp.
    */
   createdAt: string
+  /**
+   * The revision this map was made from (D-18): an earlier revision for the
+   * same head, or the map of an earlier head. Absent for a first map.
+   *
+   * Draft: a revision's ID is derived from the map's content, and M1 pins
+   * its encoding.
+   */
+  replaces?: string | null
   rwVersion: string
   [k: string]: unknown
 }

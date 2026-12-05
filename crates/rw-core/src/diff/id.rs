@@ -8,6 +8,10 @@
 //! list(xs) = u64(count) str(x)...
 //! ```
 //!
+//! The hunk that records a change of file mode has no lines and occurrence 0,
+//! and its preimage goes on with `str(old_mode) str(new_mode)`: the two modes
+//! as six octal digits in ASCII.
+//!
 //! This is a contract: maps and ledgers name hunks by these IDs. Any change to
 //! the encoding is a new hunk format.
 
@@ -31,6 +35,9 @@ pub struct HunkIdentity<'a> {
     pub added: &'a [&'a [u8]],
     /// How many earlier hunks of the same file pair remove and add exactly the same lines.
     pub occurrence: u64,
+    /// For the hunk that records a change of file mode: the mode at base and
+    /// at head. `None` for every other hunk.
+    pub modes: Option<(u32, u32)>,
 }
 
 /// The bytes that are hashed to make a hunk's ID.
@@ -44,6 +51,10 @@ pub fn preimage(identity: &HunkIdentity<'_>) -> Vec<u8> {
     put_list(&mut bytes, identity.removed);
     put_list(&mut bytes, identity.added);
     put_u64(&mut bytes, identity.occurrence);
+    if let Some((old_mode, new_mode)) = identity.modes {
+        put_str(&mut bytes, format!("{old_mode:06o}").as_bytes());
+        put_str(&mut bytes, format!("{new_mode:06o}").as_bytes());
+    }
     bytes
 }
 
@@ -87,6 +98,7 @@ mod tests {
             removed,
             added,
             occurrence: 0,
+            modes: None,
         }
     }
 
@@ -122,6 +134,52 @@ mod tests {
         .concat();
         assert_eq!(hex(&preimage(&identity)), expected_preimage);
         assert_eq!(hunk_id(&identity).as_str(), "h1_fe719e5790a33335eae9e8c88b173eae");
+    }
+
+    /// The second worked example in the Bible: a file made executable, its
+    /// content unchanged. Its ID was computed outside this code.
+    #[test]
+    fn a_change_of_mode_matches_the_test_vector_in_the_bible() {
+        let identity = HunkIdentity {
+            old_path: b"run.sh",
+            new_path: b"run.sh",
+            old_blob: OLD_BLOB,
+            new_blob: OLD_BLOB,
+            removed: &[],
+            added: &[],
+            occurrence: 0,
+            modes: Some((0o100644, 0o100755)),
+        };
+        let expected_preimage = [
+            "0000000000000002",
+            "6831", // "h1"
+            "0000000000000006",
+            "72756e2e7368", // "run.sh"
+            "0000000000000006",
+            "72756e2e7368", // "run.sh"
+            "0000000000000028",
+            &"31".repeat(40), // old blob ID
+            "0000000000000028",
+            &"31".repeat(40),   // new blob ID, the same
+            "0000000000000000", // no removed lines
+            "0000000000000000", // no added lines
+            "0000000000000000", // occurrence
+            "0000000000000006",
+            "313030363434", // "100644"
+            "0000000000000006",
+            "313030373535", // "100755"
+        ]
+        .concat();
+        assert_eq!(hex(&preimage(&identity)), expected_preimage);
+        assert_eq!(hunk_id(&identity).as_str(), "h1_8a394a70a4dda61c8388e403a3cf274a");
+
+        // Without the modes it is the ID of a hunk with no lines, which is
+        // another hunk: a pure rename or a binary file has that one.
+        let no_modes = HunkIdentity { modes: None, ..identity };
+        assert_ne!(hunk_id(&no_modes), hunk_id(&identity));
+        // The direction of the change matters.
+        let back = HunkIdentity { modes: Some((0o100755, 0o100644)), ..identity };
+        assert_ne!(hunk_id(&back), hunk_id(&identity));
     }
 
     #[test]
@@ -189,6 +247,7 @@ mod tests {
             removed: &none,
             added: &none,
             occurrence: 0,
+            modes: None,
         };
         let id = hunk_id(&rename);
         assert!(HunkId::new(id.as_str()).is_ok());

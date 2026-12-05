@@ -150,15 +150,24 @@ pub fn check_hunks_apply(repo: &Path, changes: &[FileChange]) -> Vec<String> {
 }
 
 /// Second opinion: `git apply` accepts RW's hunks as a patch, and applying
-/// them to each file's old blob yields its new blob.
+/// them to each file's old blob yields its new blob and its new mode.
 ///
-/// Every text file with changed lines goes into one patch, under a stand-in
-/// path, and is applied to a scratch index that holds the old blobs.
+/// Every text file with changed lines, and every file with a hunk for a
+/// change of mode, goes into one patch under a stand-in path. The patch is
+/// applied to a scratch index that holds the old blobs. A mode reaches the
+/// patch only from RW's mode hunk, so a missing or wrong one shows up here.
 pub fn check_git_apply(repo: &Path, changes: &[FileChange]) -> Vec<String> {
-    let patched: Vec<&FileChange> = changes
-        .iter()
-        .filter(|change| is_text(change) && change.hunks.iter().any(|hunk| !hunk.lines.is_empty()))
-        .collect();
+    let has_lines = |change: &FileChange| {
+        is_text(change) && change.hunks.iter().any(|hunk| !hunk.lines.is_empty())
+    };
+    let mode_change = |change: &FileChange| change.hunks.iter().find_map(|hunk| hunk.mode_change);
+    // Whether git's own listing of the two trees says the mode differs.
+    let mode_differs = |change: &FileChange| match (&change.old, &change.new) {
+        (Some(old), Some(new)) => old.mode != new.mode,
+        _ => false,
+    };
+    let patched: Vec<&FileChange> =
+        changes.iter().filter(|change| has_lines(change) || mode_differs(change)).collect();
     if patched.is_empty() {
         return Vec::new();
     }
@@ -174,15 +183,19 @@ pub fn check_git_apply(repo: &Path, changes: &[FileChange]) -> Vec<String> {
                 .extend_from_slice(format!("{:06o} {}\t{path}\n", old.mode, old.blob).as_bytes());
         }
         writeln!(patch, "diff --git a/{path} b/{path}").expect("writable");
-        match (&change.old, &change.new) {
-            (None, Some(new)) => writeln!(patch, "new file mode {:06o}", new.mode),
-            (Some(old), None) => writeln!(patch, "deleted file mode {:06o}", old.mode),
-            (Some(old), Some(new)) if old.mode != new.mode => {
-                writeln!(patch, "old mode {:06o}\nnew mode {:06o}", old.mode, new.mode)
+        match (&change.old, &change.new, mode_change(change)) {
+            (None, Some(new), _) => writeln!(patch, "new file mode {:06o}", new.mode),
+            (Some(old), None, _) => writeln!(patch, "deleted file mode {:06o}", old.mode),
+            (Some(_), Some(_), Some((old_mode, new_mode))) => {
+                writeln!(patch, "old mode {old_mode:06o}\nnew mode {new_mode:06o}")
             }
             _ => Ok(()),
         }
         .expect("writable");
+        if !has_lines(change) {
+            // A change of mode alone: the patch ends with its header.
+            continue;
+        }
         let side = |present: bool, prefix: &str| {
             if present { format!("{prefix}/{path}") } else { "/dev/null".to_owned() }
         };
@@ -247,23 +260,34 @@ pub fn check_git_apply(repo: &Path, changes: &[FileChange]) -> Vec<String> {
         Err(error) => return vec![format!("cannot list the result: {error}")],
     };
     // Each record is "<mode> <blob> <stage>\t<path>".
-    let result: BTreeMap<String, String> = listed
+    let result: BTreeMap<String, (String, String)> = listed
         .split(|byte| *byte == 0)
         .filter(|record| !record.is_empty())
         .filter_map(|record| {
             let record = String::from_utf8_lossy(record).into_owned();
             let (meta, path) = record.split_once('\t')?;
-            Some((path.to_owned(), meta.split(' ').nth(1)?.to_owned()))
+            let mut meta = meta.split(' ');
+            Some((path.to_owned(), (meta.next()?.to_owned(), meta.next()?.to_owned())))
         })
         .collect();
 
     let mut failures = Vec::new();
     for (number, change) in patched.iter().enumerate() {
         let got = result.get(&format!("f{number}"));
-        let want = change.new.as_ref().map(|side| &side.blob);
-        if got != want {
+        let want =
+            change.new.as_ref().map(|side| (format!("{:06o}", side.mode), side.blob.clone()));
+        // A binary file that also changed mode is in the patch for its mode
+        // alone: a patch of lines cannot carry its new content.
+        let content_patched = has_lines(change)
+            || change.old.as_ref().map(|side| &side.blob)
+                == change.new.as_ref().map(|side| &side.blob);
+        let agrees = match (got, &want) {
+            (Some(got), Some(want)) if !content_patched => got.0 == want.0,
+            (got, want) => got == want.as_ref(),
+        };
+        if !agrees {
             failures.push(format!(
-                "{}: git apply gives blob {got:?}, the head has {want:?}",
+                "{}: git apply gives mode and blob {got:?}, the head has {want:?}",
                 name(change)
             ));
         }
@@ -289,6 +313,12 @@ pub fn check_hunk_ids(changes: &[FileChange]) -> Vec<String> {
                 .hunks
                 .iter()
                 .map(|hunk| {
+                    if let Some((old_mode, new_mode)) = hunk.mode_change {
+                        return serde_json::json!({
+                            "oldMode": format!("{old_mode:06o}"),
+                            "newMode": format!("{new_mode:06o}"),
+                        });
+                    }
                     let of = |kind: LineKind| -> Vec<String> {
                         hunk.lines
                             .iter()

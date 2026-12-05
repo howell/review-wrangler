@@ -123,6 +123,26 @@ fn text_output_shows_every_hunk_and_line_of_the_json() {
                 if diff.matches(id).count() != 1 || list.matches(id).count() != 1 {
                     failures.push(format!("{}: hunk {id} is not printed exactly once", case.name));
                 }
+                // A hunk that is a change of mode says so, with both modes,
+                // wherever it is printed.
+                if let Some(mode) = hunk.get("modeChange") {
+                    let wanted = format!(
+                        "(mode {} to {})",
+                        mode["old"].as_str().expect("a mode"),
+                        mode["new"].as_str().expect("a mode")
+                    );
+                    for (command, text) in [("diff", &diff), ("hunks", &list)] {
+                        let stated = text
+                            .lines()
+                            .any(|line| line.contains(id) && line.ends_with(wanted.as_str()));
+                        if !stated {
+                            failures.push(format!(
+                                "{}: rw {command} does not say {wanted} for hunk {id}",
+                                case.name
+                            ));
+                        }
+                    }
+                }
                 for line in hunk["lines"].as_array().expect("lines") {
                     // A line that is not valid UTF-8 is shown byte for byte in
                     // text and with replacement characters in JSON; the two

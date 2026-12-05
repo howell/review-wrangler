@@ -38,6 +38,7 @@ pub struct FileChange {
     pub similarity: Option<u8>,
     pub binary: bool,
     /// Never empty: a change with no changed lines has one hunk with no lines.
+    /// A change of mode is a hunk of its own, after the others.
     pub hunks: Vec<Hunk>,
 }
 
@@ -52,6 +53,9 @@ pub struct Hunk {
     pub new_start: u32,
     pub new_lines: u32,
     pub lines: Vec<Line>,
+    /// For the hunk that records a change of file mode: the mode at base and
+    /// at head. Such a hunk has no lines.
+    pub mode_change: Option<(u32, u32)>,
 }
 
 /// One line of a hunk. `content` keeps the line's terminator.
@@ -263,45 +267,73 @@ fn hunks_for(change: &FileChange, old: Option<&[u8]>, new: Option<&[u8]>) -> (bo
     let new_path = change.new.as_ref().map_or(&[][..], |side| &side.path);
     let old_blob = change.old.as_ref().map_or("", |side| &side.blob);
     let new_blob = change.new.as_ref().map_or("", |side| &side.blob);
-    let identity = |removed: &[&[u8]], added: &[&[u8]], occurrence: u64| {
-        hunk_id(&HunkIdentity {
-            old_path,
-            new_path,
-            old_blob,
-            new_blob,
-            removed,
-            added,
-            occurrence,
-        })
-    };
-    // A change with no changed lines still has to appear in coverage, so it
-    // gets one hunk with no lines.
-    let no_lines = || {
-        vec![Hunk {
-            id: identity(&[], &[], 0),
-            old_start: 0,
-            old_lines: 0,
-            new_start: 0,
-            new_lines: 0,
-            lines: Vec::new(),
-        }]
+    let identity =
+        |removed: &[&[u8]], added: &[&[u8]], occurrence: u64, modes: Option<(u32, u32)>| {
+            hunk_id(&HunkIdentity {
+                old_path,
+                new_path,
+                old_blob,
+                new_blob,
+                removed,
+                added,
+                occurrence,
+                modes,
+            })
+        };
+    let without_lines = |modes: Option<(u32, u32)>| Hunk {
+        id: identity(&[], &[], 0, modes),
+        old_start: 0,
+        old_lines: 0,
+        new_start: 0,
+        new_lines: 0,
+        lines: Vec::new(),
+        mode_change: modes,
     };
 
+    // A change of mode is a hunk of its own, so that coverage accounts for it
+    // and a reviewer can accept it. A path whose type changes was split into
+    // a deletion and an addition before this point, so what differs here is
+    // the permission bits of a regular file.
+    let mode_hunk = match (&change.old, &change.new) {
+        (Some(old), Some(new)) if old.mode != new.mode => {
+            Some(without_lines(Some((old.mode, new.mode))))
+        }
+        _ => None,
+    };
     let is_submodule =
         |side: &Option<FileSide>| side.as_ref().is_some_and(|side| side.mode == MODE_GITLINK);
-    if is_submodule(&change.old) || is_submodule(&change.new) {
-        return (false, no_lines());
-    }
-    if old.is_some_and(is_binary) || new.is_some_and(is_binary) {
-        return (true, no_lines());
-    }
-    if old_blob == new_blob {
-        return (false, no_lines()); // a pure rename, a pure copy or a mode change
-    }
+    let submodule = is_submodule(&change.old) || is_submodule(&change.new);
+    let binary = !submodule && (old.is_some_and(is_binary) || new.is_some_and(is_binary));
 
-    let text_hunks = diff_lines(old.unwrap_or_default(), new.unwrap_or_default());
+    let content_hunks =
+        if change.status == FileStatus::Modified && old_blob == new_blob && mode_hunk.is_some() {
+            // The mode is all that changed, and its hunk says so.
+            Vec::new()
+        } else if submodule || binary || old_blob == new_blob {
+            // A change with no changed lines still has to appear in coverage, so
+            // it gets one hunk with no lines: a submodule moved, a binary file, a
+            // pure rename or a pure copy.
+            vec![without_lines(None)]
+        } else {
+            let of_lines = |removed: &[&[u8]], added: &[&[u8]], occurrence: u64| {
+                identity(removed, added, occurrence, None)
+            };
+            text_hunks(old.unwrap_or_default(), new.unwrap_or_default(), &of_lines)
+                // An empty file was added or deleted.
+                .unwrap_or_else(|| vec![without_lines(None)])
+        };
+    (binary, content_hunks.into_iter().chain(mode_hunk).collect())
+}
+
+/// Gives a hunk of lines its ID: from the lines it removes, the lines it adds
+/// and its occurrence index.
+type IdOfLines<'a> = dyn Fn(&[&[u8]], &[&[u8]], u64) -> HunkId + 'a;
+
+/// The hunks of a text diff, or `None` when no line differs.
+fn text_hunks(old: &[u8], new: &[u8], identity: &IdOfLines<'_>) -> Option<Vec<Hunk>> {
+    let text_hunks = diff_lines(old, new);
     if text_hunks.is_empty() {
-        return (false, no_lines()); // an empty file was added or deleted
+        return None;
     }
 
     // How many hunks so far removed and added exactly these lines.
@@ -340,10 +372,11 @@ fn hunks_for(change: &FileChange, old: Option<&[u8]>, new: Option<&[u8]>) -> (bo
                         content: line.content.to_vec(),
                     })
                     .collect(),
+                mode_change: None,
             }
         })
         .collect();
-    (false, hunks)
+    Some(hunks)
 }
 
 impl FileChange {
@@ -387,6 +420,10 @@ impl Hunk {
             new_lines: self.new_lines,
             removed: self.removed(),
             added: self.added(),
+            mode_change: self.mode_change.map(|(old, new)| rw_protocol::ModeChange {
+                old: format!("{old:06o}"),
+                new: format!("{new:06o}"),
+            }),
             lines: self
                 .lines
                 .iter()
@@ -555,6 +592,7 @@ mod tests {
                 removed: &removed,
                 added: &added,
                 occurrence: occurrence as u64,
+                modes: None,
             });
             assert_eq!(*id, expected.as_str());
         }
@@ -655,6 +693,43 @@ mod tests {
         }
         let ids: HashSet<&str> = changes.iter().map(|change| change.hunks[0].id.as_str()).collect();
         assert_eq!(ids.len(), 3);
+    }
+
+    #[test]
+    fn a_change_of_mode_is_a_hunk_of_its_own_after_the_others() {
+        const EXECUTABLE: u32 = 0o100755;
+        let mut fixture = Fixture::default();
+        // The mode alone.
+        let (plain, executable) =
+            (fixture.blob(b"#!/bin/sh\n"), fixture.blob_with_mode(b"#!/bin/sh\n", EXECUTABLE));
+        fixture.change("a-mode.sh", Some(plain), Some(executable));
+        // The mode and a line.
+        let (old, new) = (fixture.blob(b"one\n"), fixture.blob_with_mode(b"two\n", EXECUTABLE));
+        fixture.change("b-both.sh", Some(old), Some(new));
+        // A pure rename that also changes the mode.
+        let content = numbered(10).concat();
+        fixture.delete("c-old.sh", content.as_bytes());
+        let renamed = fixture.blob_with_mode(content.as_bytes(), EXECUTABLE);
+        fixture.change("c-new.sh", None, Some(renamed));
+        // A line, and no change of mode.
+        fixture.modify("d-lines.txt", b"one\n", b"two\n");
+
+        let changes = fixture.changes();
+        let shape = |change: &FileChange| -> Vec<(bool, Option<(u32, u32)>)> {
+            change.hunks.iter().map(|hunk| (hunk.lines.is_empty(), hunk.mode_change)).collect()
+        };
+        let made_executable = Some((REGULAR, EXECUTABLE));
+        assert_eq!(shape(&changes[0]), [(true, made_executable)], "the mode hunk alone");
+        assert_eq!(shape(&changes[1]), [(false, None), (true, made_executable)]);
+        assert_eq!(changes[2].status, FileStatus::Renamed);
+        assert_eq!(shape(&changes[2]), [(true, None), (true, made_executable)]);
+        assert_eq!(shape(&changes[3]), [(false, None)]);
+
+        // The rename's two hunks with no lines are two different hunks.
+        assert_ne!(changes[2].hunks[0].id, changes[2].hunks[1].id);
+        // The protocol form carries the modes in octal.
+        let mode = changes[0].to_protocol().hunks[0].mode_change.clone().expect("a mode change");
+        assert_eq!((mode.old.as_str(), mode.new.as_str()), ("100644", "100755"));
     }
 
     #[test]

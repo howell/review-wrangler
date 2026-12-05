@@ -6,10 +6,13 @@
 // Reads JSON on standard input: a list of file changes, each
 //   { oldPath, newPath, oldBlob, newBlob, hunks: [{ removed: [...], added: [...] }] }
 // where paths and lines are hex-encoded bytes and blob IDs are plain text.
+// The hunk that records a change of file mode is { oldMode, newMode }, each
+// six octal digits, and has no lines.
 // Prints a list with, for each file change, the list of its hunks' IDs.
 //
 // The occurrence index is worked out here too: the number of earlier hunks in
-// the same file change that remove and add exactly the same lines.
+// the same file change that remove and add exactly the same lines. The hunk
+// for a change of mode is not one of them.
 import { createHash } from 'node:crypto'
 
 /** An unsigned 64-bit big-endian integer. */
@@ -29,19 +32,48 @@ function list(items) {
   return Buffer.concat([u64(items.length), ...items.map(str)])
 }
 
-function hunkId(file, hunk, occurrence) {
-  const preimage = Buffer.concat([
+function digestToId(preimage) {
+  const digest = createHash('sha256').update(preimage).digest()
+  return `h1_${digest.subarray(0, 16).toString('hex')}`
+}
+
+/** What every preimage starts with: the format, the two paths, the two blob IDs. */
+function fileFields(file) {
+  return [
     str(Buffer.from('h1', 'ascii')),
     str(Buffer.from(file.oldPath, 'hex')),
     str(Buffer.from(file.newPath, 'hex')),
     str(Buffer.from(file.oldBlob, 'ascii')),
     str(Buffer.from(file.newBlob, 'ascii')),
-    list(hunk.removed.map((line) => Buffer.from(line, 'hex'))),
-    list(hunk.added.map((line) => Buffer.from(line, 'hex'))),
-    u64(occurrence),
-  ])
-  const digest = createHash('sha256').update(preimage).digest()
-  return `h1_${digest.subarray(0, 16).toString('hex')}`
+  ]
+}
+
+function hunkId(file, hunk, occurrence) {
+  return digestToId(
+    Buffer.concat([
+      ...fileFields(file),
+      list(hunk.removed.map((line) => Buffer.from(line, 'hex'))),
+      list(hunk.added.map((line) => Buffer.from(line, 'hex'))),
+      u64(occurrence),
+    ]),
+  )
+}
+
+/**
+ * A change of mode: the preimage of a hunk with no lines and occurrence 0,
+ * followed by str(old_mode) str(new_mode).
+ */
+function modeHunkId(file, hunk) {
+  return digestToId(
+    Buffer.concat([
+      ...fileFields(file),
+      list([]),
+      list([]),
+      u64(0),
+      str(Buffer.from(hunk.oldMode, 'ascii')),
+      str(Buffer.from(hunk.newMode, 'ascii')),
+    ]),
+  )
 }
 
 let input = ''
@@ -51,6 +83,7 @@ for await (const chunk of process.stdin) input += chunk
 const answer = JSON.parse(input).map((file) => {
   const seen = new Map()
   return file.hunks.map((hunk) => {
+    if (hunk.oldMode !== undefined) return modeHunkId(file, hunk)
     // Lines are hex, so this key cannot confuse two different hunks.
     const key = `${hunk.removed.join(',')}|${hunk.added.join(',')}`
     const occurrence = seen.get(key) ?? 0

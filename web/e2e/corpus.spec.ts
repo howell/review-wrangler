@@ -46,6 +46,10 @@ for (const testCase of await corpus()) {
         // Whatever the JSON states about the file, the page states too.
         for (const hunk of file.hunks) {
           expect(section.text, `${name} shows hunk ${hunk.id}`).toContain(hunk.id)
+          if (hunk.modeChange) {
+            const { old, new: now } = hunk.modeChange
+            expect(section.text, `${name} says its mode changed`).toContain(`Mode changed from ${old} to ${now}`)
+          }
         }
         const { oldMode, newMode } = file
         if (oldMode && newMode && oldMode !== newMode) {

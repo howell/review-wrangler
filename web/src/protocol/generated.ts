@@ -315,7 +315,8 @@ export interface FileDiff {
   binary: boolean
   /**
    * The file's hunks, in order. Never empty: a change with no changed lines,
-   * such as a pure rename, has one hunk with no lines.
+   * such as a pure rename, has one hunk with no lines. A change of mode is
+   * a hunk of its own, with no lines, after the others.
    */
   hunks: Hunk[]
   /**
@@ -369,6 +370,10 @@ export interface Hunk {
    */
   lines: DiffLine[]
   /**
+   * Present when this hunk is the file's change of mode. It then has no lines.
+   */
+  modeChange?: ModeChange | null
+  /**
    * How many head lines the hunk spans, counting context.
    */
   newLines: number
@@ -391,12 +396,23 @@ export interface Hunk {
   removed: number
 }
 /**
+ * A file's mode at base and at head, in octal, such as `100644` and `100755`.
+ */
+export interface ModeChange {
+  new: string
+  old: string
+}
+/**
  * A hunk without its lines.
  */
 export interface HunkSummary {
   added: number
   binary: boolean
   id: HunkId
+  /**
+   * Present when this hunk is the file's change of mode.
+   */
+  modeChange?: ModeChange | null
   newLines: number
   newPath?: string | null
   newStart: number

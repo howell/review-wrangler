@@ -253,7 +253,7 @@
           "type": "boolean"
         },
         "hunks": {
-          "description": "The file's hunks, in order. Never empty: a change with no changed lines,\nsuch as a pure rename, has one hunk with no lines.",
+          "description": "The file's hunks, in order. Never empty: a change with no changed lines,\nsuch as a pure rename, has one hunk with no lines. A change of mode is\na hunk of its own, with no lines, after the others.",
           "items": {
             "$ref": "#/$defs/Hunk"
           },
@@ -372,6 +372,17 @@
           },
           "type": "array"
         },
+        "modeChange": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present when this hunk is the file's change of mode. It then has no lines."
+        },
         "newLines": {
           "description": "How many head lines the hunk spans, counting context.",
           "format": "uint32",
@@ -440,6 +451,17 @@
         },
         "id": {
           "$ref": "#/$defs/HunkId"
+        },
+        "modeChange": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present when this hunk is the file's change of mode."
         },
         "newLines": {
           "format": "uint32",
@@ -711,6 +733,22 @@
         "headTree",
         "base",
         "head"
+      ],
+      "type": "object"
+    },
+    "ModeChange": {
+      "description": "A file's mode at base and at head, in octal, such as `100644` and `100755`.",
+      "properties": {
+        "new": {
+          "type": "string"
+        },
+        "old": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "old",
+        "new"
       ],
       "type": "object"
     },

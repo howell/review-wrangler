@@ -54,7 +54,7 @@ These terms have one meaning throughout RW's code, docs and UI.
 | --- | --- |
 | Subject | What is being reviewed: a PR or MR, a branch against its base, a commit range, or the working tree against HEAD. |
 | Base / head | The two revisions a subject compares. For a PR, base is the merge base with the target branch, not the target's tip. |
-| Hunk | A block of changed lines in one file, merged with any other block within 6 unchanged lines of it, as produced by RW's pinned diff settings. A file change with no changed lines, such as a pure rename, has one hunk with no lines. |
+| Hunk | A block of changed lines in one file, merged with any other block within 6 unchanged lines of it, as produced by RW's pinned diff settings. A file change with no changed lines, such as a pure rename, has one hunk with no lines. A change of file mode is a hunk of its own. |
 | Hunk ID | A content hash that names a hunk. The same change gives the same ID on any machine, so maps and ledgers can refer to it. |
 | Map | RW's reviewable explanation of a subject: a tree of chapters at several levels of detail, with citations and a coverage ledger. |
 | Chapter | One map node that groups hunks serving a single purpose, such as "retry logic" or "rename `Config` to `Settings`". |
@@ -632,7 +632,7 @@ These are the starting contracts. Where code and this section disagree, the code
 
 ### Hunk identity
 
-Everything in this section is hunk format `h1`. Changing any of it changes hunk IDs, so it needs a new format version (D-12). The golden corpus in `fixtures/` pins it on Linux and macOS.
+Everything in this section is hunk format `h1`. Changing any of it changes hunk IDs, so it needs a new format version (D-12). The golden corpus in `fixtures/` pins it on Linux and macOS. `h1` was amended once, on December 5, 2026, after the review of M0 and before anything stored an ID: a change of mode became a hunk of its own.
 
 - **Diff settings:** imara-diff 0.2.0, with the histogram algorithm followed by its indent heuristic (`Diff::postprocess_lines`), which settles where a change sits when it could slide up or down. 3 context lines.
 - **The library is RW's own copy**, in `vendor/imara-diff`, so that its output cannot change under a format. It is the 0.2.0 package with one upstream fix that no release holds: a step of its Myers fallback looked back to the start of the file where it was meant to look back 100 lines, which made a large file of repeated lines take time that grows with the square of its length. The copy's README lists the change. Changing the copy is a format change unless every golden ID stays the same.
@@ -641,9 +641,10 @@ Everything in this section is hunk format `h1`. Changing any of it changes hunk 
 - **Files:** RW lists the paths that differ between the base tree and the head tree. File changes are ordered by path, comparing bytes: the head path, or the base path of a deleted file.
 - **Renames and copies:** detected by RW at a fixed 50% similarity, by the rules below. A pure rename is one hunk with no lines.
 - **Binary files:** a file is binary when a NUL byte appears in the first 8,000 bytes of either side, as in git. `.gitattributes` is not consulted. One hunk per file, with no lines.
-- **Changes with no changed lines:** every file change has at least one hunk, so that coverage can account for it. A pure rename, a pure copy, a binary change, a mode-only change, an added or deleted empty file, and a submodule moved to another commit each get exactly one hunk with no lines. File modes are reported with the file; they are not part of the ID.
+- **Changes with no changed lines:** every file change has at least one hunk, so that coverage can account for it. A pure rename, a pure copy, a binary change, an added or deleted empty file, and a submodule moved to another commit each get exactly one hunk with no lines.
+- **Mode changes:** a change of file mode is a hunk of its own. It has no lines, its ID includes the old and the new mode, and it comes after the file's other hunks. A file whose mode is all that changed has that hunk alone. Coverage then has to account for a file made executable, a reviewer can accept it, and a later push that changes only a mode shows as one new hunk. A mode is in no other ID: the hunks of a file's content are the same whatever its mode.
 - **ID:** `h1_` followed by the first 16 bytes, in lowercase hex, of SHA-256 over a length-prefixed encoding of: the format version, old path, new path, old blob ID, new blob ID, removed lines, added lines, and an occurrence index. The exact bytes are given below.
-- **Occurrence index:** the number of earlier hunks in the same file change that remove and add exactly the same lines. It is 0 unless an identical hunk appears earlier in the same file pair.
+- **Occurrence index:** the number of earlier hunks in the same file change that remove and add exactly the same lines. It is 0 unless an identical hunk appears earlier in the same file pair. The hunk for a change of mode is not counted, and its own index is 0.
 - **Working tree:** the head of a working-tree subject is a tree RW builds from the working tree in a temporary index, holding what `git add --all` would stage: tracked files as they are on disk, plus untracked files that are not ignored. Its blob IDs are therefore the ones a commit of the same content would have. The user's index, HEAD and refs are untouched.
 - **Scope:** an ID is exact for one revision pair. Following lines across revisions is the job of brains and comment re-anchoring, which match on content (D-20).
 
@@ -653,6 +654,7 @@ Everything in this section is hunk format `h1`. Changing any of it changes hunk 
 id       = "h1_" + hex(first 16 bytes of SHA-256(preimage))
 preimage = str("h1") str(old_path) str(new_path) str(old_blob) str(new_blob)
            list(removed) list(added) u64(occurrence)
+           [ str(old_mode) str(new_mode) ]    only in the hunk for a change of mode
 str(b)   = u64(length of b in bytes) b
 list(xs) = u64(number of items) str(x) for each x
 ```
@@ -664,6 +666,7 @@ list(xs) = u64(number of items) str(x) for each x
 | `old_blob`, `new_blob` | The blob ID at base and at head, as lowercase hex in ASCII: 40 characters in a SHA-1 repository, 64 in a SHA-256 one. Empty for a missing side. For a submodule, the commit it points at. |
 | `removed`, `added` | The lines the hunk removes and the lines it adds, each list in file order, each line with its terminator. A hunk that merges several blocks lists all their lines; the unchanged lines between them are left out. |
 | `occurrence` | The occurrence index. |
+| `old_mode`, `new_mode` | Only in the hunk for a change of mode, which has no lines and occurrence 0: the file's mode at base and at head, as six octal digits in ASCII, such as `100644`. |
 
 A worked example, which the tests check against a value computed outside RW. The file `src/a.txt` keeps its path, its blob ID goes from forty `1`s to forty `2`s, and one hunk removes `b\n` and adds `B\n` and `c\n`:
 
@@ -680,6 +683,24 @@ A worked example, which the tests check against a value computed outside RW. The
 
 SHA-256 = fe719e5790a33335eae9e8c88b173eae92eec22d3d89d757c9f39be23542e1d2
 id      = h1_fe719e5790a33335eae9e8c88b173eae
+```
+
+A second example, for a change of mode. The file `run.sh` is made executable and its content does not change, so both blob IDs are forty `1`s:
+
+```text
+0000000000000002 6831                         "h1"
+0000000000000006 72756e2e7368                 "run.sh"
+0000000000000006 72756e2e7368                 "run.sh"
+0000000000000028 31 (40 times)                old blob ID
+0000000000000028 31 (40 times)                new blob ID
+0000000000000000                              no removed lines
+0000000000000000                              no added lines
+0000000000000000                              occurrence
+0000000000000006 313030363434                 "100644"
+0000000000000006 313030373535                 "100755"
+
+SHA-256 = 8a394a70a4dda61c8388e403a3cf274adbe28f22c93ca9b0ac91dbe431fa1809
+id      = h1_8a394a70a4dda61c8388e403a3cf274a
 ```
 
 **Renames and copies.** Pairing decides which lines a hunk removes and adds, so it is part of the format.
@@ -1082,6 +1103,7 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 
 - Applying a file's hunks to its old content gives its new content, byte for byte.
 - Every hunk ID recomputes from the encoding in Specifications, in a second implementation.
+- A file whose mode changes has exactly one hunk that says so, with both modes, after its other hunks. No other file has one.
 - The page shows each line of each hunk once, in order, with the line numbers the JSON gives.
 - The CLI's text output never passes a control character from a file or a file name through to the terminal.
 - No `rw` command that reads a repository changes its index, refs, config or working tree.

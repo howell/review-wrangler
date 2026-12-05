@@ -135,7 +135,8 @@ pub struct FileDiff {
     /// Whether either side is binary. A binary file has one hunk with no lines.
     pub binary: bool,
     /// The file's hunks, in order. Never empty: a change with no changed lines,
-    /// such as a pure rename, has one hunk with no lines.
+    /// such as a pure rename, has one hunk with no lines. A change of mode is
+    /// a hunk of its own, with no lines, after the others.
     pub hunks: Vec<Hunk>,
 }
 
@@ -175,6 +176,17 @@ pub struct Hunk {
     pub added: u32,
     /// The hunk's lines in display order: context, removed and added.
     pub lines: Vec<DiffLine>,
+    /// Present when this hunk is the file's change of mode. It then has no lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode_change: Option<ModeChange>,
+}
+
+/// A file's mode at base and at head, in octal, such as `100644` and `100755`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ModeChange {
+    pub old: String,
+    pub new: String,
 }
 
 /// One line of a hunk.
@@ -239,6 +251,9 @@ pub struct HunkSummary {
     pub new_lines: u32,
     pub removed: u32,
     pub added: u32,
+    /// Present when this hunk is the file's change of mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode_change: Option<ModeChange>,
 }
 
 impl SubjectDiff {
@@ -261,6 +276,7 @@ impl SubjectDiff {
                     new_lines: hunk.new_lines,
                     removed: hunk.removed,
                     added: hunk.added,
+                    mode_change: hunk.mode_change.clone(),
                 })
             })
             .collect();

@@ -1,6 +1,6 @@
 import { FileDiff as DiffView } from '@pierre/diffs/react'
 import { useMemo, useState } from 'react'
-import { describeNoLines, modeFacts, statusLabel } from './describe.ts'
+import { describeHunkWithoutLines, modeFacts, statusLabel } from './describe.ts'
 import { showHidden } from './display.ts'
 import { displayPath, hasCarriageReturns, hasLines, hiddenCharacters, longestLine, lossyLines } from './patch.ts'
 import type { FileDiff } from './protocol/generated.ts'
@@ -110,7 +110,8 @@ export function FileView({ file }: { file: FileDiff }) {
             <ul>
               {file.hunks.map((hunk) => (
                 <li key={hunk.id}>
-                  <code className="hunk-id">{hunk.id}</code> {hunkRange(hunk)}
+                  <code className="hunk-id">{hunk.id}</code>{' '}
+                  {hunk.lines.length > 0 ? hunkRange(hunk) : describeHunkWithoutLines(file, hunk)}
                 </li>
               ))}
             </ul>
@@ -118,11 +119,16 @@ export function FileView({ file }: { file: FileDiff }) {
         ) : null}
       </header>
 
-      {!drawable ? (
-        <p className="no-lines">
-          {describeNoLines(file)} <code className="hunk-id">{file.hunks[0]?.id}</code>
-        </p>
-      ) : !open ? (
+      {/* Every hunk with no lines is stated in words, with its ID: a pure
+          rename, a binary file, and a change of mode beside a file's edits. */}
+      {file.hunks
+        .filter((hunk) => hunk.lines.length === 0)
+        .map((hunk) => (
+          <p key={hunk.id} className="no-lines">
+            {describeHunkWithoutLines(file, hunk)} <code className="hunk-id">{hunk.id}</code>
+          </p>
+        ))}
+      {!drawable ? null : !open ? (
         <p className="no-lines">
           {changedLines.toLocaleString()} changed lines.{' '}
           <button type="button" onClick={() => setOpen(true)}>

@@ -263,7 +263,7 @@ RW's first users are individual developers reviewing their own coding agents' ch
 
 M0 and the first half of M1 are reviewed the ordinary way, on GitHub. The first change reviewed in RW is the PR that adds the draft-map skill, which is fitting: its own map is the first one the skill writes.
 
-Review with a known-good build, not the branch under review. A dogfood build is installed from `main` with `cargo install --path crates/rw-cli` and refreshed after each merge; a broken branch can't then hide its own bugs. When a change touches the UI, also look at it with the branch's build.
+Review with a known-good build, not the branch under review. A dogfood build is installed from `main` with `mise run install`, which builds the web app before the binary, and refreshed after each merge; a broken branch can't then hide its own bugs. When a change touches the UI, also look at it with the branch's build.
 
 If RW is broken, fall back to GitHub and log the failure. Shipping RW is never blocked on RW.
 
@@ -948,23 +948,53 @@ refs/rw/pr/<number>/head         # a pull request's head, fetched read-only
 
 ## Testing RW itself
 
-RW asks reviewers to trust what it says about their code, so its own tests have to be stronger than a typical tool's. The riskiest parts (hunk identity, brain matching, comment placement) are the most heavily tested.
+RW asks reviewers to trust what it says about their code, so its own tests have to be stronger than a typical tool's. The riskiest parts (hunk identity, brain matching, comment placement, and whether the page shows what RW computed) are the most heavily tested.
+
+### Harnesses, with cases as data
+
+RW is written quickly, mostly by coding agents, and a test written by the author of the code shares the author's blind spots. So correctness rests on a few harnesses that are reviewed carefully once. Each fix or feature then adds cases to them as data: a scenario repository, a row in a table, a map with its expected verdict. Reviewing a new test means reading an input and its recorded output, not test code. Every fix lands with the case that fails without it.
+
+| Harness | What it checks | A case is | From |
+| --- | --- | --- | --- |
+| Invariants | Statements that hold for any input, listed below. proptest in Rust, fast-check in the web app | A generator, shared across crates | M0 |
+| Second opinions | RW against something that does not share its code: `git apply` accepts RW's hunks as a patch and yields the head; a separate script recomputes every hunk ID from this document; from M3, GitHub's own diff of a pull request | The corpus and generated inputs | M0 |
+| One corpus, every surface | Each scenario repository in `fixtures/` goes through the CLI's text, its JSON, the RPC and the real page in a browser. They must agree line for line, and a fact one surface states about a file, each must state | A scenario repository; one of them is hostile on purpose | M0 |
+| Repository states | A table of awkward repository states against each kind of subject. RW must agree with git or fail with a clear message, and must leave the repository byte for byte as it found it | A row in the table | M0 |
+| Mutation testing | cargo-mutants alters the code a PR changed and reports every alteration no test noticed. It reports and does not block a merge | None | M1 |
+| Fuzzing | A fuzzer feeds the parsers of input that strangers control, starting with maps | A seed from the corpus | M1 |
+| Map conformance | A public set of maps in `spec/`, each with its expected verdict and the rule it breaks. It tests RW's validator and gives other tools something to check against | A map | M1 |
+
+**What these tests avoid.** Line-coverage targets. Stand-ins at seams inside RW: a page test that replaces the renderer says nothing about what is drawn. Screenshot comparisons. Regenerating a snapshot or a golden file to make a test pass. Snapshots pin contracts (hunk IDs, JSON shapes, error messages) and never decide whether a diff is right.
+
+**An independent review at every gate.** Before a dogfood gate is called passed, reviewers who did not write the code and are not shown the author's reasoning try to break the milestone. Each reproduction they produce becomes a case in a harness. The first such review, after M0, is where this section's harnesses come from.
+
+### Layers
 
 | Layer | Tools | What it proves | When |
 | --- | --- | --- | --- |
 | Unit and integration | cargo-nextest | Each crate's behavior | Every PR |
-| Golden diffs | Fixture repos, stored hunks and IDs | Identical hunk IDs on Linux and macOS and across supported git versions (2.39 and later) | Every PR |
-| Property tests | proptest | Brain and map invariants (below) | Every PR |
+| Golden diffs | Fixture repos, stored hunks and IDs | Identical hunk IDs on Linux and macOS, and with the oldest supported git (2.39) as well as a current one | Every PR |
+| Property tests | proptest, fast-check | The invariants below | Every PR |
 | Snapshots | insta | CLI JSON, validation errors, map changes, translated forge comment bodies | Every PR |
-| Fixture repos | Scripts in `fixtures/` with fixed author and date | Rebases, force-pushes, moves, renames, generated and binary files, all reproducible | Every PR |
+| Fixture repos | Scripts in `fixtures/` with fixed author and date | Rebases, force-pushes, moves, renames, generated and binary files, hostile content, all reproducible | Every PR |
 | Forges | Recorded HTTP replays; live tests against sandbox repos | Comments land on the right lines and round-trip | Replays every PR; live nightly |
-| Web UI | Vitest and Testing Library; Playwright against `rw serve`; axe | Components, end-to-end review flows, accessibility | Every PR |
+| Web UI | Vitest and Testing Library; Playwright against the built `rw` binary; axe | Components; the corpus drawn exactly as RW computed it; end-to-end review flows; accessibility | Every PR |
 | Models | Recorded responses; the eval job on live models under a budget cap | Synthesis logic; map quality over time | Replays every PR; evals on PRs touching `prompts/` or `rw-synth`, and nightly |
-| Security | Dedicated tests and fixtures | Server rejects bad Host, Origin or token; sandbox blocks writes and network; injected PR text can't skip coverage or run code | Every PR |
+| Security | Dedicated tests and fixtures | Server rejects bad Host, Origin or token, on every route; sandbox blocks writes and network; injected PR text can't skip coverage or run code | Every PR |
 | Plugins | A fake MCP provider; recorded remote servers; a malicious-plugin corpus | Plugins get only their declared context and hosts; malformed or hostile output can't break a map or the UI | Every PR |
 | Performance | Benchmarks on a large real refactor | Hunking and first paint stay fast as features land | Nightly, with alerts on regressions |
 
-**Brain and map invariants checked by proptest:**
+### Invariants
+
+**Diffs and hunks:**
+
+- Applying a file's hunks to its old content gives its new content, byte for byte.
+- Every hunk ID recomputes from the encoding in Specifications, in a second implementation.
+- The page shows each line of each hunk once, in order, with the line numbers the JSON gives.
+- The CLI's text output never passes a control character from a file or a file name through to the terminal.
+- No `rw` command that reads a repository changes its index, refs, config or working tree.
+
+**Brains and maps:**
 
 - Accepting every line and re-matching the same revision carries 100% of lines.
 - A line whose text changed is never carried by tiers 1 to 3.
@@ -973,9 +1003,11 @@ RW asks reviewers to trust what it says about their code, so its own tests have 
 - Replacing a map with any other valid map of the same head changes no accepted line.
 - Comparing a map with itself reports no change.
 
-**Required CI checks:** rustfmt, clippy with warnings denied, nextest, golden diffs, Vitest, Playwright, the DCO sign-off, and a check that the generated schema and TypeScript types are up to date. Playwright joins in M1, with the first review flows worth testing end to end; in M0 the server and the page are tested through the Rust and Vitest suites, and CI builds the release binary and checks that it carries the web app. From M3, CI also runs `rw map validate` on the PR's draft map, so every RW PR must carry a valid map. That turns dogfooding into a merge requirement.
+### Continuous integration
 
-**RW's own environment:** the repo pins its Rust toolchain with `rust-toolchain.toml` and Node and pnpm with mise, ships a devcontainer, and keeps a `.rw/env` recipe. In M5, RW uses that recipe to test itself.
+**Required checks:** rustfmt, clippy with warnings denied, nextest, golden diffs (also under the oldest supported git), Vitest, Playwright against the built binary, the DCO sign-off, and a check that the generated schema and TypeScript types are up to date. The web app is built before the Rust tests run, so the server's tests see the real page. From M1 the mutation report is posted on each PR and is not required. From M3, CI also runs `rw map validate` on the PR's draft map, so every RW PR must carry a valid map. That turns dogfooding into a merge requirement.
+
+**RW's own environment:** the repo pins its Rust toolchain with `rust-toolchain.toml`, and Node, pnpm and the cargo test tools with mise. From M5 it also ships a devcontainer and a `.rw/env` recipe, which RW uses to test itself.
 
 ## Risks and open questions
 

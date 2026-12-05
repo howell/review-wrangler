@@ -103,11 +103,25 @@ pub fn changes_from_entries(
 ) -> Vec<FileChange> {
     let content = |entry: &TreeEntry| content_of(entry, blobs);
 
+    // A path whose type changes, between a regular file, a symbolic link and a
+    // submodule, is one thing removed and another added, as git shows it.
+    // Diffing a link's target against a file's lines would describe neither.
+    let entries: Vec<RawChange> = entries
+        .iter()
+        .flat_map(|change| match (&change.old, &change.new) {
+            (Some(old), Some(new)) if file_type(old.mode) != file_type(new.mode) => vec![
+                RawChange { path: change.path.clone(), old: Some(old.clone()), new: None },
+                RawChange { path: change.path.clone(), old: None, new: Some(new.clone()) },
+            ],
+            _ => vec![change.clone()],
+        })
+        .collect();
+
     // Sort the entries into what rename detection works with.
     let mut deleted: Vec<&RawChange> = Vec::new();
     let mut modified: Vec<&RawChange> = Vec::new();
     let mut added: Vec<&RawChange> = Vec::new();
-    for change in entries {
+    for change in &entries {
         match (&change.old, &change.new) {
             (Some(_), None) => deleted.push(change),
             (Some(_), Some(_)) => modified.push(change),
@@ -179,8 +193,19 @@ pub fn changes_from_entries(
         change.hunks = hunks;
     }
 
-    changes.sort_by(|a, b| a.sort_path().cmp(b.sort_path()));
+    // By path. A path whose type changed appears twice: what was removed, then
+    // what replaced it.
+    changes.sort_by(|a, b| {
+        let removed_first = |change: &FileChange| change.new.is_some();
+        a.sort_path().cmp(b.sort_path()).then(removed_first(a).cmp(&removed_first(b)))
+    });
     changes
+}
+
+/// The part of a git mode that says what kind of thing an entry is: a regular
+/// file, a symbolic link or a submodule. The rest holds permission bits.
+fn file_type(mode: u32) -> u32 {
+    mode & 0o170000
 }
 
 /// The content of a tree entry. A submodule entry names a commit, not a blob,
@@ -332,10 +357,14 @@ impl FileChange {
     pub fn to_protocol(&self) -> FileDiff {
         let path = |side: &FileSide| String::from_utf8_lossy(&side.path).into_owned();
         let mode = |side: &FileSide| format!("{:06o}", side.mode);
+        let exact = |side: &Option<FileSide>| {
+            side.as_ref().is_none_or(|side| std::str::from_utf8(&side.path).is_ok())
+        };
         FileDiff {
             status: self.status,
             old_path: self.old.as_ref().map(path),
             new_path: self.new.as_ref().map(path),
+            path_lossy: !(exact(&self.old) && exact(&self.new)),
             old_mode: self.old.as_ref().map(mode),
             new_mode: self.new.as_ref().map(mode),
             old_blob: self.old.as_ref().map(|side| side.blob.clone()),

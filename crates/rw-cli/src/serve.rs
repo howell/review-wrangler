@@ -31,7 +31,8 @@ pub fn run(directory: Option<&Path>, args: &ServeArgs) -> Result<()> {
     let options = ServeOptions {
         git: resolved.git,
         spec: resolved.spec,
-        resolve: resolved.options,
+        sources: resolved.sources,
+        base: resolved.options.base,
         port: resolved.config.serve.port,
     };
     rw_server::serve_blocking(options, |address, link| {

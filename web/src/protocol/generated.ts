@@ -344,6 +344,12 @@ export interface FileDiff {
    */
   oldPath?: string | null
   /**
+   * True when a path here is not valid UTF-8, so `oldPath` or `newPath` has
+   * replacement characters and does not name the file exactly. Two such
+   * files can show the same path; their hunk IDs still differ.
+   */
+  pathLossy?: boolean
+  /**
    * For a rename or copy, how alike the two files are, as a percentage from 50 to 100.
    */
   similarity?: number | null
@@ -397,6 +403,10 @@ export interface HunkSummary {
   oldLines: number
   oldPath?: string | null
   oldStart: number
+  /**
+   * True when a path here is not valid UTF-8 and so is not exact.
+   */
+  pathLossy?: boolean
   removed: number
   status: FileStatus
 }
@@ -549,6 +559,12 @@ export interface Subject {
   head: Revision
   kind: SubjectKind
   /**
+   * Anything RW had to leave out of the subject, in words: for example a
+   * directory in the working tree that git cannot record. Every surface
+   * shows these, so nothing is left out silently.
+   */
+  notes?: string[]
+  /**
    * The pull request number, when the subject is one.
    */
   pr?: number | null
@@ -577,6 +593,10 @@ export interface SubjectHunks {
 }
 /**
  * Params of `subject.resolve` and `subject.hunks`.
+ *
+ * A key this does not name is an error. Ignoring one would turn a misspelt
+ * `spec` into a request for the subject `rw serve` was started with, and the
+ * caller would be shown the wrong diff without knowing.
  */
 export interface SubjectParams {
   /**

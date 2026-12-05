@@ -2,9 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use rw_core::Git;
-use rw_core::config::{self, Config, Layer, RepoConfigFrom};
+use rw_core::config::{Config, Layer, Sources};
 use rw_core::subject::{self, ResolveOptions};
+use rw_core::{Git, Review};
 use rw_protocol::{RevisionKind, Subject, SubjectKind, SubjectSpec};
 
 use crate::cli::SubjectArgs;
@@ -31,6 +31,8 @@ pub struct Resolved {
     pub spec: SubjectSpec,
     pub options: ResolveOptions,
     pub subject: Subject,
+    /// The command line's settings and the environment's, for resolving again.
+    pub sources: Sources,
 }
 
 /// Finds the repository, loads the settings and resolves the subject.
@@ -41,26 +43,14 @@ pub fn resolve(directory: Option<&Path>, args: &SubjectArgs, mut flags: Layer) -
     let spec = subject::parse_subject(args.subject.as_deref(), args.pr)?;
     flags.remote = args.remote.clone();
 
-    let (config, options, subject) = match spec {
-        // A pull request is someone else's change. It is resolved with the
-        // user's own settings only. The repository's settings then come from
-        // its base, never from its head or the working tree (D-10).
-        SubjectSpec::Pr { .. } => {
-            let own = config::load(&flags, &env, None, &RepoConfigFrom::WorkTree)?.config;
-            let options = own.resolve_options(args.base.clone());
-            let subject = subject::resolve(&git, &spec, &options)?;
-            let from_base = RepoConfigFrom::Revision(subject.base.id.clone());
-            let config = config::load(&flags, &env, Some(&git), &from_base)?.config;
-            (config, options, subject)
-        }
-        _ => {
-            let config = config::load(&flags, &env, Some(&git), &RepoConfigFrom::WorkTree)?.config;
-            let options = config.resolve_options(args.base.clone());
-            let subject = subject::resolve(&git, &spec, &options)?;
-            (config, options, subject)
-        }
-    };
-    Ok(Resolved { git, config, spec, options, subject })
+    let sources = Sources::from_process(flags);
+    let Review { config, options, subject } =
+        rw_core::resolve_under_settings(&git, &spec, &sources, args.base.clone())?;
+    // What RW had to leave out. JSON output carries the same notes.
+    for note in &subject.notes {
+        eprintln!("rw: note: {note}");
+    }
+    Ok(Resolved { git, config, spec, options, subject, sources })
 }
 
 /// A subject in words, such as "feature (7e0a93f) against its merge base 3bea1cb".

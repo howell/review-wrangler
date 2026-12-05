@@ -148,6 +148,9 @@ impl Git {
         command.current_dir(self.work_tree.as_deref().unwrap_or(&self.git_dir));
         // Reading must not take locks or refresh the user's index behind their back.
         command.env("GIT_OPTIONAL_LOCKS", "0");
+        // Replace refs swap one object for another under an unchanged ID, which
+        // would give the same blob IDs different hunks on different machines.
+        command.env("GIT_NO_REPLACE_OBJECTS", "1");
         command
     }
 
@@ -232,19 +235,20 @@ impl Git {
         Ok(text_of(&output.stdout))
     }
 
-    /// Records the working tree as a tree object and returns its ID.
+    /// Records the working tree as a tree object.
     ///
     /// The tree holds what `git add --all` would stage: tracked files as they
     /// are on disk, plus untracked files that are not ignored. It is built in a
     /// temporary index, so the user's index, HEAD and refs are untouched. The
     /// objects it writes are unreachable and git's garbage collection removes
     /// them in time.
-    pub fn snapshot_work_tree(&self) -> Result<String> {
+    pub fn snapshot_work_tree(&self) -> Result<Snapshot> {
         let work_tree = self.work_tree.as_deref().ok_or(Error::NoWorkTree)?;
 
         let scratch = self.state_dir().join("tmp");
         std::fs::create_dir_all(&scratch)
             .map_err(|e| Error::io(format!("cannot create {}", scratch.display()), e))?;
+        sweep_stale_scratch(&scratch);
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let index = TempFile(scratch.join(format!(
             "index-{}-{}",
@@ -258,18 +262,38 @@ impl Git {
             self.run(["rev-parse", "--path-format=absolute", "--git-path", "index"])?;
         let real_index = PathBuf::from(text_of(&real_index.stdout));
         if real_index.exists() {
-            std::fs::copy(&real_index, &index.0)
-                .map_err(|e| Error::io(format!("cannot copy {}", real_index.display()), e))?;
+            copy_index(&real_index, &index.0)?;
         }
 
-        let add = self
-            .command()
-            .current_dir(work_tree)
-            .env("GIT_INDEX_FILE", &index.0)
-            .args(["add", "--all"])
-            .output()
-            .map_err(Error::GitNotFound)?;
-        check("add --all (into a temporary index)", add)?;
+        // Paths git refuses to record. Each is left out and reported.
+        let mut skipped: Vec<Vec<u8>> = Vec::new();
+        loop {
+            let mut add = self.command();
+            add.current_dir(work_tree).env("GIT_INDEX_FILE", &index.0);
+            // Nothing is being committed, so git's check that line endings
+            // would survive a round trip has nothing to protect.
+            add.args(["-c", "core.safecrlf=false"]);
+            // `--sparse` records files that exist outside a sparse checkout's
+            // cone; without it git refuses the whole snapshot.
+            add.args(["add", "--all", "--sparse", "--", "."]);
+            for path in &skipped {
+                let mut exclude = b":(exclude,literal)".to_vec();
+                exclude.extend_from_slice(path);
+                add.arg(os_string(exclude));
+            }
+            let output = add.output().map_err(Error::GitNotFound)?;
+            if output.status.success() {
+                break;
+            }
+            // A directory holding a repository with no commits cannot be
+            // recorded as a submodule or as files. Leave it out and say so.
+            match unborn_repository(&output.stderr) {
+                Some(path) if !skipped.contains(&path) && skipped.len() < 64 => skipped.push(path),
+                _ => {
+                    check("add --all (into a temporary index)", output)?;
+                }
+            }
+        }
 
         let tree = self
             .command()
@@ -278,7 +302,16 @@ impl Git {
             .output()
             .map_err(Error::GitNotFound)?;
         let tree = check("write-tree (from a temporary index)", tree)?;
-        Ok(text_of(&tree.stdout))
+        let notes = skipped
+            .iter()
+            .map(|path| {
+                format!(
+                    "`{}` holds a git repository with no commits, which git cannot record. It is not part of this diff.",
+                    String::from_utf8_lossy(path)
+                )
+            })
+            .collect();
+        Ok(Snapshot { tree: text_of(&tree.stdout), notes })
     }
 
     /// Fetches `refs/pull/<number>/head` from a remote into `refs/rw/pr/<number>/head`
@@ -289,7 +322,16 @@ impl Git {
         // Credential prompts and progress belong to the user's terminal.
         let status = self
             .command()
-            .args(["fetch", "--no-tags", "--quiet", "--end-of-options", remote, &refspec])
+            // FETCH_HEAD belongs to the user's own fetches and pulls.
+            .args([
+                "fetch",
+                "--no-tags",
+                "--no-write-fetch-head",
+                "--quiet",
+                "--end-of-options",
+                remote,
+                &refspec,
+            ])
             .stdout(Stdio::null())
             .status()
             .map_err(Error::GitNotFound)?;
@@ -395,6 +437,72 @@ impl Drop for ObjectReader {
         // Closing stdin tells git to exit; then reap it.
         drop(self.stdin.take());
         let _ = self.child.wait();
+    }
+}
+
+/// The working tree, recorded as a tree object.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Snapshot {
+    /// The tree's ID.
+    pub tree: String,
+    /// What could not be recorded, in words. See [`rw_protocol::Subject::notes`].
+    pub notes: Vec<String>,
+}
+
+/// Copies the user's index to a scratch file, keeping its modification time.
+///
+/// Git treats an index entry as possibly stale when the file's timestamp is
+/// not older than the index's own, and checks its content. A copy with a
+/// fresh timestamp makes every entry look older than the index, so a file
+/// edited in the same second it was last staged would be taken as unchanged
+/// and the edit left out of the snapshot. `std::fs::copy` keeps the timestamp
+/// on macOS and not on Linux.
+fn copy_index(from: &Path, to: &Path) -> Result<()> {
+    let failed = |e| Error::io(format!("cannot copy {}", from.display()), e);
+    std::fs::copy(from, to).map_err(failed)?;
+    let modified = std::fs::metadata(from).and_then(|meta| meta.modified()).map_err(failed)?;
+    std::fs::File::options()
+        .write(true)
+        .open(to)
+        .and_then(|file| file.set_modified(modified))
+        .map_err(failed)
+}
+
+/// The path git names when it refuses to add a directory that holds a
+/// repository with no commits: `error: '<path>' does not have a commit checked out`.
+fn unborn_repository(stderr: &[u8]) -> Option<Vec<u8>> {
+    stderr.split(|byte| *byte == b'\n').find_map(|line| {
+        let path = line.strip_prefix(b"error: '")?;
+        let path = path.strip_suffix(b"' does not have a commit checked out")?;
+        Some(path.strip_suffix(b"/").unwrap_or(path).to_vec())
+    })
+}
+
+#[cfg(unix)]
+fn os_string(bytes: Vec<u8>) -> std::ffi::OsString {
+    use std::os::unix::ffi::OsStringExt;
+    std::ffi::OsString::from_vec(bytes)
+}
+
+#[cfg(not(unix))]
+fn os_string(bytes: Vec<u8>) -> std::ffi::OsString {
+    String::from_utf8_lossy(&bytes).into_owned().into()
+}
+
+/// Removes scratch files an `rw` that was killed left behind. Anything older
+/// than an hour cannot belong to a snapshot still being taken.
+fn sweep_stale_scratch(scratch: &Path) {
+    let Ok(entries) = std::fs::read_dir(scratch) else { return };
+    for entry in entries.flatten() {
+        let old = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age > std::time::Duration::from_secs(3600));
+        if old && entry.file_name().to_string_lossy().starts_with("index-") {
+            let _ = std::fs::remove_file(entry.path());
+        }
     }
 }
 

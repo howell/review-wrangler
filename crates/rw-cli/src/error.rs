@@ -10,7 +10,19 @@ pub enum Error {
     Io(#[from] std::io::Error),
 
     #[error("cannot write JSON: {0}")]
-    Json(#[from] serde_json::Error),
+    Json(serde_json::Error),
+}
+
+impl From<serde_json::Error> for Error {
+    /// A failure to write is an I/O error whichever writer met it, so that a
+    /// reader who goes away ends `rw diff --json | head` as quietly as it ends
+    /// `rw diff | head`.
+    fn from(error: serde_json::Error) -> Self {
+        match error.io_error_kind() {
+            Some(kind) => Error::Io(std::io::Error::new(kind, error)),
+            None => Error::Json(error),
+        }
+    }
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

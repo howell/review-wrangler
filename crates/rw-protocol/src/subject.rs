@@ -53,6 +53,11 @@ pub struct Subject {
     /// The pull request number, when the subject is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr: Option<u64>,
+    /// Anything RW had to leave out of the subject, in words: for example a
+    /// directory in the working tree that git cannot record. Every surface
+    /// shows these, so nothing is left out silently.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 /// One side of a subject.

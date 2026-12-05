@@ -10,7 +10,7 @@ use axum::body::Body;
 use axum::http::{HeaderMap, Method, Request, StatusCode, header};
 use http_body_util::BodyExt;
 use rw_core::Git;
-use rw_core::subject::ResolveOptions;
+use rw_core::config::Sources;
 use rw_protocol::SubjectSpec;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -45,9 +45,10 @@ impl Harness {
     fn new(fixture: &str, repository: &str, spec: SubjectSpec) -> Self {
         let built = support::build(fixture);
         let git = Git::discover(built.root.join(repository)).expect("the fixture is a repository");
-        let options = ServeOptions { git, spec, resolve: ResolveOptions::default(), port: PORT };
+        let options =
+            ServeOptions { git, spec, sources: Sources::default(), base: None, port: PORT };
         let (router, token) = router(options, PORT);
-        Self { router, token, _built: built }
+        Self { router: router.into_router(), token, _built: built }
     }
 
     fn worktree() -> Self {
@@ -169,6 +170,52 @@ async fn nothing_is_served_without_a_session() {
         assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{uri}");
         assert!(reply.body.contains("rw serve"), "the refusal says what to do: {}", reply.body);
     }
+
+    // Whatever the method and whether or not the path exists: the guard runs
+    // before routing, so nothing about the server shows without a session.
+    for method in [
+        Method::GET,
+        Method::HEAD,
+        Method::POST,
+        Method::PUT,
+        Method::PATCH,
+        Method::DELETE,
+        Method::OPTIONS,
+    ] {
+        for path in ["/", "/rpc", "/no-such-route", "/auth/extra"] {
+            let request = Request::builder()
+                .method(method.clone())
+                .uri(path)
+                .header(header::HOST, HOST)
+                .body(Body::empty())
+                .expect("valid");
+            let reply = harness.send(request).await;
+            assert_eq!(reply.status, StatusCode::UNAUTHORIZED, "{method} {path}");
+        }
+    }
+}
+
+/// D-27: no route can be outside the guard. `Guarded` wraps whatever routes it
+/// is given, so a route added tomorrow is refused without a session too.
+#[tokio::test]
+async fn a_route_added_later_is_behind_the_guard() {
+    let built = support::build("worktree");
+    let git = Git::discover(&built.root).expect("the fixture is a repository");
+    let (auth, _token) = crate::auth::Auth::new(PORT);
+    let state = crate::AppState(std::sync::Arc::new(crate::Inner {
+        git,
+        spec: SubjectSpec::Worktree,
+        sources: Sources::default(),
+        base: None,
+        auth,
+    }));
+    let with_a_new_route =
+        crate::routes().route("/added-in-m1", axum::routing::get(|| async { "wide open" }));
+    let router = crate::Guarded::new(with_a_new_route, state).into_router();
+
+    let request = get("/added-in-m1").body(Body::empty()).expect("valid");
+    let response = router.oneshot(request).await.expect("the router never fails");
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 
 // --- Host and Origin -------------------------------------------------------
@@ -505,8 +552,19 @@ async fn the_app_or_its_placeholder_is_served_at_the_root() {
     assert!(reply.headers[header::CONTENT_TYPE].to_str().expect("ASCII").starts_with("text/html"));
     if crate::web_app_is_embedded() {
         assert!(reply.body.contains("<div id=\"root\">"), "{}", reply.body);
-        // The policy allows no inline script, so the page must have none.
-        assert!(!reply.body.contains("<script>"), "{}", reply.body);
+        // The policy allows no inline script, so every script must come from
+        // a file: a `src`, and nothing between the tags.
+        let mut rest = reply.body.as_str();
+        let mut scripts = 0;
+        while let Some(start) = rest.find("<script") {
+            let tag_end = start + rest[start..].find('>').expect("the tag closes");
+            let tag = &rest[start..=tag_end];
+            assert!(tag.contains(" src="), "a script with no src: {tag}");
+            assert!(rest[tag_end + 1..].starts_with("</script>"), "an inline script after {tag}");
+            rest = &rest[tag_end + 1..];
+            scripts += 1;
+        }
+        assert!(scripts > 0, "the page loads its script: {}", reply.body);
     } else {
         assert!(reply.body.contains("built without its web app"), "{}", reply.body);
     }
@@ -525,6 +583,26 @@ async fn the_app_or_its_placeholder_is_served_at_the_root() {
     assert_eq!(harness.send(post_root).await.status, StatusCode::METHOD_NOT_ALLOWED);
 }
 
+/// A misspelt param must not quietly become "the subject the server was
+/// started with": the caller would be shown the wrong diff.
+#[tokio::test]
+async fn params_the_method_does_not_name_are_refused() {
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+    for params in [
+        json!({ "specc": { "kind": "pr", "number": 1 } }),
+        json!({ "spec": { "kind": "worktree" }, "extra": true }),
+        json!([]),
+        json!([{ "kind": "worktree" }]),
+        json!("worktree"),
+    ] {
+        let body = call(1, "subject.hunks", params.clone()).to_string();
+        let reply = harness.send(post_json(&cookie, &body)).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.json()["error"]["code"], -32602, "params {params}: {}", reply.body);
+    }
+}
+
 // --- Over a real socket ----------------------------------------------------
 
 #[tokio::test]
@@ -536,7 +614,8 @@ async fn the_server_listens_on_loopback_and_speaks_http() {
     let options = ServeOptions {
         git,
         spec: SubjectSpec::Worktree,
-        resolve: ResolveOptions::default(),
+        sources: Sources::default(),
+        base: None,
         port: 0,
     };
     let server = Server::bind(options).await.expect("a free port");

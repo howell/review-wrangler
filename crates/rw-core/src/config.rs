@@ -187,6 +187,35 @@ pub fn user_config_path(get: &dyn Fn(&str) -> Option<String>) -> Option<PathBuf>
     Some(base.join("rw").join("config.toml"))
 }
 
+/// The settings that do not come from a file: the command line's and the
+/// environment's. Anything that resolves subjects holds one of these, so that
+/// the rule for whose repository settings apply (D-10) is applied in one
+/// place, [`crate::resolve_under_settings`], and not by each caller.
+#[derive(Debug, Clone, Default)]
+pub struct Sources {
+    /// Settings given on the command line.
+    pub flags: Layer,
+    /// The environment variables RW reads, as they were when it started.
+    pub environment: std::collections::BTreeMap<String, String>,
+}
+
+impl Sources {
+    /// The command line's settings and this process's environment.
+    pub fn from_process(flags: Layer) -> Self {
+        let environment = std::env::vars()
+            .filter(|(name, _)| {
+                name.starts_with("RW_") || name == "HOME" || name == "XDG_CONFIG_HOME"
+            })
+            .collect();
+        Self { flags, environment }
+    }
+
+    /// Looks up an environment variable.
+    pub fn variable(&self, name: &str) -> Option<String> {
+        self.environment.get(name).cloned()
+    }
+}
+
 /// Which copy of the repository's config file to read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RepoConfigFrom {

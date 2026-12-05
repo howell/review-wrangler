@@ -80,7 +80,7 @@ pub fn resolve(git: &Git, spec: &SubjectSpec, options: &ResolveOptions) -> Resul
                     "the working tree is always compared against HEAD, so --base {base} does not apply. To review a branch against {base}, name the branch"
                 )));
             }
-            let head_tree = git.snapshot_work_tree()?;
+            let snapshot = git.snapshot_work_tree()?;
             let base = match git.commit("HEAD")? {
                 Some(commit) => {
                     let name = git.symbolic_ref("HEAD")?.unwrap_or_else(|| "HEAD".into());
@@ -92,8 +92,9 @@ pub fn resolve(git: &Git, spec: &SubjectSpec, options: &ResolveOptions) -> Resul
             Ok(Subject {
                 kind: SubjectKind::Worktree,
                 base,
-                head: tree_revision(head_tree),
+                head: tree_revision(snapshot.tree),
                 pr: None,
+                notes: snapshot.notes,
             })
         }
 
@@ -106,6 +107,7 @@ pub fn resolve(git: &Git, spec: &SubjectSpec, options: &ResolveOptions) -> Resul
                 base: commit_revision(git, base, None)?,
                 head: commit_revision(git, head, Some(name.clone()))?,
                 pr: None,
+                notes: Vec::new(),
             })
         }
 
@@ -123,6 +125,7 @@ pub fn resolve(git: &Git, spec: &SubjectSpec, options: &ResolveOptions) -> Resul
                 base: commit_revision(git, merge, None)?,
                 head: commit_revision(git, end, Some(head.clone()))?,
                 pr: None,
+                notes: Vec::new(),
             })
         }
 
@@ -138,6 +141,7 @@ pub fn resolve(git: &Git, spec: &SubjectSpec, options: &ResolveOptions) -> Resul
                 base: commit_revision(git, base, None)?,
                 head: commit_revision(git, head, Some(name))?,
                 pr: Some(*number),
+                notes: Vec::new(),
             })
         }
     }

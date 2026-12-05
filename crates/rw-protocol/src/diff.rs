@@ -112,6 +112,11 @@ pub struct FileDiff {
     /// The path at head. Absent for a deleted file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_path: Option<String>,
+    /// True when a path here is not valid UTF-8, so `oldPath` or `newPath` has
+    /// replacement characters and does not name the file exactly. Two such
+    /// files can show the same path; their hunk IDs still differ.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub path_lossy: bool,
     /// The git file mode at base, in octal, such as `100644`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub old_mode: Option<String>,
@@ -140,7 +145,9 @@ pub struct FileDiff {
 pub enum FileStatus {
     Added,
     Deleted,
-    /// Content, mode or type changed in place.
+    /// Content or mode changed in place. A path whose type changes (between a
+    /// regular file, a symbolic link and a submodule) is not modified: it is
+    /// deleted as one and added as the other.
     Modified,
     /// The file at `oldPath` is gone and `newPath` is at least 50% similar to it.
     Renamed,
@@ -222,6 +229,9 @@ pub struct HunkSummary {
     pub old_path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub new_path: Option<String>,
+    /// True when a path here is not valid UTF-8 and so is not exact.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub path_lossy: bool,
     pub binary: bool,
     pub old_start: u32,
     pub old_lines: u32,
@@ -243,6 +253,7 @@ impl SubjectDiff {
                     status: file.status,
                     old_path: file.old_path.clone(),
                     new_path: file.new_path.clone(),
+                    path_lossy: file.path_lossy,
                     binary: file.binary,
                     old_start: hunk.old_start,
                     old_lines: hunk.old_lines,

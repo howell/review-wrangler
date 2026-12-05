@@ -1,0 +1,13 @@
+[
+  { "name": "renames", "fixture": "renames", "repository": "", "subject": ["fixture-base..fixture-head"], "golden": "hunks" },
+  { "name": "binary", "fixture": "binary", "repository": "", "subject": ["fixture-base..fixture-head"], "golden": "hunks" },
+  { "name": "crlf", "fixture": "crlf", "repository": "", "subject": ["fixture-base..fixture-head"], "golden": "hunks" },
+  { "name": "identical-hunks", "fixture": "identical-hunks", "repository": "", "subject": ["fixture-base..fixture-head"], "golden": "hunks" },
+  { "name": "whitespace", "fixture": "whitespace", "repository": "", "subject": ["fixture-base..fixture-head"], "golden": "hunks" },
+  { "name": "boundaries", "fixture": "boundaries", "repository": "", "subject": ["fixture-base..fixture-head"], "golden": "hunks" },
+  { "name": "hostile", "fixture": "hostile", "repository": "", "subject": ["fixture-base..fixture-head"], "golden": "hunks" },
+  { "name": "worktree", "fixture": "worktree", "repository": "", "subject": [], "golden": "worktree" },
+  { "name": "subjects-branch", "fixture": "subjects", "repository": "work", "subject": ["feature"], "golden": "branch" },
+  { "name": "subjects-range", "fixture": "subjects", "repository": "work", "subject": ["feature..main"], "golden": "range" },
+  { "name": "subjects-pr", "fixture": "subjects", "repository": "work", "subject": ["7"], "golden": "pr" }
+]

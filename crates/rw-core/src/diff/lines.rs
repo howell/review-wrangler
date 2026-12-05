@@ -294,6 +294,36 @@ mod tests {
         assert_eq!(added, vec!["fn b() {\n", "    2\n", "}\n", "\n"]);
     }
 
+    /// Before RW carried its own copy of the diff library, the time to diff a
+    /// large file made of a few repeated lines grew with the square of its
+    /// length. This one took 25 seconds in a test build, against 1.5 now, and a few
+    /// megabytes would have taken hours (see `vendor/imara-diff/README.md`).
+    #[test]
+    fn a_large_file_of_repeated_lines_is_diffed_in_seconds() {
+        let text = |mut state: u64, lines: [&str; 4]| -> String {
+            let mut text = String::new();
+            for _ in 0..60_000 {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                text.push_str(lines[(state % 4) as usize]);
+            }
+            text
+        };
+        let old = text(0x9E37_79B9_7F4A_7C15, ["a\n", "b\n", "c\n", "d\n"]);
+        let new = text(0xD1B5_4A32_D192_ED03, ["a\n", "b\n", "c\n", "e\n"]);
+
+        let started = std::time::Instant::now();
+        let hunks = diff_lines(old.as_bytes(), new.as_bytes());
+        let took = started.elapsed();
+
+        assert!(!hunks.is_empty());
+        assert!(
+            took < std::time::Duration::from_secs(10),
+            "diffing 60,000 repeated lines took {took:?}"
+        );
+    }
+
     #[test]
     fn binary_is_a_nul_in_the_first_8000_bytes() {
         assert!(!is_binary(b""));

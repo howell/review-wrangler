@@ -405,7 +405,7 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 
 **D-12 · Pinned diff and hunk identity**
 
-- **Decision:** RW computes diffs itself with imara-diff's histogram algorithm, with context lines and hunk-merge distance fixed. User git settings and external diff drivers are ignored. Hunk IDs follow the rule in Specifications.
+- **Decision:** RW computes diffs itself with imara-diff's histogram algorithm, with context lines and hunk-merge distance fixed. RW carries its own copy of that library. User git settings and external diff drivers are ignored. Hunk IDs follow the rule in Specifications.
 - **Why:** maps and ledgers must name the same hunks on every machine. `git diff` output varies with config and version.
 - **Instead of:** `git diff` with forced flags, or IDs based on line numbers, which break on any shift.
 - **Revisit:** a change to the rule bumps the hunk format version, which every map records.
@@ -621,6 +621,7 @@ These are the starting contracts. Where code and this section disagree, the code
 | `crates/rw-runner` | Runners, recipes, result ingestion, overlay tests | M5 |
 | `crates/rw-snippets` | Snippet envelope, provider interface, built-in providers, snippet cache | M1 |
 | `crates/rw-plugin` | Plugin host: MCP client, manifests, permissions, sandbox, install | M6 |
+| `vendor/imara-diff` | RW's own copy of the diff library (D-12) | M0 |
 | `web/` | React app | M0 |
 | `skills/` | Draft-map and resolve skills | M1, M2 |
 | `spec/` | JSON Schemas, format docs, example maps | M1 |
@@ -633,7 +634,8 @@ These are the starting contracts. Where code and this section disagree, the code
 
 Everything in this section is hunk format `h1`. Changing any of it changes hunk IDs, so it needs a new format version (D-12). The golden corpus in `fixtures/` pins it on Linux and macOS.
 
-- **Diff settings:** imara-diff, pinned to exactly version 0.2.0, with the histogram algorithm followed by its indent heuristic (`Diff::postprocess_lines`), which settles where a change sits when it could slide up or down. 3 context lines. Upgrading imara-diff is a format change unless every golden ID stays the same.
+- **Diff settings:** imara-diff 0.2.0, with the histogram algorithm followed by its indent heuristic (`Diff::postprocess_lines`), which settles where a change sits when it could slide up or down. 3 context lines.
+- **The library is RW's own copy**, in `vendor/imara-diff`, so that its output cannot change under a format. It is the 0.2.0 package with one upstream fix that no release holds: a step of its Myers fallback looked back to the start of the file where it was meant to look back 100 lines, which made a large file of repeated lines take time that grows with the square of its length. The copy's README lists the change. Changing the copy is a format change unless every golden ID stays the same.
 - **Lines:** a file is split after each `\n`. A line keeps its terminator, so `\r\n` differs from `\n`, and a last line with no newline differs from one with it. A bare `\r` is an ordinary byte. Lines are compared byte for byte. Whitespace is never ignored; formatting-only changes are a pre-pass label, not a diff option.
 - **Hunks:** two blocks of changed lines belong to one hunk when at most 6 unchanged lines lie between them, as in git: with 3 context lines each, their context would touch or overlap. Context lines are shown but are not part of a hunk's identity.
 - **Files:** RW lists the paths that differ between the base tree and the head tree. File changes are ordered by path, comparing bytes: the head path, or the base path of a deleted file.

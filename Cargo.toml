@@ -24,8 +24,9 @@ insta = "1.49.0"
 rust-embed = { version = "8.14.0", features = ["debug-embed"] }
 
 # Hunk IDs depend on this crate's exact output (D-12), so RW carries its own
-# copy of version 0.2.0. Changing it is a hunk format change unless every
-# golden ID in fixtures/ stays the same.
+# copy: version 0.2.0 with one upstream fix that no release holds. See
+# vendor/imara-diff/README.md. Changing it is a hunk format change unless
+# every golden ID in fixtures/ stays the same.
 imara-diff = { path = "vendor/imara-diff", default-features = false }
 proptest = "1.12.0"
 sha2 = "0.11.3"

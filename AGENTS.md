@@ -24,6 +24,7 @@ When the Bible is ambiguous, pick the simplest reading that keeps later mileston
 | `crates/rw-cli` | The `rw` binary and its commands |
 | `web/` | React app, embedded in the binary at build time |
 | `fixtures/` | Scripts that build small git repositories, and their golden hunks |
+| `vendor/imara-diff` | RW's own copy of the diff library. Not to be edited (D-12) |
 
 The full table, including crates that arrive in later milestones, is in the Bible under Specifications → Repository layout.
 
@@ -60,7 +61,7 @@ The Bible's "Testing RW itself" says how RW is tested. In short: correctness res
 
 ## Rules that are easy to break
 
-- **Hunk IDs are a contract** (D-12). The same change must give the same ID on every machine. Changing anything that alters an ID in `fixtures/*/golden/` means a new hunk format, which needs a Bible decision first. Never regenerate goldens just to make a test pass.
+- **Hunk IDs are a contract** (D-12). The same change must give the same ID on every machine. The diff library in `vendor/imara-diff` is part of that contract: don't edit it. Changing anything that alters an ID in `fixtures/*/golden/` means a new hunk format, which needs a Bible decision first. Never regenerate goldens just to make a test pass.
 - **Types are written once, in Rust** (D-08). `web/src/protocol/` is generated from `crates/rw-protocol`. Edit the Rust types and run `mise run gen`.
 - **RW computes diffs itself** (D-12). Use the `git` binary for plumbing (D-11), never for diff content, and never let user git config change what a diff contains.
 - **The page draws RW's hunks** (D-12). The web app hands the renderer RW's hunks as a patch and never lets it diff two files itself.

@@ -301,6 +301,10 @@
             "null"
           ]
         },
+        "pathLossy": {
+          "description": "True when a path here is not valid UTF-8, so `oldPath` or `newPath` has\nreplacement characters and does not name the file exactly. Two such\nfiles can show the same path; their hunk IDs still differ.",
+          "type": "boolean"
+        },
         "similarity": {
           "description": "For a rename or copy, how alike the two files are, as a percentage from 50 to 100.",
           "format": "uint8",
@@ -334,7 +338,7 @@
         },
         {
           "const": "modified",
-          "description": "Content, mode or type changed in place.",
+          "description": "Content or mode changed in place. A path whose type changes (between a\nregular file, a symbolic link and a submodule) is not modified: it is\ndeleted as one and added as the other.",
           "type": "string"
         },
         {
@@ -468,6 +472,10 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "pathLossy": {
+          "description": "True when a path here is not valid UTF-8 and so is not exact.",
+          "type": "boolean"
         },
         "removed": {
           "format": "uint32",
@@ -1096,6 +1104,13 @@
         "kind": {
           "$ref": "#/$defs/SubjectKind"
         },
+        "notes": {
+          "description": "Anything RW had to leave out of the subject, in words: for example a\ndirectory in the working tree that git cannot record. Every surface\nshows these, so nothing is left out silently.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "pr": {
           "description": "The pull request number, when the subject is one.",
           "format": "uint64",
@@ -1172,7 +1187,8 @@
       "type": "string"
     },
     "SubjectParams": {
-      "description": "Params of `subject.resolve` and `subject.hunks`.",
+      "additionalProperties": false,
+      "description": "Params of `subject.resolve` and `subject.hunks`.\n\nA key this does not name is an error. Ignoring one would turn a misspelt\n`spec` into a request for the subject `rw serve` was started with, and the\ncaller would be shown the wrong diff without knowing.",
       "properties": {
         "base": {
           "description": "A branch or revision to compare against instead of the default branch.\nThe base is the merge base with it.",

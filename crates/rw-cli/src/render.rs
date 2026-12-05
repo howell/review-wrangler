@@ -1,8 +1,12 @@
 //! Plain-text output for `rw diff` and `rw hunks`.
 //!
 //! `rw diff` prints what looks like a git patch, with each hunk's ID after its
-//! `@@` header. Lines are written as the exact bytes in the repository. The
-//! format is for reading; `--json` is the one to parse.
+//! `@@` header. The format is for reading; `--json` is the one to parse.
+//!
+//! Nothing a file or a file name contains reaches the terminal as a control
+//! character, because a terminal obeys those: a line can erase the one before
+//! it, and a right-to-left override can reorder what is read. They are written
+//! in a visible form instead (Specifications → Showing unusual characters).
 
 use std::io::{self, Write};
 
@@ -118,12 +122,57 @@ fn write_hunk(out: &mut impl Write, change: &FileChange, hunk: &Hunk) -> io::Res
             LineKind::Removed => b"-",
             LineKind::Added => b"+",
         })?;
-        out.write_all(&line.content)?;
-        if !line.content.ends_with(b"\n") {
-            out.write_all(b"\n\\ No newline at end of file\n")?;
-        }
+        write_line(out, &line.content)?;
     }
     Ok(())
+}
+
+/// Writes one line of a file, with its terminator.
+fn write_line(out: &mut impl Write, content: &[u8]) -> io::Result<()> {
+    // A terminator moves to the next line and nothing else, so it is written
+    // as it is. Any other carriage return or control character is shown.
+    let (body, terminator): (&[u8], &[u8]) = if let Some(body) = content.strip_suffix(b"\r\n") {
+        (body, b"\r\n")
+    } else if let Some(body) = content.strip_suffix(b"\n") {
+        (body, b"\n")
+    } else {
+        (content, b"\n\\ No newline at end of file\n")
+    };
+    for chunk in body.utf8_chunks() {
+        for character in chunk.valid().chars() {
+            match shown(character) {
+                Some(visible) => out.write_all(visible.as_bytes())?,
+                None => write!(out, "{character}")?,
+            }
+        }
+        for byte in chunk.invalid() {
+            write!(out, "<{byte:02X}>")?;
+        }
+    }
+    out.write_all(terminator)
+}
+
+/// The visible form of a character a terminal would obey or not draw, or
+/// `None` for a character that is written as it is.
+///
+/// The page shows the same characters the same way (`web/src/display.ts`).
+fn shown(character: char) -> Option<String> {
+    let code = u32::from(character);
+    match code {
+        0x09 => None,
+        // Control pictures: U+2400 is the picture of U+0000, and so on.
+        0x00..=0x1F => char::from_u32(0x2400 + code).map(String::from),
+        0x7F => Some('\u{2421}'.to_string()),
+        // The second set of control characters; U+009B starts an escape sequence.
+        0x80..=0x9F => Some(format!("<U+{code:04X}>")),
+        // Characters that reorder the text around them.
+        0x061C | 0x200E | 0x200F | 0x202A..=0x202E | 0x2066..=0x2069 => {
+            Some(format!("<U+{code:04X}>"))
+        }
+        // Characters with no width, and separators a terminal may break a line at.
+        0x200B | 0x2060 | 0xFEFF | 0x2028 | 0x2029 => Some(format!("<U+{code:04X}>")),
+        _ => None,
+    }
 }
 
 /// Why a file change has one hunk with no lines.
@@ -179,25 +228,41 @@ pub fn write_hunk_list(out: &mut impl Write, changes: &[FileChange]) -> io::Resu
     Ok(())
 }
 
-/// Writes a path, quoted the way git quotes one when it holds a control
-/// character, a double quote or a backslash. Other bytes are written as they are.
+/// Writes a path, quoted the way git quotes one when it holds a double quote, a
+/// backslash, a byte that is not UTF-8, or a character [`shown`] would not
+/// write as it is. Inside the quotes those bytes are octal escapes, so the
+/// exact name can be read back. Any other path is written as it is.
 fn write_path(out: &mut impl Write, prefix: &[u8], path: &[u8]) -> io::Result<()> {
-    let needs_quoting =
-        path.iter().any(|&byte| byte < 0x20 || byte == 0x7f || byte == b'"' || byte == b'\\');
+    let needs_quoting = path.utf8_chunks().any(|chunk| {
+        !chunk.invalid().is_empty()
+            || chunk.valid().chars().any(|character| {
+                matches!(character, '"' | '\\' | '\t') || shown(character).is_some()
+            })
+    });
     if !needs_quoting {
         out.write_all(prefix)?;
         return out.write_all(path);
     }
     out.write_all(b"\"")?;
     out.write_all(prefix)?;
-    for &byte in path {
-        match byte {
-            b'"' => out.write_all(b"\\\"")?,
-            b'\\' => out.write_all(b"\\\\")?,
-            b'\n' => out.write_all(b"\\n")?,
-            b'\t' => out.write_all(b"\\t")?,
-            byte if byte < 0x20 || byte == 0x7f => write!(out, "\\{byte:03o}")?,
-            byte => out.write_all(&[byte])?,
+    for chunk in path.utf8_chunks() {
+        for character in chunk.valid().chars() {
+            match character {
+                '"' => out.write_all(b"\\\"")?,
+                '\\' => out.write_all(b"\\\\")?,
+                '\n' => out.write_all(b"\\n")?,
+                '\t' => out.write_all(b"\\t")?,
+                character if shown(character).is_some() => {
+                    let mut buffer = [0; 4];
+                    for byte in character.encode_utf8(&mut buffer).bytes() {
+                        write!(out, "\\{byte:03o}")?;
+                    }
+                }
+                character => write!(out, "{character}")?,
+            }
+        }
+        for byte in chunk.invalid() {
+            write!(out, "\\{byte:03o}")?;
         }
     }
     out.write_all(b"\"")
@@ -226,5 +291,48 @@ mod tests {
         assert_eq!(quoted(b"quote\"d"), "\"a/quote\\\"d\"");
         assert_eq!(quoted(b"back\\slash"), "\"a/back\\\\slash\"");
         assert_eq!(quoted(b"bell\x07"), "\"a/bell\\007\"");
+    }
+
+    #[test]
+    fn names_a_terminal_would_obey_or_cannot_show_are_quoted_byte_for_byte() {
+        // An escape sequence, a right-to-left override, and bytes that are not UTF-8.
+        assert_eq!(quoted(b"ctl\x1b[2Kname"), "\"a/ctl\\033[2Kname\"");
+        assert_eq!(quoted("photo\u{202e}gnp.exe".as_bytes()), "\"a/photo\\342\\200\\256gnp.exe\"");
+        assert_eq!(quoted(b"key\xff.rs"), "\"a/key\\377.rs\"");
+        assert_eq!(quoted("csi\u{9b}".as_bytes()), "\"a/csi\\302\\233\"");
+    }
+
+    fn line(content: &[u8]) -> String {
+        let mut out = Vec::new();
+        write_line(&mut out, content).expect("writing to a Vec cannot fail");
+        String::from_utf8(out).expect("what is written to a terminal is UTF-8")
+    }
+
+    #[test]
+    fn ordinary_lines_are_written_as_they_are() {
+        assert_eq!(line(b"let x = 1;\n"), "let x = 1;\n");
+        assert_eq!(line(b"\tindented\n"), "\tindented\n");
+        assert_eq!(line("h\u{e9}llo \u{1f600}\n".as_bytes()), "h\u{e9}llo \u{1f600}\n");
+        assert_eq!(line(b"windows\r\n"), "windows\r\n");
+        assert_eq!(line(b"no newline"), "no newline\n\\ No newline at end of file\n");
+    }
+
+    #[test]
+    fn what_a_terminal_would_obey_is_shown_instead() {
+        // Erase the line, move up, erase again: the attack from the M0 review.
+        assert_eq!(line(b"\x1b[2K\x1b[1Ahidden\n"), "\u{241b}[2K\u{241b}[1Ahidden\n");
+        assert_eq!(line(b"over\rwritten\n"), "over\u{240d}written\n");
+        assert_eq!(
+            line(b"nul\0 bell\x07 back\x08 del\x7f\n"),
+            "nul\u{2400} bell\u{2407} back\u{2408} del\u{2421}\n"
+        );
+        assert_eq!(line("csi\u{9b}31m\n".as_bytes()), "csi<U+009B>31m\n");
+        assert_eq!(
+            line("a\u{202e}b\u{2066}c\u{200b}d\n".as_bytes()),
+            "a<U+202E>b<U+2066>c<U+200B>d\n"
+        );
+        assert_eq!(line(b"caf\xe9\n"), "caf<E9>\n");
+        // A carriage return that is not part of the terminator, with none after it.
+        assert_eq!(line(b"last\r"), "last\u{240d}\n\\ No newline at end of file\n");
     }
 }

@@ -7,7 +7,6 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use rw_core::subject::ResolveOptions;
 use rw_protocol::rpc::{
     JSONRPC_VERSION, METHOD_SUBJECT_HUNKS, METHOD_SUBJECT_RESOLVE, RpcId, RpcRequest, RpcResponse,
     SubjectParams, error_code,
@@ -81,6 +80,15 @@ async fn respond(state: &AppState, body: &[u8]) -> RpcResponse {
         METHOD_SUBJECT_RESOLVE | METHOD_SUBJECT_HUNKS => {
             let params: SubjectParams = match request.params {
                 None | Some(Value::Null) => SubjectParams::default(),
+                // Params are named. A list would be read by position, and an
+                // empty one would pass for "no params".
+                Some(params) if !params.is_object() => {
+                    return RpcResponse::error(
+                        id,
+                        error_code::INVALID_PARAMS,
+                        "invalid params: expected an object of named params",
+                    );
+                }
                 Some(params) => match serde_json::from_value(params) {
                     Ok(params) => params,
                     Err(error) => {
@@ -117,12 +125,12 @@ async fn subject(
     let work = move || -> Result<Value, String> {
         let spec = params.spec.unwrap_or_else(|| state.spec.clone());
         // A `base` in the request replaces the one `rw serve` was started with.
-        let options = match params.base {
-            Some(base) => ResolveOptions { base: Some(base), ..state.resolve.clone() },
-            None => state.resolve.clone(),
-        };
-        let subject = rw_core::subject::resolve(&state.git, &spec, &options)
-            .map_err(|error| error.to_string())?;
+        let base = params.base.or_else(|| state.base.clone());
+        // The same rule as the CLI for whose settings apply (D-10): a pull
+        // request never gets the working tree's.
+        let subject = rw_core::resolve_under_settings(&state.git, &spec, &state.sources, base)
+            .map_err(|error| error.to_string())?
+            .subject;
         let result = if with_hunks {
             let diff = rw_core::diff_of(&state.git, subject).map_err(|error| error.to_string())?;
             serde_json::to_value(diff)

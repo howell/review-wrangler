@@ -213,3 +213,87 @@ fn a_bad_subject_fails_before_the_server_starts() {
             .contains("no branch or revision named `no-such-branch`")
     );
 }
+
+/// One corpus, every surface: for each case in `fixtures/corpus.json`, the RPC
+/// answers with exactly the document `rw diff --json` prints.
+#[test]
+fn the_rpc_gives_what_the_cli_prints_for_every_corpus_case() {
+    let mut failures = Vec::new();
+    for case in support::corpus() {
+        let built = support::build(&case.fixture);
+        let directory = built.root.join(&case.repository);
+
+        let printed = rw_json(&directory, &case.subject);
+        let subject: Vec<&str> = case.subject.iter().map(String::as_str).collect();
+        let serving = serve(&directory, &subject);
+        let cookie = sign_in(&serving);
+        let reply = rpc(&serving, &cookie, r#"{"jsonrpc":"2.0","id":1,"method":"subject.hunks"}"#);
+        let response: serde_json::Value = serde_json::from_str(&reply.body).expect("JSON");
+        if response["result"] != printed {
+            failures.push(case.name.clone());
+        }
+    }
+    assert!(failures.is_empty(), "the RPC and `rw diff --json` disagree for: {failures:?}");
+}
+
+/// What `rw diff --json` prints for a subject.
+fn rw_json(directory: &Path, subject: &[String]) -> serde_json::Value {
+    let nowhere = directory.join("no-such-config-home");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_rw"));
+    for (name, _) in std::env::vars() {
+        if name.starts_with("RW_") || name.starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    let output = command
+        .arg("-C")
+        .arg(directory)
+        .args(["diff", "--json"])
+        .args(subject)
+        .env("HOME", &nowhere)
+        .env("XDG_CONFIG_HOME", &nowhere)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .expect("rw runs");
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    serde_json::from_slice(&output.stdout).expect("JSON")
+}
+
+/// D-10: a pull request is someone else's change, so it is never resolved with
+/// the working tree's settings, whichever surface asks. Here the checked-out
+/// `.rw/config.toml` names another remote, where pull request 7 is different.
+#[test]
+fn a_pull_request_asked_for_over_rpc_ignores_the_working_trees_settings() {
+    let built = support::build("subjects");
+    let work = built.root.join("work");
+
+    // A second remote whose pull request 7 holds something else.
+    let decoy = built.root.join("decoy.git");
+    support::git(&built.root, &["clone", "--quiet", "--bare", "origin.git", "decoy.git"]);
+    let scratch = built.root.join("decoy-work");
+    support::git(&built.root, &["clone", "--quiet", "decoy.git", "decoy-work"]);
+    std::fs::write(scratch.join("substituted.txt"), "not the pull request\n").expect("writable");
+    support::git(&scratch, &["add", "--all"]);
+    support::git(&scratch, &["commit", "--quiet", "-m", "something else"]);
+    support::git(&scratch, &["push", "--quiet", "--force", "origin", "HEAD:refs/pull/7/head"]);
+    support::git(&work, &["remote", "add", "elsewhere", decoy.to_str().expect("UTF-8")]);
+
+    std::fs::create_dir_all(work.join(".rw")).expect("creatable");
+    std::fs::write(work.join(".rw/config.toml"), "remote = \"elsewhere\"\n").expect("writable");
+
+    // Served on the working tree, as `rw serve` with no subject is.
+    let serving = serve(&work, &[]);
+    let cookie = sign_in(&serving);
+    let body = r#"{"jsonrpc":"2.0","id":1,"method":"subject.hunks","params":{"spec":{"kind":"pr","number":7}}}"#;
+    let reply = rpc(&serving, &cookie, body);
+    let response: serde_json::Value = serde_json::from_str(&reply.body).expect("JSON");
+
+    let paths: Vec<&str> = response["result"]["files"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no result: {}", reply.body))
+        .iter()
+        .filter_map(|file| file["newPath"].as_str())
+        .collect();
+    assert_eq!(paths, ["app.txt"], "the pull request from origin, not from `elsewhere`");
+}

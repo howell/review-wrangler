@@ -22,7 +22,7 @@ use axum::Router;
 use axum::middleware;
 use axum::routing::{get, post};
 use rw_core::Git;
-use rw_core::subject::ResolveOptions;
+use rw_core::config::Sources;
 use rw_protocol::SubjectSpec;
 
 pub use assets::web_app_is_embedded;
@@ -34,8 +34,11 @@ pub struct ServeOptions {
     pub git: Git,
     /// The subject requests get when they name none.
     pub spec: SubjectSpec,
-    /// Settings for resolving subjects, including any `--base`.
-    pub resolve: ResolveOptions,
+    /// The command line's settings and the environment's. Each request's
+    /// subject is resolved under them by `rw_core::resolve_under_settings`.
+    pub sources: Sources,
+    /// The `--base` the server was started with, if any.
+    pub base: Option<String>,
     /// The port to listen on. 0 means any free port.
     pub port: u16,
 }
@@ -48,7 +51,8 @@ pub(crate) struct AppState(Arc<Inner>);
 pub(crate) struct Inner {
     pub git: Git,
     pub spec: SubjectSpec,
-    pub resolve: ResolveOptions,
+    pub sources: Sources,
+    pub base: Option<String>,
     pub auth: auth::Auth,
 }
 
@@ -66,7 +70,7 @@ pub struct Server {
     listener: tokio::net::TcpListener,
     address: SocketAddr,
     token: String,
-    router: Router,
+    router: Guarded,
 }
 
 impl Server {
@@ -93,7 +97,46 @@ impl Server {
         self,
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> std::io::Result<()> {
-        axum::serve(self.listener, self.router).with_graceful_shutdown(shutdown).await
+        self.router.serve(self.listener, shutdown).await
+    }
+}
+
+/// Every route the server has. Add new ones here: whatever this returns is
+/// served only through [`Guarded`], so it is behind the guard.
+fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/auth", get(auth::exchange))
+        .route("/rpc", post(rpc::handle))
+        .fallback(assets::serve)
+}
+
+/// The server's routes with the guard around every one of them, the fallback
+/// and any 405 included (D-27).
+///
+/// It deliberately has no way to add a route. A route added to an axum router
+/// after its `layer` call is outside that layer, and nothing would fail; here
+/// the only way in is [`routes`], and the only way out is to be served.
+#[derive(Debug, Clone)]
+pub(crate) struct Guarded(Router);
+
+impl Guarded {
+    fn new(routes: Router<AppState>, state: AppState) -> Self {
+        let guard = middleware::from_fn_with_state(state.clone(), security::guard);
+        Self(routes.layer(guard).with_state(state))
+    }
+
+    async fn serve(
+        self,
+        listener: tokio::net::TcpListener,
+        shutdown: impl Future<Output = ()> + Send + 'static,
+    ) -> std::io::Result<()> {
+        axum::serve(listener, self.0).with_graceful_shutdown(shutdown).await
+    }
+
+    /// The router itself, for tests that send it requests without a socket.
+    #[cfg(test)]
+    pub(crate) fn into_router(self) -> Router {
+        self.0
     }
 }
 
@@ -101,22 +144,16 @@ impl Server {
 ///
 /// `port` names the session cookie, so two servers on one machine do not
 /// overwrite each other's cookies.
-fn router(options: ServeOptions, port: u16) -> (Router, String) {
+fn router(options: ServeOptions, port: u16) -> (Guarded, String) {
     let (auth, token) = auth::Auth::new(port);
     let state = AppState(Arc::new(Inner {
         git: options.git,
         spec: options.spec,
-        resolve: options.resolve,
+        sources: options.sources,
+        base: options.base,
         auth,
     }));
-    let router = Router::new()
-        .route("/auth", get(auth::exchange))
-        .route("/rpc", post(rpc::handle))
-        .fallback(assets::serve)
-        // The guard wraps every route, including the fallback and any 405.
-        .layer(middleware::from_fn_with_state(state.clone(), security::guard))
-        .with_state(state);
-    (router, token)
+    (Guarded::new(routes(), state), token)
 }
 
 /// Runs the server on its own runtime until Ctrl-C.

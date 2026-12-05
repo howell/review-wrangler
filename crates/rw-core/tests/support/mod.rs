@@ -25,9 +25,9 @@ pub fn build(name: &str) -> Built {
     // Resolve symlinks (macOS's /var is one), so paths compare equal to git's.
     let root = scratch.path().canonicalize().expect("the temporary directory exists").join(name);
     let script = fixtures_dir().join(name).join("build.sh");
-    let output = Command::new("bash")
-        .arg(&script)
-        .arg(&root)
+    let mut bash = Command::new("bash");
+    bash.arg(&script).arg(&root);
+    let output = without_git_environment(&mut bash)
         .output()
         .unwrap_or_else(|error| panic!("cannot run bash {}: {error}", script.display()));
     assert!(
@@ -39,13 +39,28 @@ pub fn build(name: &str) -> Built {
     Built { root, _scratch: scratch }
 }
 
+/// Removes every `GIT_…` variable the tests were started with from a command.
+///
+/// Tests are sometimes run from a git hook, which sets `GIT_DIR` and
+/// `GIT_INDEX_FILE`. A helper that inherited them would build its repository
+/// inside the caller's.
+pub fn without_git_environment(command: &mut Command) -> &mut Command {
+    for (name, _) in std::env::vars_os() {
+        if name.to_string_lossy().starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    command
+}
+
 /// Runs git in a directory and returns its standard output, trimmed.
 /// Panics if git fails.
 pub fn git(dir: &Path, args: &[&str]) -> String {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(dir)
-        .args(args)
+    let mut git = Command::new("git");
+    git.arg("-C").arg(dir).args(args);
+    let output = without_git_environment(&mut git)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
         // A committer for the few tests that commit.
         .env("GIT_AUTHOR_NAME", "RW Test")
         .env("GIT_AUTHOR_EMAIL", "test@review-wrangler.invalid")
@@ -61,4 +76,53 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+/// One case of the corpus in `fixtures/corpus.json`: a subject in a fixture's
+/// repository. Every surface's tests run over the same list, so adding a case
+/// there adds it everywhere (Testing RW itself → Harnesses).
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct CorpusCase {
+    /// A unique name for messages.
+    pub name: String,
+    /// The directory under `fixtures/` whose `build.sh` builds the repository.
+    pub fixture: String,
+    /// The repository inside what was built: a subdirectory, or "" for the top.
+    pub repository: String,
+    /// The subject as `rw` takes it on the command line; empty for the working tree.
+    pub subject: Vec<String>,
+    /// The golden file's name under `fixtures/<fixture>/golden/`, without `.json`.
+    pub golden: String,
+}
+
+impl CorpusCase {
+    /// The subject as a spec.
+    pub fn spec(&self) -> rw_protocol::SubjectSpec {
+        let subject = match self.subject.as_slice() {
+            [] => None,
+            [one] => Some(one.as_str()),
+            more => panic!("corpus case {}: one subject argument at most, got {more:?}", self.name),
+        };
+        rw_core::subject::parse_subject(subject, None)
+            .unwrap_or_else(|error| panic!("corpus case {}: {error}", self.name))
+    }
+
+    /// The path of this case's golden file.
+    pub fn golden_path(&self) -> PathBuf {
+        fixtures_dir().join(&self.fixture).join("golden").join(format!("{}.json", self.golden))
+    }
+}
+
+/// The cases in `fixtures/corpus.json`.
+pub fn corpus() -> Vec<CorpusCase> {
+    let path = fixtures_dir().join("corpus.json");
+    let text = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("cannot read {}: {error}", path.display()));
+    let cases: Vec<CorpusCase> = serde_json::from_str(&text)
+        .unwrap_or_else(|error| panic!("{} is not a list of cases: {error}", path.display()));
+    let mut names: Vec<&str> = cases.iter().map(|case| case.name.as_str()).collect();
+    names.sort_unstable();
+    names.dedup();
+    assert_eq!(names.len(), cases.len(), "corpus case names must be unique");
+    cases
 }

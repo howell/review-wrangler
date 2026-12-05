@@ -659,6 +659,8 @@ id      = h1_fe719e5790a33335eae9e8c88b173eae
 - **Limit.** Line-by-line scoring is skipped for a step when it would score more than 1,000,000 pairs: deleted × added files for renames, and (deleted + modified) × remaining added files for copies. Files with equal blob IDs still pair.
 - **Result.** A rename replaces its deleted and added entries with one file change; a copy leaves its source's own entry in place. Either way the destination is diffed against the source's content at base, and a pair with equal blob IDs is one hunk with no lines.
 
+**Type changes.** A path whose type changes, between a regular file, a symbolic link and a submodule, is two file changes: the old entry deleted, then the new one added. Its lines are never diffed across the two types, so a link's target is not compared with a file's content.
+
 ### Map format v0
 
 The types are written in Rust (D-08). They are shown here in TypeScript notation for readability.
@@ -857,6 +859,21 @@ text = ['[A-Z]+-[0-9]+']
 
 **Installing.** `rw plugin install` accepts `npm:pkg@version`, `git:host/repo@ref` or a local path. It shows the manifest's permissions and asks before enabling. Installed plugins and their checksums are recorded in a lockfile in the user's config directory.
 
+### Showing unusual characters
+
+A terminal obeys control characters and a browser redraws them, so a line or a file name holding one would not read as its bytes do. The CLI's text output and the page therefore never pass these through. Each is shown in a visible form, and the page says how many it replaced in a file:
+
+| Characters | Shown as |
+| --- | --- |
+| U+0000 to U+001F except tab, and U+007F | The matching control picture, U+2400 to U+2421: `␛` for escape, `␍` for a carriage return |
+| U+0080 to U+009F | `<U+009B>`, with the character's own number |
+| Characters that reorder text: U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069 | The same form |
+| Characters with no width, and line separators: U+200B, U+2060, U+FEFF, U+2028, U+2029 | The same form |
+
+A line's own terminator, LF or CRLF, is not shown this way; the page says when a file has CRLF endings. U+200C and U+200D are left alone, because several scripts and most emoji sequences need them. In the CLI's text a byte that is not UTF-8 is written as `<FF>`, and a file name holding any of these is quoted as git quotes one, with the bytes as octal escapes. JSON carries text as it is: `lossy` marks a line, and `pathLossy` a file, whose bytes are not valid UTF-8 and so are not exact.
+
+The page also states what a diff of lines cannot show: a change of mode, a file that is executable, a symbolic link or a submodule and its commits, and the length of any line over 1,000 characters. Lines are never cut. A subject's `notes` say what RW had to leave out, such as a directory in the working tree that git cannot record, and every surface shows them.
+
 ### Local protocol
 
 JSON-RPC 2.0 over HTTP, with server events over a WebSocket. The WebSocket arrives with the first events, in M1.
@@ -865,6 +882,7 @@ JSON-RPC 2.0 over HTTP, with server events over a WebSocket. The WebSocket arriv
 - **`GET /auth?token=…`** swaps the one-time token for the session cookie (D-27). The cookie is named `rw_session_<port>`, so two servers on one machine keep separate sessions.
 - **Anything else** is a file of the embedded web app. A binary built without the app serves a page that says how to build it.
 - **Every request** must name a loopback host (`127.0.0.1`, `localhost` or `[::1]`, on any port, so SSH port forwarding works), must not carry another origin, and except for `/auth` must carry the session cookie.
+- A request that names a `Sec-Fetch-Site` other than `same-origin` or `none` is refused, except at `/auth`. Params are named, and a param a method does not know is an error.
 - The methods' params and results are defined in `crates/rw-protocol`. `subject.resolve` and `subject.hunks` take an optional `spec` and `base`; without a `spec` they answer for the subject `rw serve` was started with, resolved afresh on each call.
 
 | Method | Purpose | Milestone |

@@ -17,7 +17,7 @@ use crate::AppState;
 
 /// What the embedded app may load and run: its own scripts, styles, images
 /// and fonts, and requests back to this server. Nothing from anywhere else,
-/// no inline scripts, no `eval`, no WebAssembly, and no framing.
+/// no `data:` URLs, no inline scripts, no `eval`, no WebAssembly, and no framing.
 ///
 /// `style-src 'unsafe-inline'` is the one relaxation, and it was found
 /// necessary by loading the page in a browser. The diff renderer,
@@ -27,7 +27,7 @@ use crate::AppState;
 /// run code, and with `default-src 'none'` they cannot load anything from
 /// another origin either.
 pub const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; \
-     style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; \
+     style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; \
      worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /// The only names this server answers to. It binds to 127.0.0.1; `localhost`

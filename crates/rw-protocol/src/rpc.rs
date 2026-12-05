@@ -92,8 +92,12 @@ impl RpcResponse {
 }
 
 /// Params of `subject.resolve` and `subject.hunks`.
+///
+/// A key this does not name is an error. Ignoring one would turn a misspelt
+/// `spec` into a request for the subject `rw serve` was started with, and the
+/// caller would be shown the wrong diff without knowing.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SubjectParams {
     /// The subject to look up. When absent, the subject `rw serve` was started with.
     #[serde(default, skip_serializing_if = "Option::is_none")]

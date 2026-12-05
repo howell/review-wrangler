@@ -1,9 +1,11 @@
 //! `rw doctor`: check the setup rw depends on.
 //!
 //! The report is printed, and `--bundle <file>` writes it to a file for the
-//! user to share if they choose. It holds versions and paths, never file
-//! contents, and nothing is sent anywhere (D-05).
+//! user to share if they choose. The file holds versions and paths, never file
+//! contents, and nothing is sent anywhere (D-05). So where a check's detail
+//! quotes a settings file, the file gets a version of it that does not.
 
+use std::io::Write;
 use std::path::Path;
 
 use rw_core::Git;
@@ -28,11 +30,14 @@ pub enum Status {
     Problem,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Check {
     pub name: &'static str,
     pub status: Status,
     pub detail: String,
+    /// The detail to write to a bundle, when `detail` quotes a settings file.
+    #[serde(skip)]
+    pub shareable: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -49,12 +54,31 @@ impl Report {
     pub fn has_problems(&self) -> bool {
         self.checks.iter().any(|check| check.status == Status::Problem)
     }
+
+    /// The report as a bundle may hold it: nothing quoted from a settings file.
+    pub fn shareable(&self) -> Report {
+        let checks = self
+            .checks
+            .iter()
+            .map(|check| Check {
+                detail: check.shareable.clone().unwrap_or_else(|| check.detail.clone()),
+                ..check.clone()
+            })
+            .collect();
+        Report { checks, ..*self }
+    }
 }
 
 /// Runs every check from `directory`.
 pub fn examine(directory: &Path, get: &dyn Fn(&str) -> Option<String>) -> Report {
-    let mut checks = Vec::new();
-    let mut add = |name, status, detail: String| checks.push(Check { name, status, detail });
+    let checks = std::cell::RefCell::new(Vec::new());
+    let add = |name, status, detail: String| {
+        checks.borrow_mut().push(Check { name, status, detail, shareable: None });
+    };
+    // For a detail that quotes a settings file: what a bundle says in its place.
+    let add_quoting = |name, status, detail: String, shareable: String| {
+        checks.borrow_mut().push(Check { name, status, detail, shareable: Some(shareable) });
+    };
 
     match Git::version() {
         Ok(version) if version >= MIN_GIT_VERSION => {
@@ -87,25 +111,31 @@ pub fn examine(directory: &Path, get: &dyn Fn(&str) -> Option<String>) -> Report
     let loaded = config::load(&Layer::default(), get, git.as_ref(), &RepoConfigFrom::WorkTree);
     let config = match &loaded {
         Ok(loaded) => {
-            let describe = |file: &Option<FileReport>, absent: &str| match file {
-                Some(file) if !file.found => (Status::Ok, format!("none at {}", file.origin)),
-                Some(file) if file.unknown_keys.is_empty() => {
-                    (Status::Ok, format!("read {}", file.origin))
+            let describe = |name, file: &Option<FileReport>, absent: &str| match file {
+                Some(file) if !file.found => {
+                    add(name, Status::Ok, format!("none at {}", file.origin))
                 }
-                Some(file) => (
+                Some(file) if file.unknown_keys.is_empty() => {
+                    add(name, Status::Ok, format!("read {}", file.origin));
+                }
+                Some(file) => add_quoting(
+                    name,
                     Status::Warning,
                     format!(
                         "read {}, ignoring keys rw does not know: {}",
                         file.origin,
                         file.unknown_keys.join(", ")
                     ),
+                    format!(
+                        "read {}, ignoring {} key(s) rw does not know",
+                        file.origin,
+                        file.unknown_keys.len()
+                    ),
                 ),
-                None => (Status::Ok, absent.to_owned()),
+                None => add(name, Status::Ok, absent.to_owned()),
             };
-            let (status, detail) = describe(&loaded.user_file, "no home directory to look in");
-            add("user config", status, detail);
-            let (status, detail) = describe(&loaded.repo_file, "not in a repository");
-            add("repository config", status, detail);
+            describe("user config", &loaded.user_file, "no home directory to look in");
+            describe("repository config", &loaded.repo_file, "not in a repository");
             let variables = if loaded.env_variables.is_empty() {
                 "none set".to_owned()
             } else {
@@ -115,7 +145,14 @@ pub fn examine(directory: &Path, get: &dyn Fn(&str) -> Option<String>) -> Report
             Some(loaded.config.clone())
         }
         Err(error) => {
-            add("config", Status::Problem, error.to_string());
+            // The message quotes the line that did not parse.
+            let shareable = match error {
+                rw_core::Error::Config { origin, .. } => {
+                    format!("{origin} could not be read as settings. `rw doctor` prints why")
+                }
+                other => other.to_string(),
+            };
+            add_quoting("config", Status::Problem, error.to_string(), shareable);
             None
         }
     };
@@ -146,10 +183,13 @@ pub fn examine(directory: &Path, get: &dyn Fn(&str) -> Option<String>) -> Report
             Ok(remotes) if remotes.contains(&options.remote) => {
                 add("remote", Status::Ok, options.remote.clone());
             }
-            Ok(_) => add(
+            // The setting may hold anything, including a URL with a password in it.
+            Ok(_) => add_quoting(
                 "remote",
                 Status::Warning,
                 format!("no remote named `{}`. Pull request subjects need one", options.remote),
+                "the remote rw is set to use is not one of this repository's remotes. Pull request subjects need one"
+                    .to_owned(),
             ),
             Err(error) => add("remote", Status::Problem, error.to_string()),
         }
@@ -171,7 +211,7 @@ pub fn examine(directory: &Path, get: &dyn Fn(&str) -> Option<String>) -> Report
         hunk_format: HUNK_FORMAT,
         os: std::env::consts::OS,
         arch: std::env::consts::ARCH,
-        checks,
+        checks: checks.into_inner(),
     }
 }
 
@@ -180,25 +220,30 @@ pub fn run(directory: Option<&Path>, args: &DoctorArgs) -> Result<bool> {
     let directory = start_directory(directory)?;
     let report = examine(&directory, &env);
 
+    // Written through a handle, not `println!`, so that a reader who goes away
+    // (`rw doctor | head`) ends the command quietly instead of with a panic.
+    let mut out = std::io::stdout().lock();
     if args.json {
-        println!("{}", serde_json::to_string_pretty(&report)?);
+        writeln!(out, "{}", serde_json::to_string_pretty(&report)?)?;
     } else {
-        println!(
+        writeln!(
+            out,
             "rw {} (hunk format {}, {} {})",
             report.rw_version, report.hunk_format, report.os, report.arch
-        );
+        )?;
         for check in &report.checks {
             let mark = match check.status {
                 Status::Ok => "ok     ",
                 Status::Warning => "warning",
                 Status::Problem => "PROBLEM",
             };
-            println!("{mark}  {:<18} {}", check.name, check.detail);
+            writeln!(out, "{mark}  {:<18} {}", check.name, check.detail)?;
         }
     }
+    out.flush()?;
 
     if let Some(path) = &args.bundle {
-        let mut text = serde_json::to_string_pretty(&report)?;
+        let mut text = serde_json::to_string_pretty(&report.shareable())?;
         text.push('\n');
         std::fs::write(path, text)?;
         // To stderr, so that --json output stays parseable.

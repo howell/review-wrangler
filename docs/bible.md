@@ -4,13 +4,13 @@ Sam Caldwell · December 2, 2026 · exported from claude.ai on December 3, 2026
 
 ## Summary
 
-RW will be built in ten milestones, ordered so that RW reviews its own branches from week 3 and its own GitHub pull requests from week 7. The shortcut that makes this possible: the first maps are drafted by the coding agent that wrote the change, following RW's published map format. RW needs no model integration of its own to start. It verifies those maps, renders them and records what you have read. RW's own synthesis engine comes later, once dogfooding has shown what a good map needs. A person can write or edit a map too, and RW checks it the same way, so RW is useful with no model at all.
+RW will be built in ten milestones, ordered so that RW reviews its own branches from week 3 and its own GitHub pull requests from week 8. The shortcut that makes this possible: the first maps are drafted by the coding agent that wrote the change, following RW's published map format. RW needs no model integration of its own to start. It verifies those maps, renders them and records what you have read. RW's own synthesis engine comes later, once dogfooding has shown what a good map needs. A person can write or edit a map too, and RW checks it the same way, so RW is useful with no model at all.
 
 - **What RW is:** a local-first, open-source review workbench. It turns a change into a map you zoom through, from a bird's-eye summary down to source. It tracks exactly which changed lines you have read, across pushes and rebases. Plugins can add their own kinds of snippet, such as tickets, designs or error reports, next to the code they concern.
 - **What RW is not:** an AI reviewer. It doesn't hunt for bugs itself. It organizes, explains, runs tests, and imports findings from tools that do hunt for bugs.
 - **First users:** open-source maintainers, and developers reviewing their own coding agents' changes. Users bring their own model keys or agent, or use neither and write maps by hand.
 - **Shape of the system:** a Rust core and CLI shipped as one binary, a TypeScript web UI served locally, a public JSON map format, and snippet plugins that run as MCP servers.
-- **Dogfood gates:** local review of RW's own branches at M1 (week 3); the agent loop with reviewer brains at M2 (week 5); RW's own GitHub PRs reviewed and commented on through RW at M3 (week 7); snippets from installed plugins in RW's own reviews at M6 (week 16).
+- **Dogfood gates:** local review of RW's own branches at M1 (week 3); the agent loop with reviewer brains at M2 (week 6); RW's own GitHub PRs reviewed and commented on through RW at M3 (week 8); snippets from installed plugins in RW's own reviews at M6 (week 17).
 
 This document is the source of truth for RW's design. When a decision changes, edit its entry under Design decisions rather than adding a note elsewhere. The analysis behind it, with full sources, is in [the research and architecture analysis](research-and-architecture.md).
 
@@ -90,12 +90,12 @@ These terms have one meaning throughout RW's code, docs and UI.
 ```mermaid
 flowchart TD
   M0["M0 · Foundations · wk 1"] --> M1["M1 · Agent-drafted maps · wk 2–3"]
-  M1 --> D1{{"D1 · Self-review"}} --> M2["M2 · Brains and the agent loop · wk 4–5"]
-  M2 --> D2{{"D2 · Agent loop"}} --> M3["M3 · GitHub PRs · wk 6–7"]
-  M3 --> D3{{"D3 · RW's own PRs"}} --> M4["M4 · RW synthesis · wk 8–10"]
-  M4 --> D4{{"D4 · No-draft maps"}} --> M5["M5 · Tests and evidence · wk 11–13"]
-  M5 --> D5{{"D5 · Evidence"}} --> M6["M6 · Snippet plugins · wk 14–16"]
-  M6 --> D6{{"D6 · Plugins"}} --> M7["M7 · GitLab and public alpha · wk 17–18"]
+  M1 --> D1{{"D1 · Self-review"}} --> M2["M2 · Brains and the agent loop · wk 4–6"]
+  M2 --> D2{{"D2 · Agent loop"}} --> M3["M3 · GitHub PRs · wk 7–8"]
+  M3 --> D3{{"D3 · RW's own PRs"}} --> M4["M4 · RW synthesis · wk 9–11"]
+  M4 --> D4{{"D4 · No-draft maps"}} --> M5["M5 · Tests and evidence · wk 12–14"]
+  M5 --> D5{{"D5 · Evidence"}} --> M6["M6 · Snippet plugins · wk 15–17"]
+  M6 --> D6{{"D6 · Plugins"}} --> M7["M7 · GitLab and public alpha · wk 18–19"]
   M7 --> A{{"Public alpha"}}
   A -.-> M8["M8 · Depth · after alpha"] -.-> M9["M9 · Team server · later"]
 ```
@@ -145,7 +145,7 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 
 **Deferred:** fuzzy brain matching, editing maps in the web UI, MCP, GitHub, RW's own synthesis.
 
-### M2 · Brains and the agent loop (weeks 4–5)
+### M2 · Brains and the agent loop (weeks 4–6)
 
 **Goal:** after review feedback is applied, to the code or to the map, the second pass shows only what changed.
 
@@ -162,7 +162,7 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 
 **Deferred:** forges, synthesis.
 
-### M3 · GitHub PRs (weeks 6–7)
+### M3 · GitHub PRs (weeks 7–8)
 
 **Goal:** RW's own GitHub PRs are reviewed in RW, with comments posted back to GitHub.
 
@@ -179,7 +179,7 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 
 **Deferred:** GitLab, RW synthesis.
 
-### M4 · RW synthesis (weeks 8–10)
+### M4 · RW synthesis (weeks 9–11)
 
 **Goal:** RW groups a change itself with no model, writes the rest of the map with a model when the user has set one up, and checks the author's claims.
 
@@ -196,7 +196,7 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 
 **Deferred:** test execution.
 
-### M5 · Tests and evidence (weeks 11–13)
+### M5 · Tests and evidence (weeks 12–14)
 
 **Goal:** claims about RW's behavior are backed by tests run on both base and head.
 
@@ -214,7 +214,7 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 
 **Deferred:** microVM backend, mutation testing.
 
-### M6 · Snippet plugins (weeks 14–16)
+### M6 · Snippet plugins (weeks 15–17)
 
 **Goal:** other people can add new kinds of snippet to RW, and RW's own reviews use them.
 
@@ -233,7 +233,7 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 
 **Deferred:** plugins as sinks or as authors of chapters; a plugin catalog; SDKs for other languages.
 
-### M7 · GitLab and public alpha (weeks 17–18)
+### M7 · GitLab and public alpha (weeks 18–19)
 
 **Scope:** GitLab merge requests, discussions and draft notes (batched review). Packaging (dist if it is still maintained, otherwise a custom release workflow) for Homebrew, a curl installer, `cargo install` and npm. User docs. Map spec v1 frozen; the plugin interface ships marked experimental. A security review covering the threat model, server hardening and a prompt-injection corpus.
 
@@ -272,11 +272,11 @@ If RW is broken, fall back to GitHub and log the failure. Shipping RW is never b
 | Gate | From | How a change is reviewed | What to watch |
 | --- | --- | --- | --- |
 | D1 Self-review | week 3 | Agent makes the change on a branch and writes the draft map. `rw review` opens it; comments are exported and pasted back to the agent. | Drafts passing validation; Unmapped hunks; minutes per review |
-| D2 Agent loop | week 5 | Agent reads comments over MCP, fixes the code or the map, replies and refreshes the map. The re-review shows only what changed, in either. | Lines re-read vs carried; any line wrongly carried; chapters reworded per map revision |
-| D3 RW's own PRs | week 7 | The branch is pushed with its map ref. The PR is reviewed in RW and comments are posted to GitHub. | Comments on the wrong line; round-trip failures |
-| D4 No-draft maps | week 10 | PRs that arrive without a map, from a person or a bot, get an RW-synthesized one. | Eval scores; cost per PR; edits a map needed |
-| D5 Evidence | week 13 | RW runs the selected tests on base and head and shows the claims report. | Claims with executed evidence; run time; flaky tests |
-| D6 Plugins | week 16 | Plugins installed from git add snippets to RW's reviews: linked issues and their acceptance criteria, and before-and-after screenshots of UI changes. | Snippets opened vs muted, per provider; plugin failures; context requested vs declared |
+| D2 Agent loop | week 6 | Agent reads comments over MCP, fixes the code or the map, replies and refreshes the map. The re-review shows only what changed, in either. | Lines re-read vs carried; any line wrongly carried; chapters reworded per map revision |
+| D3 RW's own PRs | week 8 | The branch is pushed with its map ref. The PR is reviewed in RW and comments are posted to GitHub. | Comments on the wrong line; round-trip failures |
+| D4 No-draft maps | week 11 | PRs that arrive without a map, from a person or a bot, get an RW-synthesized one. | Eval scores; cost per PR; edits a map needed |
+| D5 Evidence | week 14 | RW runs the selected tests on base and head and shows the claims report. | Claims with executed evidence; run time; flaky tests |
+| D6 Plugins | week 17 | Plugins installed from git add snippets to RW's reviews: linked issues and their acceptance criteria, and before-and-after screenshots of UI changes. | Snippets opened vs muted, per provider; plugin failures; context requested vs declared |
 
 ### Measuring it
 

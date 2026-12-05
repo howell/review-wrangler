@@ -41,6 +41,11 @@ pub enum Error {
     #[error("{0}")]
     InvalidSubject(String),
 
+    #[error(
+        "`{number}` could be pull request {number} or the {kind} `{number}`. Say which: --pr {number} for the pull request, or --rev {number} for the {kind}"
+    )]
+    AmbiguousNumber { number: String, kind: &'static str },
+
     #[error("invalid configuration in {origin}: {message}")]
     Config { origin: String, message: String },
 

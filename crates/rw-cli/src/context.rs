@@ -40,7 +40,12 @@ pub struct Resolved {
 /// `flags` holds the settings the command line gave, beyond those in `args`.
 pub fn resolve(directory: Option<&Path>, args: &SubjectArgs, mut flags: Layer) -> Result<Resolved> {
     let git = Git::discover(start_directory(directory)?)?;
-    let spec = subject::parse_subject(args.subject.as_deref(), args.pr)?;
+    let spec =
+        subject::parse_subject_or_revision(args.subject.as_deref(), args.pr, args.rev.as_deref())?;
+    // A bare number means a pull request, unless a branch or tag has that name.
+    if let Some(argument) = &args.subject {
+        subject::refuse_ambiguous_number(&git, argument)?;
+    }
     flags.remote = args.remote.clone();
 
     let sources = Sources::from_process(flags);

@@ -290,6 +290,46 @@ const STATES: &[State] = &[
         ),
     },
     State {
+        name: "a number that is a pull request and also a branch",
+        fixture: None,
+        arrange: |repo| {
+            git(repo, &["checkout", "--quiet", "-b", "2024"]);
+            write(repo, "plan.txt", "the plan for 2024\n");
+            git(repo, &["add", "--all"]);
+            git(repo, &["commit", "--quiet", "-m", "plan"]);
+            git(repo, &["checkout", "--quiet", "main"]);
+            true
+        },
+        subject: &["2024"],
+        expect: Expect::Fails(
+            "Say which: --pr 2024 for the pull request, or --rev 2024 for the branch",
+        ),
+    },
+    State {
+        name: "a number that is a pull request and also a tag",
+        fixture: None,
+        arrange: |repo| {
+            git(repo, &["tag", "1984"]);
+            true
+        },
+        subject: &["1984"],
+        expect: Expect::Fails("or --rev 1984 for the tag"),
+    },
+    State {
+        name: "a branch whose name is a number, named with --rev",
+        fixture: None,
+        arrange: |repo| {
+            git(repo, &["checkout", "--quiet", "-b", "2024"]);
+            write(repo, "plan.txt", "the plan for 2024\n");
+            git(repo, &["add", "--all"]);
+            git(repo, &["commit", "--quiet", "-m", "plan"]);
+            git(repo, &["checkout", "--quiet", "main"]);
+            true
+        },
+        subject: &["--rev", "2024"],
+        expect: Expect::Paths(&["plan.txt"]),
+    },
+    State {
         name: "a pull request, in a repository with a FETCH_HEAD of its own",
         fixture: Some(("subjects", "work")),
         arrange: |repo| {

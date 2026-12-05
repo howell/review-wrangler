@@ -10,7 +10,8 @@
 //!   the default branch, local or remote-tracking, whichever gives the merge
 //!   base nearer to it.
 //! - A number: a pull request, fetched read-only from `refs/pull/<n>/head`
-//!   together with the branch it targets.
+//!   together with the branch it targets. A number that is also the name of
+//!   a branch or tag is refused: `--pr` and `--rev` say which is meant.
 
 use rw_protocol::{Revision, RevisionKind, Subject, SubjectKind, SubjectSpec};
 
@@ -38,14 +39,33 @@ impl Default for ResolveOptions {
 /// Reads a subject from the command line: an optional positional argument and
 /// an optional `--pr` number.
 pub fn parse_subject(argument: Option<&str>, pull_request: Option<u64>) -> Result<SubjectSpec> {
+    parse_subject_or_revision(argument, pull_request, None)
+}
+
+/// Reads a subject from the command line: an optional positional argument, an
+/// optional `--pr` number and an optional `--rev` name. At most one is given.
+///
+/// `--rev` names a branch or revision outright. It is how to review one whose
+/// name is all digits, which as a positional argument would be a pull request.
+pub fn parse_subject_or_revision(
+    argument: Option<&str>,
+    pull_request: Option<u64>,
+    revision: Option<&str>,
+) -> Result<SubjectSpec> {
     let invalid = |message: String| Err(Error::InvalidSubject(message));
-    match (argument, pull_request) {
-        (Some(argument), Some(_)) => {
+    match (argument, pull_request, revision) {
+        (Some(argument), Some(_), _) => {
             invalid(format!("give either a subject (`{argument}`) or --pr, not both"))
         }
-        (None, Some(number)) => Ok(SubjectSpec::Pr { number }),
-        (None, None) => Ok(SubjectSpec::Worktree),
-        (Some(argument), None) => {
+        (Some(argument), _, Some(_)) => {
+            invalid(format!("give either a subject (`{argument}`) or --rev, not both"))
+        }
+        (None, Some(_), Some(_)) => invalid("give either --pr or --rev, not both".into()),
+        (None, None, Some("")) => invalid("--rev needs the name of a branch or revision".into()),
+        (None, None, Some(revision)) => Ok(SubjectSpec::Branch { name: revision.to_owned() }),
+        (None, Some(number), None) => Ok(SubjectSpec::Pr { number }),
+        (None, None, None) => Ok(SubjectSpec::Worktree),
+        (Some(argument), None, None) => {
             if argument.is_empty() {
                 return invalid("the subject is empty".into());
             }
@@ -71,6 +91,26 @@ pub fn parse_subject(argument: Option<&str>, pull_request: Option<u64>) -> Resul
             Ok(SubjectSpec::Branch { name: argument.to_owned() })
         }
     }
+}
+
+/// Refuses a bare number that is also the exact name of a branch or tag.
+///
+/// On the command line a number means a pull request. A branch named `2024`
+/// would then be out of reach, and the user would be shown pull request 2024
+/// with nothing to say it was not what they asked for. So RW stops and names
+/// both spellings. A commit ID that happens to be all digits is not looked
+/// for: nearly any number is the start of some object's ID in a large
+/// repository. `--rev` names such a commit.
+pub fn refuse_ambiguous_number(git: &Git, argument: &str) -> Result<()> {
+    if argument.is_empty() || !argument.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Ok(());
+    }
+    for (prefix, kind) in [("refs/heads/", "branch"), ("refs/tags/", "tag")] {
+        if git.ref_exists(&format!("{prefix}{argument}"))? {
+            return Err(Error::AmbiguousNumber { number: argument.to_owned(), kind });
+        }
+    }
+    Ok(())
 }
 
 /// Resolves a subject to its base and head.
@@ -327,6 +367,16 @@ mod tests {
     }
 
     #[test]
+    fn a_revision_named_outright_is_never_a_pull_request() {
+        let named = |name: &str| parse_subject_or_revision(None, None, Some(name)).expect("valid");
+        assert_eq!(named("2024"), SubjectSpec::Branch { name: "2024".into() });
+        assert_eq!(named("7044104"), SubjectSpec::Branch { name: "7044104".into() });
+        assert_eq!(named("feature"), SubjectSpec::Branch { name: "feature".into() });
+        // It names one revision: dots are part of the name, not a range.
+        assert_eq!(named("v1.0..v1.1"), SubjectSpec::Branch { name: "v1.0..v1.1".into() });
+    }
+
+    #[test]
     fn two_or_three_dots_make_a_range() {
         let range =
             |base: &str, head: &str| SubjectSpec::Range { base: base.into(), head: head.into() };
@@ -352,6 +402,12 @@ mod tests {
             parse_subject(argument, pr).expect_err("an invalid subject").to_string()
         };
         assert!(message(Some("feature"), Some(3)).contains("not both"));
+        let both = |argument, pr, rev| {
+            parse_subject_or_revision(argument, pr, rev).expect_err("invalid").to_string()
+        };
+        assert!(both(Some("feature"), None, Some("2024")).contains("--rev, not both"));
+        assert!(both(None, Some(3), Some("2024")).contains("--pr or --rev"));
+        assert!(both(None, None, Some("")).contains("needs the name"));
         assert!(message(Some("https://github.com/o/r/pull/3"), None).contains("--pr <number>"));
         assert!(message(Some(""), None).contains("empty"));
         assert!(message(Some("99999999999999999999999"), None).contains("too large"));

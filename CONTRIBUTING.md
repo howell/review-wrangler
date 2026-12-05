@@ -48,7 +48,7 @@ By making a contribution to this project, I certify that:
     this project or the open source license(s) involved.
 ```
 
-CI rejects a pull request if any of its commits lacks a matching sign-off. To fix one, amend it with `git commit --amend -s`, or sign off a whole branch with `git rebase --signoff main`.
+CI rejects a pull request if any of its commits lacks a matching sign-off. A merge commit needs one only if it carries a change of its own. To fix a commit, amend it with `git commit --amend -s`, or sign off a whole branch with `git rebase --signoff main`.
 
 All contributions are licensed under [Apache-2.0](LICENSE).
 
@@ -64,8 +64,11 @@ Then:
 
 ```sh
 pnpm install
-mise run build     # web app, then the rw binary with the app embedded
+mise run e2e:install   # the browser the browser tests use, once
+mise run build         # web app, then the rw binary with the app embedded
 ```
+
+If you have Chrome installed you can skip the download and set `RW_E2E_CHANNEL=chrome` instead, for example in a `mise.local.toml`.
 
 ## Before each commit
 
@@ -73,9 +76,17 @@ mise run build     # web app, then the rw binary with the app embedded
 mise run check
 ```
 
-This runs what CI runs: rustfmt, clippy with warnings denied, the Rust tests under cargo-nextest (including the golden hunk-ID corpus), the web type check and Vitest, and a check that the generated schema and TypeScript types are up to date.
+This runs every check CI makes of the code: rustfmt, clippy with warnings denied, the Rust tests under cargo-nextest (including the golden hunk-ID corpus), a check that the generated schema and TypeScript types are up to date, the web type check and Vitest, and the browser tests against the built `rw`. CI also builds the release binary, checks sign-offs and repeats the golden corpus under the oldest supported git.
 
 Keep commits small enough to review in one sitting. Each commit message says which Bible section or decision it implements.
+
+## Adding tests
+
+RW's correctness rests on a few harnesses, and a fix or a feature adds a case to one as data ([the Bible](docs/bible.md), "Testing RW itself"). A reviewer can then read an input and what RW made of it, without reading test code.
+
+- **A change RW must diff or display correctly:** add it to a fixture, or add a fixture and a line in [`fixtures/corpus.json`](fixtures/corpus.json). Every surface's tests run over that list: the JSON, the text output, the RPC and the page in a real browser.
+- **A state a repository can be in:** add a row to the table in [`crates/rw-cli/tests/states.rs`](crates/rw-cli/tests/states.rs). Every row is also held to "RW leaves the repository byte for byte as it found it".
+- **Every fix lands with the case that fails without it.**
 
 ## Tests that pin output
 

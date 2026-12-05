@@ -42,6 +42,10 @@ jobs:
         run: mise run fmt
       - name: clippy, warnings denied
         run: mise run lint
+      # Before the Rust tests, so that the server's tests see the real page
+      # and not the placeholder a build without the app serves.
+      - name: Build the web app
+        run: mise run web:build
       - name: Rust tests (cargo-nextest)
         run: mise run test
       - name: Golden hunk IDs
@@ -50,12 +54,31 @@ jobs:
         run: mise run web:check
       - name: Web tests (Vitest)
         run: mise run web:test
+      - name: Install the browser for the browser tests
+        run: pnpm --filter @review-wrangler/web exec playwright install --with-deps chromium
+      - name: Browser tests (Playwright, against the built rw)
+        run: mise run e2e
       - name: Build rw with the web app embedded
         run: mise run build
       - name: Check that the built rw runs and carries the app
         run: |
           ./target/release/rw --version
           ./target/release/rw doctor --json | grep -q '"detail": "embedded in this binary"'
+
+  oldest-git:
+    # "Testing RW itself" claims identical hunk IDs with the oldest git RW
+    # supports. Debian 12 ships it, so this job runs the corpus there.
+    name: Golden hunk IDs with the oldest supported git
+    runs-on: ubuntu-latest
+    container: rust:1.100.1-bookworm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check that this is the oldest supported git
+        run: git --version | tee /dev/stderr | grep -q '^git version 2\.39\.'
+      - name: Golden hunk IDs
+        run: cargo test --locked -p rw-core --test golden
 
   generated:
     name: Generated schema and types are up to date
@@ -89,10 +112,17 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
+          # For a pull request, run the check as the base branch has it, so a
+          # pull request cannot pass by editing the check.
+          check=scripts/dco-check.sh
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git cat-file -e "$BASE:scripts/dco-check.sh" 2>/dev/null; then
+            git show "$BASE:scripts/dco-check.sh" > "$RUNNER_TEMP/dco-check.sh"
+            check="$RUNNER_TEMP/dco-check.sh"
+          fi
           # A first push has no "before" commit, and a force-push may name one
           # that no longer exists; check the whole history in those cases.
           if [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
-            scripts/dco-check.sh "$BASE..$HEAD"
+            bash "$check" "$BASE..$HEAD"
           else
-            scripts/dco-check.sh "$HEAD"
+            bash "$check" "$HEAD"
           fi

@@ -1,0 +1,116 @@
+{
+  "subject": {
+    "kind": "range",
+    "base": {
+      "id": "ea517b844560237b69f17c8287ae3ae174a9d4f4",
+      "kind": "commit",
+      "tree": "e86df8fcb186f1cfc0179d457d4de094f9975e59"
+    },
+    "head": {
+      "id": "ab0c82c2e95e2b483b9d5f45b2cedb2d9b89b0d6",
+      "kind": "commit",
+      "tree": "0f0de56ab6e53cbca7eb980ee9f9c5210c5e4dc7",
+      "name": "fixture-head"
+    }
+  },
+  "hunkFormat": "h1",
+  "files": [
+    {
+      "status": "modified",
+      "oldPath": "huge.dat",
+      "newPath": "huge.dat",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "ac790413e2d7a26c3767e78c57bb28716686eebc",
+      "newBlob": "0be373cdc3fd625fd8dfbc71c7a5c71bec5362e9",
+      "binary": false,
+      "tooLarge": true,
+      "hunks": [
+        {
+          "id": "h1_36bdb9f1cf000a5c5652c331ad884f6b",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 0,
+          "newLines": 0,
+          "removed": 0,
+          "added": 0,
+          "lines": []
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "limit.txt",
+      "newPath": "limit.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "521d0c7680d5673665d6d2c7ec8e9c53a2430d03",
+      "newBlob": "9891617b67b6e1abff08f0adfd0acae8c0d81951",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_dbb7775b7799d193955e1c5ab588fe09",
+          "oldStart": 499997,
+          "oldLines": 4,
+          "newStart": 499997,
+          "newLines": 4,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 499997,
+              "newLine": 499997,
+              "text": "499997\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 499998,
+              "newLine": 499998,
+              "text": "499998\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 499999,
+              "newLine": 499999,
+              "text": "499999\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 500000,
+              "text": "500000\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 500000,
+              "text": "the last line, changed\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "long.txt",
+      "newPath": "long.txt",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "521d0c7680d5673665d6d2c7ec8e9c53a2430d03",
+      "newBlob": "15325339a1a79f0f8b4df2a03a7008aee33a05ba",
+      "binary": false,
+      "tooLarge": true,
+      "hunks": [
+        {
+          "id": "h1_7bf2f03b3b8cb0639224252d4da48d3c",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 0,
+          "newLines": 0,
+          "removed": 0,
+          "added": 0,
+          "lines": []
+        }
+      ]
+    }
+  ]
+}

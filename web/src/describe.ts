@@ -82,6 +82,7 @@ export function describeNoLines(file: FileDiff): string {
   if (isSubmodule) return `Submodule added at commit ${short(file.newBlob ?? '')}`
   if (wasSubmodule) return `Submodule removed; it was at commit ${short(file.oldBlob ?? '')}`
   if (file.binary) return 'Binary file'
+  if (file.tooLarge) return 'Too large to diff line by line: over 500,000 lines or 50 MiB'
   const modeChanged = file.oldMode != null && file.newMode != null && file.oldMode !== file.newMode
   switch (file.status) {
     case 'renamed':

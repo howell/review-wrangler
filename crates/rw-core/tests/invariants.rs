@@ -105,7 +105,7 @@ fn changes_between(base: &Tree, head: &Tree) -> Vec<FileChange> {
         })
         .collect();
     entries.sort_by(|a, b| a.path.cmp(&b.path));
-    changes_from_entries(&entries, &blobs)
+    changes_from_entries(&entries, &blobs.into())
 }
 
 /// The one file change between an old and a new version of a file.

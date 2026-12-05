@@ -140,6 +140,7 @@ export interface FileDiff {
   newBlob?: string
   pathLossy?: boolean
   binary?: boolean
+  tooLarge?: boolean
   similarity?: number
   hunks: Hunk[]
 }

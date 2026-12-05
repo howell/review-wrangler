@@ -66,6 +66,9 @@ for (const testCase of await corpus()) {
             if (commit) expect(section.text, `${name} shows the submodule's commit`).toContain(commit.slice(0, 7))
           }
         }
+        if (file.tooLarge) {
+          expect(section.text, `${name} says it is too large to diff`).toContain('Too large to diff line by line')
+        }
         if (file.pathLossy) {
           expect(section.text, `${name} says its name is not exact`).toContain('not valid UTF-8')
         }

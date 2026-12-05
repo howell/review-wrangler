@@ -317,6 +317,10 @@
         },
         "status": {
           "$ref": "#/$defs/FileStatus"
+        },
+        "tooLarge": {
+          "description": "True when either side is too large to diff line by line: over 50 MiB,\nor text of more than 500,000 lines. Such a file has one hunk with no\nlines, as a binary file does.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -506,6 +510,10 @@
         },
         "status": {
           "$ref": "#/$defs/FileStatus"
+        },
+        "tooLarge": {
+          "description": "True when the file is too large to diff line by line.",
+          "type": "boolean"
         }
       },
       "required": [

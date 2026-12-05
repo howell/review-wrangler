@@ -134,6 +134,11 @@ pub struct FileDiff {
     pub similarity: Option<u8>,
     /// Whether either side is binary. A binary file has one hunk with no lines.
     pub binary: bool,
+    /// True when either side is too large to diff line by line: over 50 MiB,
+    /// or text of more than 500,000 lines. Such a file has one hunk with no
+    /// lines, as a binary file does.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub too_large: bool,
     /// The file's hunks, in order. Never empty: a change with no changed lines,
     /// such as a pure rename, has one hunk with no lines. A change of mode is
     /// a hunk of its own, with no lines, after the others.
@@ -245,6 +250,9 @@ pub struct HunkSummary {
     #[serde(default, skip_serializing_if = "is_false")]
     pub path_lossy: bool,
     pub binary: bool,
+    /// True when the file is too large to diff line by line.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub too_large: bool,
     pub old_start: u32,
     pub old_lines: u32,
     pub new_start: u32,
@@ -270,6 +278,7 @@ impl SubjectDiff {
                     new_path: file.new_path.clone(),
                     path_lossy: file.path_lossy,
                     binary: file.binary,
+                    too_large: file.too_large,
                     old_start: hunk.old_start,
                     old_lines: hunk.old_lines,
                     new_start: hunk.new_start,

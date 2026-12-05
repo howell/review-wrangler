@@ -34,6 +34,9 @@ test('says why a file has no lines to show', () => {
     ...overrides,
   })
   expect(describeNoLines(file({ binary: true }))).toBe('Binary file')
+  expect(describeNoLines(file({ tooLarge: true }))).toBe(
+    'Too large to diff line by line: over 500,000 lines or 50 MiB',
+  )
   expect(describeNoLines(file({ status: 'renamed' }))).toBe('Renamed without changes')
   expect(describeNoLines(file({ status: 'copied' }))).toBe('Copied without changes')
   expect(describeNoLines(file({ status: 'added', oldMode: null }))).toBe('Empty file added')

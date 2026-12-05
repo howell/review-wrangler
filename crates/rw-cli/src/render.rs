@@ -188,6 +188,9 @@ fn why_no_lines(change: &FileChange) -> &'static str {
     if change.binary {
         return "binary file";
     }
+    if change.too_large {
+        return "too large to diff";
+    }
     match (change.status, &change.old, &change.new) {
         (FileStatus::Renamed, _, _) => "renamed without changes",
         (FileStatus::Copied, _, _) => "copied without changes",

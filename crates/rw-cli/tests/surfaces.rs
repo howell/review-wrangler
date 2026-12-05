@@ -120,6 +120,18 @@ fn text_output_shows_every_hunk_and_line_of_the_json() {
         for file in json["files"].as_array().expect("files") {
             for hunk in file["hunks"].as_array().expect("hunks") {
                 let id = hunk["id"].as_str().expect("an ID");
+                // A file too large to diff says so where its hunk is printed.
+                if file["tooLarge"] == true
+                    && hunk.get("modeChange").is_none()
+                    && !diff
+                        .lines()
+                        .any(|line| line.contains(id) && line.ends_with("(too large to diff)"))
+                {
+                    failures.push(format!(
+                        "{}: rw diff does not say hunk {id} is of a file too large to diff",
+                        case.name
+                    ));
+                }
                 if diff.matches(id).count() != 1 || list.matches(id).count() != 1 {
                     failures.push(format!("{}: hunk {id} is not printed exactly once", case.name));
                 }

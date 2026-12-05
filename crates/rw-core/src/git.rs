@@ -421,12 +421,12 @@ impl Git {
         })
     }
 
-    /// Starts a reader for object contents. One `git cat-file --batch` process
-    /// serves every read.
+    /// Starts a reader for objects. One `git cat-file --batch-command` process
+    /// serves every question: an object's size alone, or its content.
     pub fn objects(&self) -> Result<ObjectReader> {
         let mut child = self
             .command()
-            .args(["cat-file", "--batch"])
+            .args(["cat-file", "--batch-command"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -438,7 +438,7 @@ impl Git {
     }
 }
 
-/// Reads blobs through one long-lived `git cat-file --batch` process.
+/// Reads blobs through one long-lived `git cat-file --batch-command` process.
 #[derive(Debug)]
 pub struct ObjectReader {
     child: Child,
@@ -447,34 +447,47 @@ pub struct ObjectReader {
 }
 
 impl ObjectReader {
-    /// The content of a blob.
-    pub fn blob(&mut self, id: &str) -> Result<Vec<u8>> {
+    /// Sends one command and reads the line that answers it: `<id> <type>
+    /// <size>`, or `<id> missing`. Returns the size of a blob.
+    fn ask(&mut self, command: &str, id: &str) -> Result<u64> {
         let unexpected = |detail: String| Error::UnexpectedGitOutput {
-            command: "cat-file --batch".into(),
+            command: "cat-file --batch-command".into(),
             detail,
         };
-        let io = |e| Error::io("cannot talk to `git cat-file --batch`", e);
+        let io = |e| Error::io("cannot talk to `git cat-file --batch-command`", e);
 
         let stdin = self.stdin.as_mut().expect("stdin is open until drop");
-        stdin.write_all(id.as_bytes()).map_err(io)?;
-        stdin.write_all(b"\n").map_err(io)?;
+        stdin.write_all(format!("{command} {id}\n").as_bytes()).map_err(io)?;
         stdin.flush().map_err(io)?;
 
         let mut header = String::new();
         self.stdout.read_line(&mut header).map_err(io)?;
         let fields: Vec<&str> = header.split_whitespace().collect();
         match fields.as_slice() {
-            [_, "blob", size] => {
-                let size: usize = size.parse().map_err(|_| unexpected(header.clone()))?;
-                let mut content = vec![0; size];
-                self.stdout.read_exact(&mut content).map_err(io)?;
-                let mut newline = [0; 1];
-                self.stdout.read_exact(&mut newline).map_err(io)?;
-                Ok(content)
-            }
+            [_, "blob", size] => size.parse().map_err(|_| unexpected(header.clone())),
             [_, "missing"] => Err(Error::MissingObject { id: id.to_owned() }),
             _ => Err(unexpected(format!("for object {id}: {}", header.trim_end()))),
         }
+    }
+
+    /// The size of a blob in bytes, without reading it.
+    pub fn size(&mut self, id: &str) -> Result<u64> {
+        self.ask("info", id)
+    }
+
+    /// The content of a blob.
+    pub fn blob(&mut self, id: &str) -> Result<Vec<u8>> {
+        let io = |e| Error::io("cannot talk to `git cat-file --batch-command`", e);
+        let size = self.ask("contents", id)?;
+        let size = usize::try_from(size).map_err(|_| Error::UnexpectedGitOutput {
+            command: "cat-file --batch-command".into(),
+            detail: format!("object {id} is {size} bytes, more than this machine can hold"),
+        })?;
+        let mut content = vec![0; size];
+        self.stdout.read_exact(&mut content).map_err(io)?;
+        let mut newline = [0; 1];
+        self.stdout.read_exact(&mut newline).map_err(io)?;
+        Ok(content)
     }
 }
 

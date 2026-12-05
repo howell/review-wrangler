@@ -93,12 +93,13 @@ fn name(change: &FileChange) -> String {
     side.map_or_else(String::new, |side| String::from_utf8_lossy(&side.path).into_owned())
 }
 
-/// Whether a change has content RW diffs line by line: not binary, not a submodule.
+/// Whether a change has content RW diffs line by line: not binary, not too
+/// large, not a submodule.
 fn is_text(change: &FileChange) -> bool {
     let gitlink = |side: &Option<rw_core::diff::FileSide>| {
         side.as_ref().is_some_and(|side| side.mode == MODE_GITLINK)
     };
-    !change.binary && !gitlink(&change.old) && !gitlink(&change.new)
+    !change.binary && !change.too_large && !gitlink(&change.old) && !gitlink(&change.new)
 }
 
 /// Runs git in a repository and returns its raw standard output.

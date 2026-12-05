@@ -17,6 +17,13 @@ pub const MERGE_DISTANCE: u32 = 2 * CONTEXT_LINES;
 /// A file is binary when a NUL byte appears in this many leading bytes, as in git.
 pub const BINARY_SNIFF_LEN: usize = 8000;
 
+/// A file with more bytes than this on either side is not diffed line by line,
+/// and is not read at all: 50 MiB.
+pub const MAX_DIFF_BYTES: u64 = 50 * 1024 * 1024;
+
+/// A file with more lines than this on either side is not diffed line by line.
+pub const MAX_DIFF_LINES: usize = 500_000;
+
 /// One hunk of a text diff, before it has an ID.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextHunk<'a> {
@@ -45,6 +52,11 @@ pub struct TextLine<'a> {
 /// Whether content is binary: a NUL byte in its first [`BINARY_SNIFF_LEN`] bytes.
 pub fn is_binary(content: &[u8]) -> bool {
     content[..content.len().min(BINARY_SNIFF_LEN)].contains(&0)
+}
+
+/// Whether content has more lines than RW diffs: over [`MAX_DIFF_LINES`].
+pub fn has_too_many_lines(content: &[u8]) -> bool {
+    split_lines(content).nth(MAX_DIFF_LINES).is_some()
 }
 
 /// Splits content into lines. Each line keeps its `\n`; the last line has none
@@ -322,6 +334,16 @@ mod tests {
             took < std::time::Duration::from_secs(10),
             "diffing 60,000 repeated lines took {took:?}"
         );
+    }
+
+    #[test]
+    fn the_line_limit_is_500_000_lines_and_a_last_line_without_a_newline_counts() {
+        let at_the_limit = "x\n".repeat(MAX_DIFF_LINES);
+        assert!(!has_too_many_lines(at_the_limit.as_bytes()));
+        assert!(has_too_many_lines(format!("{at_the_limit}x\n").as_bytes()));
+        assert!(has_too_many_lines(format!("{at_the_limit}x").as_bytes()));
+        assert!(!has_too_many_lines(b""));
+        assert_eq!(MAX_DIFF_BYTES, 52_428_800);
     }
 
     #[test]

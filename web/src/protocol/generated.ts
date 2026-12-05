@@ -355,6 +355,12 @@ export interface FileDiff {
    */
   similarity?: number | null
   status: FileStatus
+  /**
+   * True when either side is too large to diff line by line: over 50 MiB,
+   * or text of more than 500,000 lines. Such a file has one hunk with no
+   * lines, as a binary file does.
+   */
+  tooLarge?: boolean
 }
 /**
  * One block of changed lines in one file, with the context around it.
@@ -425,6 +431,10 @@ export interface HunkSummary {
   pathLossy?: boolean
   removed: number
   status: FileStatus
+  /**
+   * True when the file is too large to diff line by line.
+   */
+  tooLarge?: boolean
 }
 /**
  * One node of a map.

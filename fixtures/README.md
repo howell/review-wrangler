@@ -13,6 +13,7 @@ Each directory has a `build.sh`. It takes a destination directory and builds the
 | `whitespace` | Indentation, tabs, trailing spaces and blank lines: whitespace is never ignored |
 | `boundaries` | Hunk merging at 6 and 7 lines; empty files, mode changes, a symbolic link, text that is not UTF-8 |
 | `hostile` | Content and names chosen to make a diff show something other than the change: code hidden after a thousand spaces, escape sequences, bidirectional controls, invisible characters, names that are not UTF-8, and changes of mode and type |
+| `large` | Files at and past the size limit: 500,001 lines, exactly 500,000 lines, and one byte over 50 MiB |
 | `worktree` | Uncommitted, staged, untracked and ignored files, for the working-tree subject |
 | `subjects` | A branch, a range and a pull request, for subject resolution |
 

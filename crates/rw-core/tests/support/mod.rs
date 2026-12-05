@@ -80,6 +80,27 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
+/// Runs git in a directory and returns its standard output, trimmed, or what
+/// git said went wrong.
+pub fn try_git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let mut git = Command::new("git");
+    git.arg("-C").arg(dir).args(args);
+    let output = without_git_environment(&mut git)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .output()
+        .map_err(|error| format!("cannot run git: {error}"))?;
+    if output.status.success() {
+        Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    } else {
+        Err(format!(
+            "git {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
+}
+
 /// One case of the corpus in `fixtures/corpus.json`: a subject in a fixture's
 /// repository. Every surface's tests run over the same list, so adding a case
 /// there adds it everywhere (Testing RW itself → Harnesses).

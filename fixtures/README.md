@@ -18,8 +18,6 @@ Each directory has a `build.sh`. It takes a destination directory and builds the
 
 Tagged fixtures mark their two revisions with the tags `fixture-base` and `fixture-head`.
 
-## Golden files
-
 ## The corpus
 
 [`corpus.json`](corpus.json) lists every case: a fixture, the repository inside it and a subject. Each surface's tests run over that one list, so a case added there is checked everywhere:
@@ -31,6 +29,26 @@ Tagged fixtures mark their two revisions with the tags `fixture-base` and `fixtu
 | Text (`rw diff`, `rw hunks`) | `crates/rw-cli/tests/surfaces.rs` | The JSON, line for line; and nothing a terminal would obey gets through |
 | RPC | `crates/rw-cli/tests/serve.rs` | The JSON |
 | The page, in a browser | `web/e2e/corpus.spec.ts` | The JSON, row for row, and every fact the JSON states about a file |
+
+## Real pull requests
+
+`real/manifest.json` lists pull requests pinned from other open-source projects, with why each was chosen. Their commits are kept in a mirror repository, <https://github.com/howell/review-wrangler-corpus>, under tags named `<project>/<pull request>/base`, `/head` and `/push-<n>`.
+
+| Command | Does |
+| --- | --- |
+| `mise run corpus:fetch` | Downloads the mirror into `target/corpus/` (about 100 MB). Without it the tests that need it say so and are skipped; CI requires it. |
+| `mise run test`, `mise run e2e` | Run the cases marked `smoke`, once the mirror is downloaded |
+| `mise run corpus` | Runs every case, with the earlier pushes of each |
+
+A real pull request has no expected output to compare with. Each one is held to the second opinions (`crates/rw-core/tests/real_corpus.rs`) and, for the smoke cases, to the page agreeing with the JSON (`web/e2e/real.spec.ts`). The manifest records only its hunk count and one digest of its hunk IDs.
+
+To add a pull request from a project already listed:
+
+1. `node scripts/corpus-add.mjs <project> <number> --why "<what it adds to the corpus>"`. It reads the pull request from GitHub with `gh`, fetches its commits into your local copy of the mirror and adds a case to the manifest.
+2. `RW_UPDATE_CORPUS=1 mise run corpus` fills in the new case's hunk count and digest. It does not touch the cases that already have them.
+3. The new tags have to reach the mirror before CI can pass, which needs write access to it: `git -C target/corpus/mirror.git push <mirror> --tags`.
+
+A new project needs an entry under `projects` first. Use only projects under a permissive licence, and add them to the mirror's README. GitHub Actions is switched off on the mirror, so that the projects' own workflows do not run there.
 
 ## Golden files
 

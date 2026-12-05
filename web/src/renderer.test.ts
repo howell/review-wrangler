@@ -1,6 +1,6 @@
 // The renderer must draw exactly RW's hunks (D-12). These tests hand every
 // golden diff in fixtures/ to the renderer's parser and compare hunk by hunk.
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { showHidden, splitTerminator } from './display.ts'
@@ -12,7 +12,8 @@ import { toRendererDiff } from './renderer.ts'
 const fixtures = `${resolve(process.cwd(), '../fixtures')}/`
 
 const goldens = readdirSync(fixtures, { withFileTypes: true })
-  .filter((entry) => entry.isDirectory())
+  // Only the scripted fixtures have golden files; `real/` holds a manifest.
+  .filter((entry) => entry.isDirectory() && existsSync(`${fixtures}${entry.name}/golden/`))
   .flatMap((entry) => {
     const directory = `${fixtures}${entry.name}/golden/`
     return readdirSync(directory).map((name) => ({

@@ -51,6 +51,7 @@ The Bible's "Testing RW itself" says how RW is tested. In short: correctness res
 | --- | --- |
 | A change RW must diff or display correctly | A scenario to a fixture's `build.sh`, or a new fixture and a line in `fixtures/corpus.json`. Every surface's tests then run over it: JSON, text, RPC and the page in a browser. |
 | A state a repository can be in | A row to the table in `crates/rw-cli/tests/states.rs` |
+| A kind of change the fixtures lack and a real project has | A real pull request, pinned in `fixtures/real/manifest.json` (see `fixtures/README.md`) |
 | A rule that holds for any input | An invariant: state it in the Bible, then check it in `crates/rw-core/tests/invariants.rs` or `web/src/invariants.test.ts` |
 
 - **Every fix lands with the case that fails without it.**

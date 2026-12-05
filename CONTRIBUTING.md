@@ -70,6 +70,8 @@ mise run build         # web app, then the rw binary with the app embedded
 
 If you have Chrome installed you can skip the download and set `RW_E2E_CHANNEL=chrome` instead, for example in a `mise.local.toml`.
 
+Some tests run RW over real pull requests from other projects. `mise run corpus:fetch` downloads them (about 100 MB, once). Without it those tests say so and are skipped; CI runs them.
+
 ## Before each commit
 
 ```sh

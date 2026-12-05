@@ -77,6 +77,16 @@ run = [
 description = "Download the browser the browser tests use (once). Or set RW_E2E_CHANNEL=chrome to use an installed Chrome"
 run = "pnpm --filter @review-wrangler/web exec playwright install chromium"
 
+[tasks."corpus:fetch"]
+description = "Download the corpus of real pull requests into target/corpus (about 100 MB, once)"
+run = "scripts/corpus-fetch.sh"
+
+[tasks.corpus]
+description = "Run RW over every real pull request in the corpus, earlier pushes included"
+depends = ["corpus:fetch"]
+env = { RW_CORPUS_REQUIRED = "1", RW_CORPUS_TIER = "full" }
+run = "cargo nextest run --locked -p rw-core --test real_corpus"
+
 [tasks.build]
 description = "Build the web app, then the rw binary with the app embedded"
 depends = ["web:build"]

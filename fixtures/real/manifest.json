@@ -1,0 +1,494 @@
+{
+  "mirror": "https://github.com/howell/review-wrangler-corpus.git",
+  "projects": {
+    "bat": {
+      "upstream": "sharkdp/bat",
+      "license": "MIT OR Apache-2.0"
+    },
+    "changesets": {
+      "upstream": "changesets/changesets",
+      "license": "MIT"
+    },
+    "connect-es": {
+      "upstream": "connectrpc/connect-es",
+      "license": "Apache-2.0"
+    },
+    "go-yaml": {
+      "upstream": "yaml/go-yaml",
+      "license": "Apache-2.0 (some files MIT)"
+    },
+    "rustup": {
+      "upstream": "rust-lang/rustup",
+      "license": "MIT OR Apache-2.0"
+    },
+    "trio": {
+      "upstream": "python-trio/trio",
+      "license": "MIT OR Apache-2.0"
+    },
+    "vscode-eslint": {
+      "upstream": "microsoft/vscode-eslint",
+      "license": "MIT"
+    }
+  },
+  "cases": [
+    {
+      "project": "bat",
+      "pr": 3024,
+      "base": "a006457a724e6f395676b8a45386c34625324baf",
+      "head": "e7ef7d0a890d441df0f152834331dbec1b09fb59",
+      "pushes": [
+        "01342dfa56a64975db8f324030382c829e32151d"
+      ],
+      "why": "a one-line submodule bump that caused a regression, reverted by #3476",
+      "tier": "full",
+      "hunks": 1,
+      "digest": "bd9de8f06c2d5f6a9aa87f7cadafa3f4"
+    },
+    {
+      "project": "bat",
+      "pr": 3476,
+      "base": "70ec3fc24e46cae8f0054a03f92ecfd53c7b98d6",
+      "head": "961f367ca8c8cad7f73aac10fa3b7fbd058eb9c4",
+      "pushes": [
+        "f94758c22aca02764e67fbd418b4326c34989c27"
+      ],
+      "why": "the revert of #3024",
+      "tier": "full",
+      "hunks": 6,
+      "digest": "c8d300a8cc054cf028679d29bcac90d3"
+    },
+    {
+      "project": "bat",
+      "pr": 3517,
+      "base": "eb2a8e29c7681d1e371ff8eda4512e7c101c2a2d",
+      "head": "4db185834b97f513346dec02029a7e9a4dc8c33f",
+      "pushes": [
+        "d49d8d80ac335b29aeaedb4952ca49af55bd34c4",
+        "ef043807fc4d21eee0444a07c3bae8dfb5a635e5",
+        "5e64f9d2af6f9caf6d879b4dbc144173919a4f70"
+      ],
+      "why": "5 force-pushes after review",
+      "tier": "full",
+      "hunks": 13,
+      "digest": "95087227158d57cba01b3a4c0fdbc1b5"
+    },
+    {
+      "project": "bat",
+      "pr": 3576,
+      "base": "a1e7c0ab4ae87d388e2f2922a25f15b4ca5f62de",
+      "head": "7a9c6e0de5462033388ccde710ae48a02d20ef18",
+      "pushes": [],
+      "why": "13 commits, 9 of them after review",
+      "tier": "full",
+      "hunks": 14,
+      "digest": "1ae0d70ff4caad5093d97a6692faaad2"
+    },
+    {
+      "project": "bat",
+      "pr": 4094,
+      "base": "b47e68656328d277f3521bc137f963101f55c913",
+      "head": "ed4cb7e2e93916760a8f9822a541d98d0066c5d3",
+      "pushes": [],
+      "why": "adds a submodule",
+      "tier": "full",
+      "hunks": 7,
+      "digest": "94d81c2c8c421041e06e7f2307d769a6"
+    },
+    {
+      "project": "bat",
+      "pr": 4135,
+      "base": "836e3e5676b60aa490beea07e23948ea3cbe6a90",
+      "head": "5b16eaa8d380a599e1dd91dc7e037277372f1c6f",
+      "pushes": [],
+      "why": "three binary assets, a submodule pointer and a lockfile in one change",
+      "tier": "smoke",
+      "hunks": 14,
+      "digest": "68e9cd7ae12d52613356f510a1893d0b"
+    },
+    {
+      "project": "changesets",
+      "pr": 1977,
+      "base": "f586b99cfec58a496ccff8eb860ccae110e5074e",
+      "head": "e4c022af2a780637d0c3f5ef0584abc1c610ee1f",
+      "pushes": [],
+      "why": "36 commits after review, no force-push",
+      "tier": "full",
+      "hunks": 168,
+      "digest": "cf6741c36e04cc2a8bd37cd663eac015"
+    },
+    {
+      "project": "changesets",
+      "pr": 2190,
+      "base": "1b9687fae5f3c7a837e69f9f0313a177b9e2c4c8",
+      "head": "eb25057506c262ceac1d9417a05d5b325e618818",
+      "pushes": [],
+      "why": "93 pure renames; introduced a regression that #2277 fixed",
+      "tier": "full",
+      "hunks": 140,
+      "digest": "f8027aed8bd8411f89828a1a3e16c301"
+    },
+    {
+      "project": "changesets",
+      "pr": 2277,
+      "base": "a0a4dc650033ea1dc53a9f2f7cbf9b46aaf339bd",
+      "head": "ead294f1c3d8f0c8eda5a0c153cb668d249b906b",
+      "pushes": [],
+      "why": "the fix for the regression #2190 introduced",
+      "tier": "full",
+      "hunks": 3,
+      "digest": "ab505f37eac72f8f656a182c65e0a497"
+    },
+    {
+      "project": "changesets",
+      "pr": 2365,
+      "base": "9a035ec36045aeb6141dd0bbac9ab9e3c69ac0bc",
+      "head": "99fc11846b0112b0ec49aa111980b7838d43c825",
+      "pushes": [
+        "5e115363854ed69ae3af01cf74f5c8dae5c3c192",
+        "d5123d7002d558af1585071d27e82c704b3b2b50",
+        "a9ae2014a7c9464412bc8e6b100b2efaaa53dabd"
+      ],
+      "why": "41 inline comments, 18 outdated threads",
+      "tier": "full",
+      "hunks": 59,
+      "digest": "e7cb749705dc2431026809cfe3c267ef"
+    },
+    {
+      "project": "changesets",
+      "pr": 2366,
+      "base": "2f6995d5bbd3b1572d7a6cd897d2229bfc1ce8c1",
+      "head": "406436395854fffc7286b94c744acb1739048409",
+      "pushes": [
+        "09e2cc23d4a61fee8a5aae9ea5b365d83fc2e58f"
+      ],
+      "why": "52 renames",
+      "tier": "smoke",
+      "hunks": 79,
+      "digest": "3b744f1f37b47937068144e6064a1240"
+    },
+    {
+      "project": "connect-es",
+      "pr": 1566,
+      "base": "85666751a75d61441f32883429d7fc622f110ace",
+      "head": "9abf5e7950387d84de24ca5d85efe48bb7a55b07",
+      "pushes": [],
+      "why": "introduced an HTTP/2 crash that #1845 fixed",
+      "tier": "full",
+      "hunks": 3,
+      "digest": "cb7091684e4a0bca7e475e01f329dcb4"
+    },
+    {
+      "project": "connect-es",
+      "pr": 1634,
+      "base": "bf6b19103f110b4bf61d5d326c2f1443fc2eb155",
+      "head": "b4cb9e9f4eeb2a251b2639c62bdc63f450b7d7c0",
+      "pushes": [],
+      "why": "393 files, more than GitHub's own diff endpoint will return",
+      "tier": "full",
+      "hunks": 393,
+      "digest": "2c9d40266329015d20e3cb55860a1748"
+    },
+    {
+      "project": "connect-es",
+      "pr": 1730,
+      "base": "a8e1588580840068631e10b02d4ab9012d88c740",
+      "head": "45d5b2d826e2b05b82b4885aaa89a655f4203296",
+      "pushes": [
+        "b66308b3aaf5f0513815bbe0d59de9103e38cc26",
+        "d9b43336e894fb852f900a374792ea72fc1d0fca"
+      ],
+      "why": "a test-runner migration that left assertions unable to fail, fixed by #1827",
+      "tier": "full",
+      "hunks": 559,
+      "digest": "da11146e3061a824b3da7d12464ef730"
+    },
+    {
+      "project": "connect-es",
+      "pr": 1827,
+      "base": "96bb8be1ec2b7700116c9961c33e585d05aa9cda",
+      "head": "87e33a1c21df5305e3ca5841d164abe8119ee7f7",
+      "pushes": [],
+      "why": "the fix for the assertions #1730 left unable to fail",
+      "tier": "full",
+      "hunks": 18,
+      "digest": "272cc4c327d26659f3a467d2b0d34e0f"
+    },
+    {
+      "project": "connect-es",
+      "pr": 1837,
+      "base": "2472905bf6cd47c18d2e610a73bd3593c8a3ce54",
+      "head": "a2c568e7ed9b820891e84da2dc472a23d49db1a5",
+      "pushes": [
+        "aaf7e5567a2f577f9aaeffafd08d403195bfe35f"
+      ],
+      "why": "a small, reviewed change beside files marked as generated",
+      "tier": "smoke",
+      "hunks": 7,
+      "digest": "b487b017fe32c9eae8acd0777fec9ad4"
+    },
+    {
+      "project": "connect-es",
+      "pr": 1845,
+      "base": "20f06e7235369d3986729e95077083a1ab804684",
+      "head": "ca1d0635bc36814dbdedaa6716b8d401345b93c6",
+      "pushes": [],
+      "why": "the fix for the crash #1566 introduced",
+      "tier": "full",
+      "hunks": 4,
+      "digest": "d6ed6517e3adc6da6629ea66ebec008f"
+    },
+    {
+      "project": "go-yaml",
+      "pr": 198,
+      "base": "4e98f21477348db39cb6673c83d177ae8d4d1f40",
+      "head": "58fd47de53b257088a36bb07b7594664a93729a3",
+      "pushes": [
+        "d88949e9cc860208f670f9adb85ea4bfcc5e9d0c",
+        "fb2b3738cccd3a1d0e24cbeea14e45e1ecf79e83",
+        "368744c21d4018104e887ec9faf57270f7d0dfdb"
+      ],
+      "why": "32 force-pushes, 46 outdated threads",
+      "tier": "full",
+      "hunks": 14,
+      "digest": "9f251798fdf27e70bf404085b13c8309"
+    },
+    {
+      "project": "go-yaml",
+      "pr": 212,
+      "base": "8d5043329091380f39ed50b9bacceb73a299c5ad",
+      "head": "52e08e41a7e3429943780c1e98e8ca3395d56c45",
+      "pushes": [
+        "0d5b57f2a29cbf4f3a68b1f834ca7e8b281fe656",
+        "76132d46653c6fb94809e92390054cd0076284a3",
+        "0f441806507cfe64cde1f81f9d6d2e20764341f5"
+      ],
+      "why": "53 inline comments in 75 threads",
+      "tier": "smoke",
+      "hunks": 77,
+      "digest": "61456908787108c266f7ae77fde99fa9"
+    },
+    {
+      "project": "go-yaml",
+      "pr": 240,
+      "base": "9c28ae4271d21a076577b213caa9deffd0af6a01",
+      "head": "38214259cd15bd3f948588f32381191c5b111fa8",
+      "pushes": [
+        "169a764523bf44c29d0206d408bc4cd18ed4edaf",
+        "914b4058a927a21aec91d167b1dc805c8fcb59a9",
+        "645ad0946365982bd981ebca9e2411585115113c"
+      ],
+      "why": "82 files in 51 commits",
+      "tier": "full",
+      "hunks": 143,
+      "digest": "f42a6c2ada8b2f50fad270fec3c364fc"
+    },
+    {
+      "project": "go-yaml",
+      "pr": 279,
+      "base": "a472fc4f55bb4038ddcd0da05cf1cdc1a83ccfed",
+      "head": "6310dc312a212c1142ff2c8420df3ba0d542397d",
+      "pushes": [
+        "6b31645305062bb063b364ac08e611282ff838a4",
+        "42de72567d135eafbbc688e88f4bbabf16299292"
+      ],
+      "why": "72 files, 12,017 lines added and 7,742 removed, files moved and edited",
+      "tier": "full",
+      "hunks": 310,
+      "digest": "371c03e31039195cf25ffda3a3b20770"
+    },
+    {
+      "project": "rustup",
+      "pr": 3238,
+      "base": "f623e4f880b46eb5708a7d25383a6e2edefd2da1",
+      "head": "417371c3c83687bf70aee2a4c1040a5266105902",
+      "pushes": [
+        "c44efee961e62b3dc33a1dd8c02e284867069f76",
+        "316064bf466c5b3889689f326ad42004e0982706"
+      ],
+      "why": "49 exact renames",
+      "tier": "full",
+      "hunks": 66,
+      "digest": "912b58f1d21b65066af72c4def110e41"
+    },
+    {
+      "project": "rustup",
+      "pr": 4807,
+      "base": "5100b80375fade4ee4c7c0714c1132fec28319d9",
+      "head": "7599df820a4e25a3fd23793f897a48a92d71cdcc",
+      "pushes": [
+        "b70c77aa265555a4d6acf08f7937a729f3c6d9fa",
+        "24e40dbc8d9d77d1d6d4326ba92475f111d867df",
+        "faa757dccbaeb37682e5fb57dd4000717e596233"
+      ],
+      "why": "introduced a regression that #5061 fixed",
+      "tier": "full",
+      "hunks": 5,
+      "digest": "f35811332e8119960d5178ca7b78e08a"
+    },
+    {
+      "project": "rustup",
+      "pr": 4861,
+      "base": "9773857c7c0698112f4745b6b5b662a28fb7408c",
+      "head": "561b6dfa443ba6c278568f0fe7ecb4ec8f901692",
+      "pushes": [
+        "64f3d8486d3d6f112c303a90bd22264c5341e4a6",
+        "dac53d8f619f73f5f2137a0e64d6638ef92ca233",
+        "f4e9ffdd3430165b18747cdaa4d8469ceabf24cd"
+      ],
+      "why": "68 inline comments and 69 force-pushes, 29 of them after review began",
+      "tier": "full",
+      "hunks": 23,
+      "digest": "ee9002b297a55867c460e624fb302c46"
+    },
+    {
+      "project": "rustup",
+      "pr": 4927,
+      "base": "8882262eb9f9f6a173e5af8419c1f8e740a03c61",
+      "head": "98974521e4cf7d07057b4efe14584688396609b8",
+      "pushes": [
+        "6da02ead703f548cbb06ae542a6b7164fc349c4d",
+        "2162e8cf04dda7050cb1966ad2901552f1f94511",
+        "a07feb869c5ffb82b00818d50eecad85199a29ff"
+      ],
+      "why": "57 files in 40 commits, rebase-merged",
+      "tier": "full",
+      "hunks": 292,
+      "digest": "a984ecd9d00f890d7a915481403158cd"
+    },
+    {
+      "project": "rustup",
+      "pr": 5061,
+      "base": "e6078616d3ab8b4946394d0b26dc476bfe6e5072",
+      "head": "34330c9ded2c8dce1cc0aac63dbbfbb94674024a",
+      "pushes": [],
+      "why": "the fix for the regression #4807 introduced",
+      "tier": "full",
+      "hunks": 1,
+      "digest": "e1af201d79d4b77efcb67af662560cf3"
+    },
+    {
+      "project": "rustup",
+      "pr": 5077,
+      "base": "bf98b8ca3b488f7a1a1daaf0b4febc4da6a21d94",
+      "head": "779a067c766f862083c8f9541a4c95175c937499",
+      "pushes": [
+        "57193318ea2a4d15a57d5c43b2883dbaf30c0918",
+        "1dcce2901e70cadf413d1e1ae26d6f821f0df5df",
+        "6472278c09321448e531c3fbef5ca01642d7a5ea"
+      ],
+      "why": "21 force-pushes after review, with outdated comment threads",
+      "tier": "smoke",
+      "hunks": 40,
+      "digest": "197ab4574f8cb2a3a1a8883b47c1d7e8"
+    },
+    {
+      "project": "trio",
+      "pr": 2392,
+      "base": "b161fecb3820ad1129a8eb1b458bbfb88df60d6e",
+      "head": "ab092b02e5c8b84be484e9c0c83b0b98ffb4523e",
+      "pushes": [
+        "53f48a2c7f681c5bca960d7d37a3e1cd13ad8839",
+        "67de17bbec64fcc1fba57ea73426f5bcd00466e9",
+        "5d93ed9fde19435e12a17d7ad40a8bea205c1699"
+      ],
+      "why": "introduced deadlocks that #2832 fixed",
+      "tier": "full",
+      "hunks": 24,
+      "digest": "3b6d223d030b6a6378c2aab435452da7"
+    },
+    {
+      "project": "trio",
+      "pr": 2798,
+      "base": "b7d2054c3093a53cb31d25316d0b99c986053a8b",
+      "head": "3b582ca37c09eded4a007a712cf482a72cac5481",
+      "pushes": [
+        "153dc7ec9a33c79c526bd4a92d83c61b70044913",
+        "a76f769b15d6038c3886657abe8132bbf3840142",
+        "a6651cbe6e0f972ce9a4be5ba7ca1050e5687693"
+      ],
+      "why": "137 renames",
+      "tier": "full",
+      "hunks": 156,
+      "digest": "ce44aa517575b7c5ed6e0dabefa26a86"
+    },
+    {
+      "project": "trio",
+      "pr": 2832,
+      "base": "a0c480aebc9f9745cd90838c5776f1a826ff5bb9",
+      "head": "66069acc1abca13fadd4f73e42f3f5abec89e996",
+      "pushes": [
+        "60687e48fbfaf084bda3a6549e34ea5b00e50440"
+      ],
+      "why": "the fix for the deadlocks #2392 introduced",
+      "tier": "full",
+      "hunks": 3,
+      "digest": "44a688803840bf4e6269f3c2d8a50f7b"
+    },
+    {
+      "project": "trio",
+      "pr": 3337,
+      "base": "b1782510594ba8d8413c314d6fed8c3c62860bbe",
+      "head": "4a976848cdf0d0667be15e28cb2df28b065694f0",
+      "pushes": [],
+      "why": "19 commits after review, squash-merged",
+      "tier": "full",
+      "hunks": 81,
+      "digest": "4ae95ede54478ffcbc5865242d3101da"
+    },
+    {
+      "project": "trio",
+      "pr": 3384,
+      "base": "4a9c6db4dd1a30bda74a08cf1e9a24c4777d9471",
+      "head": "21250b16b52826ca1b6a38a8f08ecd40974c2c22",
+      "pushes": [],
+      "why": "edits generated files",
+      "tier": "smoke",
+      "hunks": 11,
+      "digest": "7a8181fb4f35d97a7158a8b9118e2c57"
+    },
+    {
+      "project": "trio",
+      "pr": 3465,
+      "base": "865b7fc495320726fafd943de4982b97ffe340b7",
+      "head": "cbfea1170cc50adb6a9f769209aca1b2b8e73280",
+      "pushes": [],
+      "why": "5 of 6 comment threads outdated; merged with a merge commit",
+      "tier": "full",
+      "hunks": 5,
+      "digest": "e5f435e53306389c234f23b8d8f0e5b4"
+    },
+    {
+      "project": "vscode-eslint",
+      "pr": 2179,
+      "base": "a696165888f34a77291c9f2ab12ac738497a7747",
+      "head": "3d7a60ff06d471051e9ded606c034772ffdcdf13",
+      "pushes": [],
+      "why": "a README with mixed CRLF and LF endings",
+      "tier": "smoke",
+      "hunks": 1,
+      "digest": "5b96f52f6ff041ad522522e3b056e43c"
+    },
+    {
+      "project": "vscode-eslint",
+      "pr": 2227,
+      "base": "a4e54ba1dab495f90b0cb9dae6dda90de71fa1dc",
+      "head": "a4bb1bdd78b79dd5a8d2434df9a776e1327e3bcf",
+      "pushes": [],
+      "why": "changes files with CRLF endings",
+      "tier": "full",
+      "hunks": 17,
+      "digest": "730516579f00e1fce56bdd14ea712f1e"
+    },
+    {
+      "project": "vscode-eslint",
+      "pr": 2248,
+      "base": "91d7a8e0951833ebc4d6f9b78913e74fed2d7398",
+      "head": "7364b538a1b57fece804447d85c70157c58ba10d",
+      "pushes": [],
+      "why": "24 commits after review, in a source file with CRLF endings",
+      "tier": "full",
+      "hunks": 21,
+      "digest": "98dbc93993f6b516a6ef48b197901cc5"
+    }
+  ]
+}

@@ -673,10 +673,14 @@
     },
     "MapSubject": {
       "additionalProperties": true,
-      "description": "The revisions a map describes.",
+      "description": "The change a map describes.\n\nA map belongs to a pair of trees (D-18): hunk IDs depend on nothing else, so\nRW checks a map against the two trees and files it under them. The\nrevisions are kept for the record.",
       "properties": {
         "base": {
-          "description": "The base revision's ID.",
+          "description": "The base revision its author wrote the map against.",
+          "type": "string"
+        },
+        "baseTree": {
+          "description": "The ID of the base tree.",
           "type": "string"
         },
         "forge": {
@@ -686,7 +690,11 @@
           ]
         },
         "head": {
-          "description": "The head revision's ID.",
+          "description": "The head revision its author wrote the map against.",
+          "type": "string"
+        },
+        "headTree": {
+          "description": "The ID of the head tree.",
           "type": "string"
         },
         "pr": {
@@ -699,6 +707,8 @@
         }
       },
       "required": [
+        "baseTree",
+        "headTree",
         "base",
         "head"
       ],

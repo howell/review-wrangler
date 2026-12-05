@@ -4,13 +4,13 @@ Sam Caldwell · December 2, 2026 · exported from claude.ai on December 3, 2026
 
 ## Summary
 
-RW will be built in ten milestones, ordered so that RW reviews its own branches from week 3 and its own GitHub pull requests from week 8. The shortcut that makes this possible: the first maps are drafted by the coding agent that wrote the change, following RW's published map format. RW needs no model integration of its own to start. It verifies those maps, renders them and records what you have read. RW's own synthesis engine comes later, once dogfooding has shown what a good map needs. A person can write or edit a map too, and RW checks it the same way, so RW is useful with no model at all.
+RW will be built in ten milestones, ordered so that RW reviews its own branches from week 3 and its own GitHub pull requests from week 9. The shortcut that makes this possible: the first maps are drafted by the coding agent that wrote the change, following RW's published map format. RW needs no model integration of its own to start. It verifies those maps, renders them and records what you have read. RW's own synthesis engine comes later, once dogfooding has shown what a good map needs. A person can write or edit a map too, and RW checks it the same way, so RW is useful with no model at all.
 
 - **What RW is:** a local-first, open-source review workbench. It turns a change into a map you zoom through, from a bird's-eye summary down to source. It tracks exactly which changed lines you have read, across pushes and rebases. Plugins can add their own kinds of snippet, such as tickets, designs or error reports, next to the code they concern.
 - **What RW is not:** an AI reviewer. It doesn't hunt for bugs itself. It organizes, explains, runs tests, and imports findings from tools that do hunt for bugs.
 - **First users:** open-source maintainers, and developers reviewing their own coding agents' changes. Users bring their own model keys or agent, or use neither and write maps by hand.
 - **Shape of the system:** a Rust core and CLI shipped as one binary, a TypeScript web UI served locally, a public JSON map format, and snippet plugins that run as MCP servers.
-- **Dogfood gates:** local review of RW's own branches at M1 (week 3); the agent loop with reviewer brains at M2 (week 6); RW's own GitHub PRs reviewed and commented on through RW at M3 (week 8); snippets from installed plugins in RW's own reviews at M6 (week 17).
+- **Dogfood gates:** local review of RW's own branches at M1 (week 3); the agent loop with reviewer brains at M2 (week 7); RW's own GitHub PRs reviewed and commented on through RW at M3 (week 9); snippets from installed plugins in RW's own reviews at M6 (week 17).
 
 This document is the source of truth for RW's design. When a decision changes, edit its entry under Design decisions rather than adding a note elsewhere. The analysis behind it, with full sources, is in [the research and architecture analysis](research-and-architecture.md).
 
@@ -68,12 +68,15 @@ These terms have one meaning throughout RW's code, docs and UI.
 | Coverage ledger | The record proving every hunk sits in exactly one leaf chapter or in Unmapped. |
 | Citation | A link from a sentence in the map to the lines it describes. A citation that doesn't resolve fails validation. |
 | Draft map | A map its author hands to RW: written by a person, by a coding agent, or by both. RW verifies it like any other claim. |
-| Starting map | The map RW computes from the diff alone when nobody has written one. In M1 every hunk is in Unmapped; from M4 the deterministic pre-pass adds the groups it finds. |
+| Starting map | The map RW computes from the diff alone when nobody has written one. In M1 every hunk is in Unmapped; from M2 the deterministic pre-pass adds the groups it finds. |
 | Map author | Whoever wrote part of a map: a person, a coding agent, or RW itself. Every map lists its authors. |
-| Canonical map | The single map RW shows for a given head revision: its newest valid revision, whether a person wrote it, an agent drafted it or RW made it. |
-| Map revision | One complete version of a head's map. Editing a map adds a revision and keeps the earlier ones. |
-| Brain | One reviewer's record of what they have accepted on one subject, stored line by line. |
+| Change | One pair of trees, base and head. Hunk IDs depend on nothing else, so a map belongs to a change: it survives an amend or a squash that leaves both trees alone. |
+| Canonical map | The single map RW shows for a given change: the newest valid revision written for its two trees, whether a person wrote it, an agent drafted it or RW made it. |
+| Map revision | One complete version of a change's map. Editing a map adds a revision and keeps the earlier ones. |
+| Snapshot | The working tree recorded as a commit under `refs/rw/`, so that work can be reviewed with a map before it is committed. |
+| Brain | One reviewer's record of what they have accepted on one subject, stored line by line, and hunk by hunk for hunks with no lines. |
 | Accepted line | One added or removed line a reviewer has read at source level, with its file, symbol, context and revisions. |
+| Withdrawn line | A line a reviewer accepted that is no longer part of the change, because its author took it back. RW reports it; it never disappears silently. |
 | Diff of diffs | What RW shows when a line the reviewer accepted was later edited: the old change next to the new one. |
 | Claim | A statement about behavior, taken from the PR text, a linked issue, the map or `.rw/goals.md`, which RW tries to support with evidence. |
 | Evidence | A test result tied to a claim, recorded on both base and head, with its environment and the hunks it covers. |
@@ -90,9 +93,9 @@ These terms have one meaning throughout RW's code, docs and UI.
 ```mermaid
 flowchart TD
   M0["M0 · Foundations · wk 1"] --> M1["M1 · Agent-drafted maps · wk 2–3"]
-  M1 --> D1{{"D1 · Self-review"}} --> M2["M2 · Brains and the agent loop · wk 4–6"]
-  M2 --> D2{{"D2 · Agent loop"}} --> M3["M3 · GitHub PRs · wk 7–8"]
-  M3 --> D3{{"D3 · RW's own PRs"}} --> M4["M4 · RW synthesis · wk 9–11"]
+  M1 --> D1{{"D1 · Self-review"}} --> M2["M2 · Grouping, brains and the agent loop · wk 4–7"]
+  M2 --> D2{{"D2 · Agent loop"}} --> M3["M3 · GitHub PRs · wk 8–9"]
+  M3 --> D3{{"D3 · RW's own PRs"}} --> M4["M4 · RW synthesis · wk 10–11"]
   M4 --> D4{{"D4 · No-draft maps"}} --> M5["M5 · Tests and evidence · wk 12–14"]
   M5 --> D5{{"D5 · Evidence"}} --> M6["M6 · Snippet plugins · wk 15–17"]
   M6 --> D6{{"D6 · Plugins"}} --> M7["M7 · GitLab and public alpha · wk 18–19"]
@@ -100,11 +103,15 @@ flowchart TD
   A -.-> M8["M8 · Depth · after alpha"] -.-> M9["M9 · Team server · later"]
 ```
 
-Read it top to bottom: each milestone leads to its gate, and RW must pass that gate on its own code before the next milestone begins. M8 and M9 have dotted links because their order and timing are still open.
+Read it top to bottom: each milestone leads to its gate, which RW must pass on its own code. The changes a gate counts may be the first changes of the next milestone (see Milestones). M8 and M9 have dotted links because their order and timing are still open.
 
 ## Milestones
 
-Each milestone ends in something RW can do to its own code that it couldn't do before. Work on the next milestone starts only once that milestone's dogfood gate has passed. A gate that fails points at a fix, not at a new feature. Durations are in focused weeks, as stated in the summary. These milestones replace the five phases sketched in the analysis doc.
+Each milestone ends in something RW can do to its own code that it couldn't do before, and in a dogfood gate that proves it. Durations are in focused weeks, as stated in the summary. These milestones replace the five phases sketched in the analysis doc.
+
+**How a gate is counted.** A gate is a number of changes reviewed in the new way, counted by RW's own log (see Dogfooding → Measuring it), not a stretch of calendar time. The first changes of the next milestone may be the ones a gate counts, so a gate is never short of real work to review. A milestone is not done until its gate has passed. A gate that fails stops work on the next milestone until the fix is in, and it points at a fix, not at a new feature. The counts are starting values.
+
+**Every change goes through a pull request** (D-37), edits to this document included.
 
 ### M0 · Foundations (week 1)
 
@@ -123,76 +130,90 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 
 **Deferred:** maps, comments, anything that writes to a forge.
 
+**Follow-up from its review.** An independent review of M0 led to six changes, decided on December 5, 2026. They are made before M1's own work starts, each with its edit to Specifications in the same commit, since each changes what M0 already does:
+
+- **Settings a repository cannot make** (D-10). The repository's `.rw/config.toml` never sets `default_branch`, `remote`, `serve.open` or `serve.port`. Those come only from flags, the environment and the user's own file, and RW reports any it ignored. A checked-out branch can then neither hide its own changes nor move the fetch elsewhere, and the base no longer depends on a file read from the base.
+- **Fresh bases.** A pull request's target branch is fetched with its head, into a ref of RW's own. A branch is compared against whichever of the local default branch and its remote-tracking branch gives the merge base nearer to it; where those two have diverged, the local one, with a note.
+- **RW's own copy of the diff library** (D-12). RW carries imara-diff 0.2.0 in its repository with one upstream fix that no release holds yet: common-line pruning looks back 100 lines, as it was meant to, and not to the start of the file (upstream commit `f02e46a`). Without it a large file of repeated lines takes time that grows with the square of its length. No ID in the golden corpus or the real pull requests changes.
+- **A size limit, part of `h1`.** A file with more than 500,000 lines or 50 MiB on either side is not diffed line by line. It gets one hunk with no lines, labelled as too large, as a binary file does.
+- **Mode changes, an amendment to `h1`.** A change of file mode is its own hunk with no lines, and its ID includes the old and the new mode. A file with edits and a mode change gets its content hunks plus that one, so coverage accounts for the mode change and a reviewer can accept it.
+- **Numeric subjects.** A number is a pull request unless a branch or tag has exactly that name. RW then stops and names both spellings: `--pr N`, and a new `--rev <name>` for a revision.
+
 ### M1 · Agent-drafted maps (weeks 2–3)
 
 **Goal:** review RW's own local branches through maps written by the coding agent that made the change.
 
 **Scope:**
 
-- Map spec v0: a versioned JSON format with its schema in `spec/`. `rw map validate` checks schema, coverage and citations.
-- Coverage ledger and citation verifier. An anchor resolves when its blob exists, its range lies inside the file, and its quote matches.
+- Map spec v0: a versioned JSON format with its schema in `spec/`. `rw map validate` checks schema, coverage and citations, against the subject RW resolves itself and never against a base the map's author chose.
+- Coverage ledger and citation verifier. An anchor resolves when its blob is the file at that path on that side, its range lies inside the file, and its quote matches.
 - `rw map draft --from <file>` validates and stores a draft under `.git/rw/maps/`. Errors come back in a form an agent can act on, so it can fix and resubmit.
+- `rw map cite <file>:<lines>` prints a ready-made citation, with the blob ID and the exact quote, so nobody types a hunk ID, a blob ID or a quote by hand.
 - `rw map init` writes the starting map: valid, with every hunk in Unmapped. A person or an agent edits that file and hands it back with `rw map draft`. `rw review` shows the starting map when nobody has written one (D-35).
 - Every map lists its authors: people, coding agents and RW. RW shows them, and only RW may name itself as one (D-35).
-- Map revisions: storing a valid map for a head that already has one adds a revision. Earlier revisions are kept and listed by `rw map log`, and the newest is canonical (D-18).
+- Map revisions: storing a valid map for a change that already has one adds a revision. Earlier revisions are kept and listed by `rw map log`, and the newest is canonical (D-18). Once a person or an agent has written a map for a change, a draft that does not name the revision it replaces is refused.
+- Snapshots, for reviewing work before it is committed: `rw snapshot` records the working tree as a commit under `refs/rw/snapshots/`, so git keeps it, without touching the index, HEAD or any branch. A snapshot is a subject like any commit, compared against the HEAD it was taken from. It does not follow later edits, and RW says when the working tree has moved on. Maps, acceptance and comments need a head that stays put, so they work on commits and snapshots; the plain working-tree subject keeps M0's diff with no map.
 - Draft-map skill in `skills/rw-draft-map/` (Agent Skills format) and an AGENTS.md section, so Claude Code, Codex, Cursor and others can write maps. It teaches the agent to group by purpose, order chapters for reading, and write each level of detail.
 - `rw review [subject]` resolves the subject, finds its map and opens the browser.
 - Web UI: levels 0 to 2, level 3 via @pierre/diffs, the Unmapped chapter, a classic file-order toggle, keyboard navigation, a progress bar. Snippets go through an internal provider interface, with the five built-in kinds as its first providers, and a renderer registry with standard views. A snippet of unknown kind shows its fallback.
-- Brain v0: exact matches only. Accepting is done at level 3, per hunk or per chapter.
+- Brain v0: exact matches only. Accepting is done at level 3, per hunk or per chapter. A hunk with no lines is accepted as a hunk (see Brain matching).
 - Local comments with a single anchor, exported with `rw comments export --format md` for pasting into an agent.
+- The dogfood log and `rw note` (see Dogfooding → Measuring it). It records every `rw map draft` attempt and whether it passed, which is what gate D1 counts.
 
-**Exit (gate D1):** for one week, every agent-made RW change is reviewed in RW before it is committed. At least 80% of drafts pass validation after no more than two agent retries, with no hand edits. Hand edits are allowed (D-35); the figure measures the skill.
+**Exit (gate D1):** 10 agent-made RW changes in a row are reviewed in RW, as commits on a branch, before they are merged. For at least 8 of them the draft passes validation after no more than two agent retries, with no hand edits. RW's log supplies both counts. Hand edits are allowed (D-35); the figure measures the skill.
 
 **Deferred:** fuzzy brain matching, editing maps in the web UI, MCP, GitHub, RW's own synthesis.
 
-### M2 · Brains and the agent loop (weeks 4–6)
+### M2 · Grouping, brains and the agent loop (weeks 4–7)
 
-**Goal:** after review feedback is applied, to the code or to the map, the second pass shows only what changed.
+**Goal:** RW groups what it can with no model, and after review feedback is applied, to the code or to the map, the second pass shows only what changed.
 
 **Scope:**
 
+- Deterministic pre-pass, built first because brain matching needs it: generated files (including `linguist-generated` in `.gitattributes` and `@generated` headers), lockfiles, formatting-only hunks, and moves and renames. With no model, the pre-pass alone gives the starting map a chapter for each of these groups and leaves everything else in Unmapped (D-35).
+- `rw-graph`, first part: tree-sitter for Rust and TypeScript, giving the function or class that encloses each changed line, cached by blob hash. Matching tiers 2 and 4 use it.
 - Brain v1: accepted lines with all five matching tiers, diffs of diffs, `rw brain forget`, and the four-way check that separates upstream changes from the author's.
-- A "since your last review" view: carried lines collapsed, edited lines shown as diffs of diffs, new lines highlighted. It also lists what changed in the map: chapters added, removed or reworded, hunks moved and risk changed. Accepted code whose explanation changed stays accepted and is marked (D-36).
+- A "since your last review" view: carried lines collapsed, edited lines shown as diffs of diffs, new lines highlighted, and accepted lines the author has since withdrawn listed by file. It also lists what changed in the map: chapters added, removed or reworded, hunks moved and risk changed. Accepted code whose explanation changed stays accepted and is marked (D-36).
 - Incremental draft refresh: the skill edits the existing map, for a new head or for the same one, and keeps chapter IDs stable where it can. `rw map draft` warns when a revision rewords chapters whose hunks did not change.
 - Map editing in the web UI: move hunks between chapters; add, rename, reorder and remove chapters; write prose; cite lines by selecting them. Saving validates the map and adds the editor to its authors (D-35). The same edit can always be made in the file and handed back with `rw map draft`.
 - Multi-anchor comments, re-anchored on each new revision by the same matcher brains use. Comments that can't be placed are flagged as orphaned, never dropped. A comment on a chapter follows it between map revisions, and a comment can be resolved by a map revision alone (D-36).
 - `rw mcp`: an MCP server over stdio (rmcp) with `comments_list`, `comment_reply`, `comment_resolve`, `map_get` and `hunks_get`, plus a `/rw-resolve` skill that has the agent fetch, fix and reply.
 
-**Exit (gate D2):** a full review → fix → re-review loop on RW changes, where the re-review shows only changed lines. The adversarial matching fixtures produce zero lines wrongly carried as already read. At least one agent draft is corrected by hand in the web UI instead of being sent back to the agent. A fix made only to the map shows the reviewer the reworded chapters and loses no accepted line.
+**Exit (gate D2):** 5 full review → fix → re-review loops on RW changes, where each re-review shows only changed lines. The adversarial matching fixtures produce zero lines wrongly carried as already read. At least one agent draft is corrected by hand in the web UI instead of being sent back to the agent. A fix made only to the map shows the reviewer the reworded chapters and loses no accepted line.
 
 **Deferred:** forges, synthesis.
 
-### M3 · GitHub PRs (weeks 7–8)
+### M3 · GitHub PRs (weeks 8–9)
 
 **Goal:** RW's own GitHub PRs are reviewed in RW, with comments posted back to GitHub.
 
 **Scope:**
 
 - GitHub client in `rw-forge`, authenticating with `gh auth token` or a fine-grained token from the environment or keychain.
-- PR subjects by URL or number, including forks. Base is the merge base. Head is tracked across pushes, with interdiffs after force-pushes and one canonical map per head SHA.
-- Draft-map lookup ladder: `.git/rw/maps/`, then `refs/rw/maps/<head>` fetched from the PR's head repository (forks included), then a collapsed comment from the PR author, then RW's own map. Until M4 that is the starting map, with every hunk in Unmapped.
+- PR subjects by URL or number, including forks. Base is the merge base. Head is tracked across pushes, with interdiffs after force-pushes and one canonical map per change (D-18).
+- Draft-map lookup ladder: `.git/rw/maps/`, then `refs/rw/maps/<head>` fetched from the PR's head repository (forks included), then a collapsed comment from the PR author, then RW's own map. Until M4 that is the starting map: the groups the pre-pass finds, and every other hunk in Unmapped. A map found on any rung applies only if it was written for the trees RW resolved (D-17).
 - The draft skill learns to push the map ref and to post the collapsed comment.
 - Other people's review threads and comments imported and shown on their anchors. The first non-code provider is built in: GitHub issues linked from the PR, shown as snippets with their text and status.
 - Sinks: post now, or add to a pending review submitted with a verdict. Translation rules and hidden `<!-- rw:v1 … -->` metadata (see Specifications), with reimport rebuilding multi-anchor comments.
 
-**Exit (gate D3):** two weeks of RW PRs reviewed and posted from RW. No comment lands on the wrong line, and every RW comment survives a round trip through GitHub.
+**Exit (gate D3):** 10 RW PRs in a row reviewed and posted from RW. No comment lands on the wrong line, and every RW comment survives a round trip through GitHub.
 
 **Deferred:** GitLab, RW synthesis.
 
-### M4 · RW synthesis (weeks 9–11)
+### M4 · RW synthesis (weeks 10–11)
 
-**Goal:** RW groups a change itself with no model, writes the rest of the map with a model when the user has set one up, and checks the author's claims.
+**Goal:** RW writes the rest of the map with a model when the user has set one up, and checks the author's claims. The grouping that needs no model arrived in M2.
 
 **Scope:**
 
-- Deterministic pre-pass: generated files (including `linguist-generated` in `.gitattributes` and `@generated` headers), lockfiles, formatting-only hunks, moves and renames, and pattern clusters. With no model, the pre-pass alone gives the starting map a chapter for each of these groups and leaves everything else in Unmapped.
-- `rw-graph`: tree-sitter for Rust and TypeScript first. Symbols defined and used in changed hunks, with one hop of callers and callees, cached by blob hash.
+- Pattern clusters join M2's pre-pass, and the starting map gains a pattern chapter for each.
+- `rw-graph`, second part: symbols defined and used in changed hunks, with one hop of callers and callees, cached by blob hash.
 - `rw-synth`: provider adapters (Anthropic first, then any OpenAI-compatible endpoint) and an ACP client, so a user's own agent can do the synthesis. Models emit map nodes through schema-constrained tool calls. Synthesis is opt-in (D-35): RW calls no model until the user configures one. It then runs when asked for, on a whole map or on one chapter, and runs unasked for subjects that arrive without a map only if the user turns that on.
 - The six synthesis steps from the analysis doc. Claims are extracted from the PR body, linked issues (including their acceptance criteria) and `.rw/goals.md`, and marked supported, contradicted or untested using derived evidence (executed evidence comes in M5).
 - A cost estimate before every run, a per-run cap, versioned prompts in `prompts/`, and provenance recorded in each map.
 - Eval harness in `evals/`, built from RW's merged PRs and their reviewed draft maps.
 
-**Exit (gate D4):** for two weeks, with automatic synthesis turned on, RW PRs without drafts are reviewed with RW-written maps. Every synthesized map passes validation, and eval scores are within an agreed margin of agent drafts.
+**Exit (gate D4):** with automatic synthesis turned on, 10 RW PRs without drafts are reviewed with RW-written maps. Every synthesized map passes validation, and eval scores are within an agreed margin of agent drafts.
 
 **Deferred:** test execution.
 
@@ -210,7 +231,7 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 - A claims report at level 0 and in each chapter.
 - Policy: code from anyone other than the reviewer runs only in a container, with no secrets, and with network access only while the environment is set up.
 
-**Exit (gate D5):** every RW PR shows executed evidence for its claims, and RW's own suite runs in both backends.
+**Exit (gate D5):** 10 RW PRs in a row show executed evidence for their claims, and RW's own suite runs in both backends.
 
 **Deferred:** microVM backend, mutation testing.
 
@@ -229,7 +250,7 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 - A plugin template with a TypeScript SDK generated from the same schemas, and two reference plugins: Linear, mapped onto Linear's hosted MCP server, and UI snapshots, which takes screenshots of changed web views on base and head through the runner.
 - Plugins add snippets and claims only (D-32).
 
-**Exit (gate D6):** for one week, RW PRs are reviewed with plugins installed from git, including UI snapshots on RW's own web changes. No plugin receives context it didn't declare.
+**Exit (gate D6):** 5 RW PRs in a row are reviewed with plugins installed from git, including UI snapshots on RW's own web changes. No plugin receives context it didn't declare.
 
 **Deferred:** plugins as sinks or as authors of chapters; a plugin catalog; SDKs for other languages.
 
@@ -271,9 +292,9 @@ If RW is broken, fall back to GitHub and log the failure. Shipping RW is never b
 
 | Gate | From | How a change is reviewed | What to watch |
 | --- | --- | --- | --- |
-| D1 Self-review | week 3 | Agent makes the change on a branch and writes the draft map. `rw review` opens it; comments are exported and pasted back to the agent. | Drafts passing validation; Unmapped hunks; minutes per review |
-| D2 Agent loop | week 6 | Agent reads comments over MCP, fixes the code or the map, replies and refreshes the map. The re-review shows only what changed, in either. | Lines re-read vs carried; any line wrongly carried; chapters reworded per map revision |
-| D3 RW's own PRs | week 8 | The branch is pushed with its map ref. The PR is reviewed in RW and comments are posted to GitHub. | Comments on the wrong line; round-trip failures |
+| D1 Self-review | week 3 | Agent makes the change on a branch, commits it and writes the draft map. `rw review` opens it; comments are exported and pasted back to the agent. | Drafts passing validation; Unmapped hunks; minutes per review |
+| D2 Agent loop | week 7 | Agent reads comments over MCP, fixes the code or the map, replies and refreshes the map. The re-review shows only what changed, in either. | Lines re-read vs carried; any line wrongly carried; chapters reworded per map revision |
+| D3 RW's own PRs | week 9 | The branch is pushed with its map ref. The PR is reviewed in RW and comments are posted to GitHub. | Comments on the wrong line; round-trip failures |
 | D4 No-draft maps | week 11 | PRs that arrive without a map, from a person or a bot, get an RW-synthesized one. | Eval scores; cost per PR; edits a map needed |
 | D5 Evidence | week 14 | RW runs the selected tests on base and head and shows the claims report. | Claims with executed evidence; run time; flaky tests |
 | D6 Plugins | week 17 | Plugins installed from git add snippets to RW's reviews: linked issues and their acceptance criteria, and before-and-after screenshots of UI changes. | Snippets opened vs muted, per provider; plugin failures; context requested vs declared |
@@ -284,11 +305,14 @@ RW keeps an opt-in local log in `.git/rw/log.jsonl`. It is never sent anywhere (
 
 - time spent per review, and which snippets were opened or muted, per provider
 - Unmapped hunks per map
+- every draft handed to `rw map draft`, and whether it passed validation
 - lines re-read vs carried by the brain
 - defects found in review, and defects found after merge
 - hand edits made to drafts
-- map revisions per head, and the chapters each one reworded
+- map revisions per change, and the chapters each one reworded
 - friction notes captured with `rw note "…"`
+
+The log is also the only measure of whether maps help. Nothing in the plan compares a review made with a map against one made without (see Risks).
 
 Once a week, a short look at the log picks the next week's top fix. Every bug found after merge that RW should have surfaced becomes an eval case in `evals/` and a regression fixture.
 
@@ -404,7 +428,7 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 
 **D-15 · Coverage and citations are enforced**
 
-- **Decision:** a map is valid only if every hunk sits in exactly one leaf chapter or in Unmapped, and every citation resolves with a matching quote. Other chapters may still cite a hunk as a cross-reference. Invalid drafts are rejected with errors; invalid synthesis output is retried, then leftover hunks go to Unmapped.
+- **Decision:** a map is valid only if every hunk of the subject RW resolved itself sits in exactly one leaf chapter or in Unmapped, and every citation resolves with a matching quote. The hunks are never taken from a base the map's author names. Other chapters may still cite a hunk as a cross-reference. Invalid drafts are rejected with errors; invalid synthesis output is retried, then leftover hunks go to Unmapped.
 - **Why:** principle 2. The typical failure of AI walkthroughs is skipping code silently.
 - **Instead of:** best-effort coverage.
 - **Revisit:** not planned.
@@ -418,16 +442,16 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 
 **D-17 · Finding a draft by revision**
 
-- **Decision:** lookup order is `.git/rw/maps/`, then `refs/rw/maps/<head>` from the PR's head repository (forks included), then a collapsed comment by the PR author that names the same head, then RW's own map: the starting map, or from M4 a synthesized one if the user has turned synthesis on (D-35). Within a source, the newest valid revision wins (D-18). Committing map files is opt-in. Git notes are not supported. The agent's private reasoning is never stored.
+- **Decision:** lookup order is `.git/rw/maps/`, then `refs/rw/maps/<head>` from the PR's head repository (forks included), then a collapsed comment by the PR author that names the same head, then RW's own map: the starting map, or from M4 a synthesized one if the user has turned synthesis on (D-35). Within a source, the newest valid revision wins (D-18). A map from any source applies only if it was written for the base and head trees RW resolved; otherwise RW says that a map for another change exists, and looks further down the list. Committing map files is opt-in. Git notes are not supported. The agent's private reasoning is never stored.
 - **Why:** local first for self-review. Refs travel with a push without touching history. Comments work when a contributor can't push refs, but GitHub caps comment size, so large maps need the ref.
 - **Instead of:** committed files only, or git notes (see D-09).
 - **Revisit:** if a forge adds native support for attaching data to a PR.
 
-**D-18 · One canonical map per head, kept in revisions**
+**D-18 · One canonical map per change, kept in revisions**
 
-- **Decision:** each head revision has one canonical map: the newest valid revision of it. A map can be revised while the code stays the same, as when an author rewords a chapter that confused a reviewer. Every revision is a complete map, validated in full, that names the revision it replaces, and earlier revisions are kept. A push produces a map for the new head, either a refreshed draft or an incremental synthesis that reuses unchanged chapters.
-- **Why:** progress lives in brains, not maps, so replacing a map loses nothing. A complete revision checked against the code cannot drift the way a map patched in place does. Keeping the earlier ones lets RW show a reviewer what changed (D-36).
-- **Instead of:** a map that cannot be corrected once review has started, or editing one map in place across pushes.
+- **Decision:** each change, meaning each pair of base and head trees, has one canonical map: the newest valid revision of it. Maps are filed under the two tree IDs, not under a commit. A map can be revised while the code stays the same, as when an author rewords a chapter that confused a reviewer. Every revision is a complete map, validated in full, that names the revision it replaces, and earlier revisions are kept. A push produces a map for the new head, either a refreshed draft or an incremental synthesis that reuses unchanged chapters.
+- **Why:** progress lives in brains, not maps, so replacing a map loses nothing. A complete revision checked against the code cannot drift the way a map patched in place does. Keeping the earlier ones lets RW show a reviewer what changed (D-36). Hunk IDs depend only on the two trees, so a map filed under them is still found after an amend, a reworded message or a squash that leaves the content alone, and a working-tree snapshot needs no special case.
+- **Instead of:** a map that cannot be corrected once review has started, or editing one map in place across pushes. Also instead of filing maps under the head commit, where one head compared against two bases shares a single slot.
 - **Revisit:** when a pruning policy is chosen (see Open questions).
 
 **D-19 · Four fixed zoom levels**
@@ -448,7 +472,7 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 
 **D-20 · Line-level brains** *(user: as fine-grained as possible)*
 
-- **Decision:** brains store accepted lines with their content and context, matched through five tiers plus the four-way check. Progress counts only lines read at level 3.
+- **Decision:** brains store accepted lines with their content and context, matched through five tiers plus the four-way check. A hunk with no lines, such as a replaced binary file, is accepted and stored as a hunk. Progress counts only what was accepted at level 3. An accepted line the author later takes back is reported as withdrawn.
 - **Why:** Iron showed that recording what a reviewer has seen survives rebases. Line level fits agents' frequent small fixes.
 - **Instead of:** marks keyed by hunk ID (lost on rebase) or file-level "viewed" flags like GitHub's, which reset when a file changes.
 - **Revisit:** matching thresholds are tuned with D2 data.
@@ -476,7 +500,7 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 
 **D-36 · A changed map is shown as a change** *(user)*
 
-- **Decision:** when a map is revised or replaced, every accepted line stays accepted, and RW shows the reviewer what changed in the map since they last looked: chapters added, removed or reworded, hunks moved, risk changed. Code a reviewer accepted whose explanation has since changed stays accepted and is marked, and one key shows the old and new text. RW keeps no read state for a map's prose: progress counts source lines only (D-20). A comment on a chapter follows that chapter between revisions and keeps the text it was written about. A comment can be resolved by a map revision as well as by a code change.
+- **Decision:** when a map is revised or replaced, every accepted line stays accepted, and RW shows the reviewer what changed in the map since they last looked: chapters added, removed or reworded, hunks moved, risk changed. Nothing a map's author does removes an acceptance: when a chapter's risk rises, lines accepted with less scrutiny than it now asks for stay accepted and are marked as skimmed. Code a reviewer accepted whose explanation has since changed stays accepted and is marked, and one key shows the old and new text. RW keeps no read state for a map's prose: progress counts source only, which is lines and hunks that have no lines (D-20). A comment on a chapter follows that chapter between revisions and keeps the text it was written about. A comment can be resolved by a map revision as well as by a code change.
 - **Why:** principle 4. Authors fix a confusing map only if doing so costs their reviewers nothing, and reviewers need to see when the explanation of code they accepted has changed. Brains already treat a line whose context changed this way: carried, and marked. Because acceptance is per line, regrouping cannot hide code: an unread hunk moved into a finished chapter reopens that chapter.
 - **Instead of:** resetting progress when a map changes, which punishes fixing maps; swapping maps silently, which changes the story under the reviewer; or tracking which prose was read, which would let reading a summary count as review.
 - **Revisit:** with D2 data on how often revisions reword chapters whose code did not change (see Risks).
@@ -545,6 +569,13 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 - **Instead of:** a single channel.
 - **Revisit:** at M7.
 
+**D-37 · Every change goes through a pull request** *(user)*
+
+- **Decision:** every change to the repository reaches `main` through a pull request whose checks pass: code, tests, CI and this document alike. Nothing is pushed to `main` directly. GitHub is not set to enforce this; the maintainer and the agents working for them keep to it.
+- **Why:** all of M0 and several edits to this document went onto `main` with no review, which the first independent review found. An edit here changes what every later change is held to, so it needs the same review as code.
+- **Instead of:** pull requests for code only, with this document edited directly; or branch protection, which the maintainer chose not to turn on.
+- **Revisit:** when a second maintainer joins, or if a change reaches `main` without a pull request.
+
 ### Extensibility
 
 **D-32 · Snippets are the extension point** *(user: snippets and claims only, at first)*
@@ -585,7 +616,7 @@ These are the starting contracts. Where code and this section disagree, the code
 | `crates/rw-comments` | Annotation model, re-anchoring, sinks | M1 |
 | `crates/rw-mcp` | MCP server | M2 |
 | `crates/rw-forge` | GitHub and GitLab clients, comment translation | M3, M7 |
-| `crates/rw-graph` | Deterministic pre-pass, tree-sitter graph | M4 |
+| `crates/rw-graph` | Deterministic pre-pass, tree-sitter graph | M2, M4 |
 | `crates/rw-synth` | Model adapters, ACP client, synthesis, claims | M4 |
 | `crates/rw-runner` | Runners, recipes, result ingestion, overlay tests | M5 |
 | `crates/rw-snippets` | Snippet envelope, provider interface, built-in providers, snippet cache | M1 |
@@ -669,7 +700,9 @@ The types are written in Rust (D-08). They are shown here in TypeScript notation
 type RwMap = {
   format: "rw-map/0";
   hunkFormat: "h1";
-  subject: { base: string; head: string; forge?: string; pr?: number };
+  subject: { baseTree: string; headTree: string;   // the change this map is for: what RW checks and files it under
+             base: string; head: string;           // the revisions its author wrote it against, for the record
+             forge?: string; pr?: number };
   provenance: { authors: Author[];   // everyone who wrote part of the map, oldest first; never empty
                 replaces?: MapRevision;   // the revision this one was made from
                 rwVersion: string; createdAt: string };
@@ -731,8 +764,8 @@ type Evidence = { test: string; written: "project" | "rw";
 A map is valid only if all of these hold:
 
 1. It matches the schema.
-2. Base and head resolve, and the set of hunk IDs RW computes for them equals the ledger: every hunk is in exactly one leaf's `covers` or in `unmapped`, and no unknown IDs appear.
-3. Every anchor's blob exists on its side, its range lies inside the file, and its quote equals those lines.
+2. Its `baseTree` and `headTree` are the trees of the subject RW resolved itself. A map written for any other pair is not a map of this subject, whatever it covers. The set of hunk IDs RW computes for that subject equals the ledger: every hunk is in exactly one leaf's `covers` or in `unmapped`, and no unknown IDs appear.
+3. Every anchor's `file` is a path in its side's tree, its blob is the blob at that path, its range lies inside the file, and its quote equals those lines.
 4. Every `[[cN]]` marker in prose resolves, and every chapter at level 1 or 2 has at least one citation.
 5. Children are exactly one level below their parent, and only leaves have `covers`.
 6. A draft may not label evidence `executed` or set a claim's status; only RW's runner and claims check do that. Every snippet has a namespaced kind and a fallback, and a map shared beyond this machine carries no data from a snippet marked private.
@@ -742,16 +775,18 @@ These rules are the same whoever wrote the map (D-35).
 
 **Authors.** `provenance.authors` lists everyone who wrote part of the map, oldest first: people, coding agents and RW itself. Editing a map adds the editor to the end of the list unless they are already last. RW shows the list as given. In a draft it is the author's own statement, as untrusted as the rest of the draft (D-26). An `rw` author with no model means RW computed its part from the diff; with a model, the entry names the model and the prompt (D-30).
 
-**The starting map.** `rw map init` writes a valid map that holds one level 0 node and has every hunk in `unmapped`, with `rw` and no model as its only author. `rw review` shows it when nobody has written a map, and a person or an agent can start from it. From M4 the deterministic pre-pass adds a chapter for each group it finds.
+**The starting map.** `rw map init` writes a valid map that holds one level 0 node and has every hunk in `unmapped`, with `rw` and no model as its only author. `rw review` shows it when nobody has written a map, and a person or an agent can start from it. From M2 the deterministic pre-pass adds a chapter for each group it finds.
 
-**Revisions.** A head's map is a chain of revisions (D-18). Each is a complete map that passes every rule above, and `provenance.replaces` names the one it was made from: an earlier revision for the same head, or the map of an earlier head when a draft is refreshed after a push. Storing a valid map for a head that already has one adds a revision and makes it canonical. A draft that names no `replaces` is taken to replace the newest revision, and RW records that. A draft that names any other revision of that head is refused as out of date, so two edits cannot silently overwrite each other. RW keeps every revision it has stored or shown.
+**Revisions.** A change's map is a chain of revisions (D-18). Each is a complete map that passes every rule above, and `provenance.replaces` names the one it was made from: an earlier revision for the same change, or the map of an earlier head when a draft is refreshed after a push. Storing a valid map for a change that already has one adds a revision and makes it canonical.
+
+Once a person or an agent has written a map for a change, a draft must name the revision it replaces. `rw map draft` refuses a draft that names none, with an error that gives the canonical revision's ID and says to start from it. It refuses a draft that names any revision but the canonical one as out of date. So two edits cannot silently overwrite each other, and a map regenerated from scratch cannot take the place of one that was corrected by hand. RW's own starting map is the exception: a draft may replace it without naming it, so a first draft needs nothing extra. Which revision is newest is read from the `replaces` chain, never from `createdAt`. RW keeps every revision it has stored or shown.
 
 **Revision IDs.** A revision's ID is a hash of the map's canonical JSON form (RFC 8785): sorted keys, no spacing, one way to write each number and string. The same revision then has the same ID on every machine and keeps it when a tool or a forge reformats the file, and any edit gives a new one. The hash leaves out the data of private snippets, which is stripped when a map is shared, so an author's copy and a reviewer's copy agree. IDs carry a versioned prefix, as hunk IDs do. M1 pins the exact encoding and writes it here, with golden tests.
 
 **Map changes.** RW compares two maps of one subject, such as the revision a reviewer last had open and the canonical one, in three steps:
 
 1. Chapters with the same `id` are the same chapter.
-2. Of the rest, two leaf chapters are the same when they hold mostly the same code: at least half of the changed lines of the larger one. For two revisions of one head the code is identical, so hunks are compared by ID. Across heads, lines are matched as brains match them, by tiers 1 to 3.
+2. Of the rest, two leaf chapters are the same when they hold mostly the same code: at least half of the changed lines of the larger one. For two revisions of one change the code is identical, so hunks are compared by ID. Across heads, lines are matched as brains match them, by tiers 1 to 3.
 3. Any chapter still unpaired was added or removed.
 
 For each pair RW reports a new title, reworded prose as a word-level diff, citations added or dropped, a change of risk, and hunks that moved in or out. `rw map draft` warns when a revision rewords chapters whose hunks did not change. The threshold is a starting value to tune with D2 data.
@@ -765,19 +800,34 @@ type ReviewerBrain = {
   reviewer: string;
   subject: { repo: string; pr?: number; branch?: string };
   accepted: AcceptedLine[];      // what was read, as content, not pointers
+  acceptedHunks: AcceptedHunk[]; // accepted hunks that have no lines
   map?: { revision: MapRevision; seenAt: string };  // the map the reviewer last had open
 };
 
 type AcceptedLine = {
   file: string;
+  fileHash?: string;             // SHA-256 of the path's bytes, when the path is not valid UTF-8
   symbol?: string;               // enclosing function or class
   kind: "added" | "removed";
   text: string;
+  textHash?: string;             // SHA-256 of the line's bytes, when the line is not valid UTF-8
   context: { before: string[]; after: string[] };  // three lines each side
   base: string; head: string;    // revisions it was read against
   scrutiny: number;              // 1 skim, 2 read, 3 careful
   acceptedAt: string;
   coveredBy?: string;            // the exemplar, when accepted through a pattern chapter
+};
+
+// A hunk with no lines: a binary file swapped, a submodule moved, a pure rename
+// or copy, a mode change, a file too large to diff.
+type AcceptedHunk = {
+  oldFile: string; newFile: string;     // empty for a side the change does not have
+  oldFileHash?: string; newFileHash?: string;
+  oldBlob: string; newBlob: string;     // for a submodule, the commit it points at
+  oldMode: string; newMode: string;
+  base: string; head: string;
+  scrutiny: number;
+  acceptedAt: string;
 };
 ```
 
@@ -793,13 +843,19 @@ A brain stores `AcceptedLine` records (above): file, symbol, added or removed, t
 
 Two rules guard against false carries. Each accepted line can vouch for at most one new line, assigned greedily by tier and then by position. And trivial lines (blank, braces only, or under three non-whitespace characters) carry only through tier 1.
 
+**Withdrawn lines.** Matching also runs the other way. An accepted line that no line of the new revision matches through tiers 1 to 4 is no longer part of the change: its author took it back. RW reports it as *accepted, since withdrawn*, and the since-your-last-review view lists such lines by file. Removing a check the reviewer already read is exactly what a re-review has to show. The four-way check sets aside lines that left only because the base now holds them.
+
+**Hunks with no lines.** A replaced binary file, a submodule moved to another commit, a pure rename or copy, a mode change and a file too large to diff have nothing to accept line by line. The reviewer accepts the hunk itself, and the brain stores an `AcceptedHunk`: the paths, the blob or commit on each side, and the modes. It carries to a later revision only when all of those are equal.
+
+**Text that is not UTF-8.** A brain is JSON, so a line or a path that is not valid UTF-8 is stored with replacement characters, and two different lines could then look equal. Beside any such text the brain stores a SHA-256 of the real bytes (`textHash`, `fileHash`), and wherever a hash is present matching compares the hash and not the text. Comments store the same hash beside such a path.
+
 **Four-way check.** When the base moves, RW compares the reviewed change (old base to old tip) with the new one (new base to new tip) and sets aside differences that come only from the base moving. A rebase onto a busy main asks nothing new of the reviewer unless the author's change itself differs.
 
-**Scrutiny.** Each acceptance records skim, read or careful. A line accepted with less scrutiny than its chapter's risk calls for is shown as skimmed. Progress is accepted lines over changed lines, with generated and formatting-only lines excluded if the reviewer chooses. All thresholds here are starting values to tune with D2 data.
+**Scrutiny.** Each acceptance records skim, read or careful. A line accepted with less scrutiny than its chapter's risk calls for is shown as skimmed. Progress is what was accepted over what changed, counting each line and each hunk with no lines as one, with generated and formatting-only lines excluded if the reviewer chooses. All thresholds here are starting values to tune with D2 data.
 
-**Operations.** Accept or forget a line, a hunk, a chapter or the whole subject; each stores or removes every line inside it. In a pattern chapter the reviewer may accept one exemplar for all identical instances. Each instance is still stored as its own accepted line, marked as covered by the exemplar, so the one-to-one rule above holds. Raising a chapter's required scrutiny resets lines accepted below the new level.
+**Operations.** Accept or forget a line, a hunk, a chapter or the whole subject; each stores or removes every line inside it. In a pattern chapter the reviewer may accept one exemplar for all identical instances. Each instance is still stored as its own accepted line, marked as covered by the exemplar, so the one-to-one rule above holds. Only forget removes an acceptance. When a chapter's required scrutiny rises, whoever raised it, lines accepted below the new level stay accepted, are shown as skimmed, and are listed in the since-your-last-review view.
 
-**When the map changes.** A new map, whether a revision for the same head or the map of a new one, never changes an accepted line (D-36). The brain records the map revision the reviewer last had open, and the since-your-last-review view compares it with the canonical one (see Map format v0, Map changes). Accepted lines in a chapter whose title, prose or citations changed are marked "explanation changed", and one key shows the old and new text. A hunk that moves to another chapter keeps its accepted and unread lines, so an unread hunk moved into a finished chapter reopens it. A chapter whose risk rose falls under the scrutiny rule above. The changes stay listed until the reviewer dismisses them, which moves the brain's record to the canonical revision.
+**When the map changes.** A new map, whether a revision for the same change or the map of a new one, never changes an accepted line (D-36). The brain records the map revision the reviewer last had open, and the since-your-last-review view compares it with the canonical one (see Map format v0, Map changes). Accepted lines in a chapter whose title, prose or citations changed are marked "explanation changed", and one key shows the old and new text. A hunk that moves to another chapter keeps its accepted and unread lines, so an unread hunk moved into a finished chapter reopens it. A chapter whose risk rose falls under the scrutiny rule above. The changes stay listed until the reviewer dismisses them, which moves the brain's record to the canonical revision.
 
 ### Comments and translation
 
@@ -889,7 +945,7 @@ JSON-RPC 2.0 over HTTP, with server events over a WebSocket. The WebSocket arriv
 | --- | --- | --- |
 | `subject.resolve`, `subject.hunks` | Turn a subject spec into revisions and hunks | M0 |
 | `map.get`, `map.validate`, `map.putDraft` | Read, check and store maps, with their source | M1 |
-| `map.revisions`, `map.changes` | A head's map revisions; what changed between two maps | M1, M2 |
+| `map.revisions`, `map.changes` | A change's map revisions; what changed between two maps | M1, M2 |
 | `brain.status`, `brain.accept`, `brain.forget`, `brain.since` | Progress and the since-last-review view | M1, M2 |
 | `comments.list`, `.create`, `.update`, `.reply`, `.resolve` | Local comments | M1 |
 | `forge.sync`, `sinks.post`, `review.submit` | Import others' comments; post; submit a review | M3 |
@@ -910,14 +966,16 @@ Subjects, as every command that takes one reads them:
 - **A branch name**, or any other revision, means that revision against its merge base with the default branch. The default branch is `default_branch` from config if set, otherwise the remote's HEAD, otherwise `main` or `master`. A local branch is preferred to its remote-tracking branch.
 - **A number or URL** means a PR or MR. Until M3 only the number works, also spelled `--pr N`: RW fetches `refs/pull/N/head` from the remote into `refs/rw/pr/N/head`, writes nothing to the forge, and takes the default branch as the target, preferring the remote-tracking branch.
 - **`--base <rev>`** compares a branch or PR against another branch instead of the default one. The base is the merge base with it.
+- **A snapshot** (from M1), named as `rw snapshot` printed it: the working tree as it was then, against the HEAD it was taken from.
 
 | Command | Does | Milestone |
 | --- | --- | --- |
 | `rw diff`, `rw hunks` | Print the subject's diff or hunks, with `--json` | M0 |
 | `rw serve`, `rw doctor` | Start the server; check setup and write a diagnostic bundle | M0 |
 | `rw review [subject]` | Find or build the map and open the browser | M1 |
-| `rw map init \| validate \| draft \| show \| export` | Work with maps from the shell or an agent | M1 |
-| `rw map log \| diff` | List a head's map revisions; show what changed between two maps | M1, M2 |
+| `rw map init \| validate \| draft \| cite \| show \| export` | Work with maps from the shell or an agent | M1 |
+| `rw snapshot` | Record the working tree so it can be reviewed before it is committed | M1 |
+| `rw map log \| diff` | List a change's map revisions; show what changed between two maps | M1, M2 |
 | `rw brain status \| accept \| forget` | Inspect and edit a brain | M1, M2 |
 | `rw comments list \| add \| export`, `rw note` | Comments and friction notes | M1 |
 | `rw mcp` | Serve MCP over stdio | M2 |
@@ -944,7 +1002,7 @@ Later milestones add keys here: the reviewer's identity (M1) and model settings 
 ```text
 .git/rw/                         # found with git rev-parse --git-common-dir
   tmp/                           # scratch files, such as the temporary index for a working-tree snapshot
-  maps/<head-sha>/<revision>.json  # every revision of a head's map that RW has stored or shown
+  maps/<base-tree>-<head-tree>/<revision>.json  # every revision of a change's map that RW has stored or shown
   brains/<reviewer>/<subject>.json
   comments/<subject>/<id>.json
   overlay/<head-sha>/            # tests RW wrote (M5)
@@ -952,7 +1010,9 @@ Later milestones add keys here: the reviewer's identity (M1) and model settings 
   cache/graph/<blob-sha>         # tree-sitter facts (M4)
   cache/snippets/<hash>          # fetched snippet data, with fetch time
   log.jsonl                      # opt-in dogfood log
-refs/rw/maps/<head-sha>          # commit whose tree holds map.json, for sharing; its parent is the revision before
+refs/rw/maps/<head-sha>          # commit whose tree holds map.json, for sharing; its parent is the revision before.
+                                 # Named by head commit so it can be found; RW checks the map's trees after fetching
+refs/rw/snapshots/<n>            # a working tree recorded for review (M1); its parent is the HEAD it was taken from
 refs/rw/pr/<number>/head         # a pull request's head, fetched read-only
 .rw/                             # committed, all optional
   config.toml                    # may recommend plugins; never installs them
@@ -1018,7 +1078,10 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 - A line whose text changed is never carried by tiers 1 to 3.
 - No accepted line vouches for more than one new line.
 - Re-anchoring is idempotent: applying it twice gives the same result as once.
-- Replacing a map with any other valid map of the same head changes no accepted line.
+- Replacing a map with any other valid map of the same change changes no accepted line.
+- Nothing but forget removes an acceptance.
+- Every accepted line is either matched to a line of the new revision or reported as withdrawn, and never both.
+- A map written for other trees than the subject's is never shown as that subject's map.
 - Comparing a map with itself reports no change.
 
 ### Continuous integration
@@ -1037,6 +1100,7 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 | Writing a map by hand is too much work to be worth it | The starting map; a valid map needs only chapters with a title and one citation each; editing in the web UI from M2; agent drafts stay the default for anyone who uses an agent | No map edited by hand in the D2 log |
 | An agent rewrites the whole map for a small fix, so every chapter looks changed | The skill edits the existing map; chapters are matched by ID, then by the code they hold; `rw map draft` warns when chapters are reworded but hold the same hunks | Chapters reworded per map revision in the D2 log |
 | Brains carry a line whose meaning changed | Strict tier rules; the trivial-line rule; adversarial fixtures; a toggle that shows carried lines; scrutiny levels | Any wrong carry recorded in the D2 log |
+| Maps do not help reviewers, or slow them down | Accepted for now: the maintainer chose not to add a test of it. The dogfood log records minutes per review and defects found after merge. Nothing compares a review made with a map against one made without | Reviews feel slower than plain diffs; a defect found after merge that the map view should have shown |
 | Rust slows iteration | UI kept in TypeScript; small crates; fast linking and build caching; coding agents write Rust well | A gate slips by more than a week twice |
 | Forge API quirks (comments only on diff lines, rate limits, fork permissions) | Translation falls back to the review summary; recorded replays; nightly live tests | Misplaced or failed posts at D3 |
 | Users' model costs are too high | Agent drafts cost nothing; estimates and caps before every run; incremental synthesis | Cost per RW PR in the dogfood log |

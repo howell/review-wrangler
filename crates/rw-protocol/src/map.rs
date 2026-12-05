@@ -45,13 +45,21 @@ pub struct RwMap {
     pub unknown: UnknownFields,
 }
 
-/// The revisions a map describes.
+/// The change a map describes.
+///
+/// A map belongs to a pair of trees (D-18): hunk IDs depend on nothing else, so
+/// RW checks a map against the two trees and files it under them. The
+/// revisions are kept for the record.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MapSubject {
-    /// The base revision's ID.
+    /// The ID of the base tree.
+    pub base_tree: String,
+    /// The ID of the head tree.
+    pub head_tree: String,
+    /// The base revision its author wrote the map against.
     pub base: String,
-    /// The head revision's ID.
+    /// The head revision its author wrote the map against.
     pub head: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub forge: Option<String>,

@@ -5,7 +5,7 @@
 //! protocol, the web app and the hunk model grow up around them. Nothing reads
 //! or validates maps yet.
 //!
-//! See `docs/bible.md`: D-14, D-15, D-32, and Specifications → Map format v0.
+//! See `docs/bible.md`: D-14, D-15, D-32, D-35, and Specifications → Map format v0.
 
 use std::collections::BTreeMap;
 
@@ -61,14 +61,14 @@ pub struct MapSubject {
     pub unknown: UnknownFields,
 }
 
-/// Who wrote a map, and with what.
+/// Who wrote a map, and when (D-35).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Provenance {
-    pub author: MapAuthor,
-    pub model: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub prompt_hash: Option<String>,
+    /// Everyone who wrote part of the map, oldest first. Never empty. In a
+    /// draft this is the author's own statement, as untrusted as the rest.
+    #[schemars(length(min = 1))]
+    pub authors: Vec<MapAuthor>,
     pub rw_version: String,
     /// When the map was written, as an RFC 3339 timestamp.
     pub created_at: String,
@@ -76,12 +76,39 @@ pub struct Provenance {
     pub unknown: UnknownFields,
 }
 
-/// Whether RW synthesized a map or the agent that made the change drafted it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "kebab-case")]
+/// One author of a map: a person, a coding agent, or RW itself (D-35).
+///
+/// The format and the checks are the same whoever wrote a map. Only RW names
+/// itself as an author.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "kind", rename_all = "camelCase")]
 pub enum MapAuthor {
-    Rw,
-    AuthoringAgent,
+    /// A person who wrote or edited the map.
+    Person {
+        name: String,
+        #[serde(flatten)]
+        unknown: UnknownFields,
+    },
+    /// A coding agent outside RW, such as the one that made the change.
+    Agent {
+        /// The model the agent says it ran on.
+        model: String,
+        /// The agent itself, such as `claude-code`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(flatten)]
+        unknown: UnknownFields,
+    },
+    /// RW itself. Without a model, RW computed its part from the diff alone.
+    Rw {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+        /// The hash of the prompt a model was given (D-30).
+        #[serde(default, rename = "promptHash", skip_serializing_if = "Option::is_none")]
+        prompt_hash: Option<String>,
+        #[serde(flatten)]
+        unknown: UnknownFields,
+    },
 }
 
 /// One node of a map.

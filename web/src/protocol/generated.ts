@@ -85,9 +85,38 @@ export type FileStatus = ('added' | 'deleted') | 'modified' | 'renamed' | 'copie
  */
 export type HunkFormat = 'h1'
 /**
- * Whether RW synthesized a map or the agent that made the change drafted it.
+ * One author of a map: a person, a coding agent, or RW itself (D-35).
+ *
+ * The format and the checks are the same whoever wrote a map. Only RW names
+ * itself as an author.
  */
-export type MapAuthor = 'rw' | 'authoring-agent'
+export type MapAuthor =
+  | {
+      kind: 'person'
+      name: string
+      [k: string]: unknown
+    }
+  | {
+      kind: 'agent'
+      /**
+       * The model the agent says it ran on.
+       */
+      model: string
+      /**
+       * The agent itself, such as `claude-code`.
+       */
+      name?: string | null
+      [k: string]: unknown
+    }
+  | {
+      kind: 'rw'
+      model?: string | null
+      /**
+       * The hash of the prompt a model was given (D-30).
+       */
+      promptHash?: string | null
+      [k: string]: unknown
+    }
 /**
  * The map format version.
  */
@@ -420,16 +449,20 @@ export interface MapSubject {
   [k: string]: unknown
 }
 /**
- * Who wrote a map, and with what.
+ * Who wrote a map, and when (D-35).
  */
 export interface Provenance {
-  author: MapAuthor
+  /**
+   * Everyone who wrote part of the map, oldest first. Never empty. In a
+   * draft this is the author's own statement, as untrusted as the rest.
+   *
+   * @minItems 1
+   */
+  authors: [MapAuthor, ...MapAuthor[]]
   /**
    * When the map was written, as an RFC 3339 timestamp.
    */
   createdAt: string
-  model: string
-  promptHash?: string | null
   rwVersion: string
   [k: string]: unknown
 }

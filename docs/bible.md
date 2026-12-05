@@ -4,11 +4,11 @@ Sam Caldwell · December 2, 2026 · exported from claude.ai on December 3, 2026
 
 ## Summary
 
-RW will be built in ten milestones, ordered so that RW reviews its own branches from week 3 and its own GitHub pull requests from week 7. The shortcut that makes this possible: the first maps are drafted by the coding agent that wrote the change, following RW's published map format. RW needs no model integration of its own to start. It verifies those maps, renders them and records what you have read. RW's own synthesis engine comes later, once dogfooding has shown what a good map needs.
+RW will be built in ten milestones, ordered so that RW reviews its own branches from week 3 and its own GitHub pull requests from week 7. The shortcut that makes this possible: the first maps are drafted by the coding agent that wrote the change, following RW's published map format. RW needs no model integration of its own to start. It verifies those maps, renders them and records what you have read. RW's own synthesis engine comes later, once dogfooding has shown what a good map needs. A person can write or edit a map too, and RW checks it the same way, so RW is useful with no model at all.
 
 - **What RW is:** a local-first, open-source review workbench. It turns a change into a map you zoom through, from a bird's-eye summary down to source. It tracks exactly which changed lines you have read, across pushes and rebases. Plugins can add their own kinds of snippet, such as tickets, designs or error reports, next to the code they concern.
 - **What RW is not:** an AI reviewer. It doesn't hunt for bugs itself. It organizes, explains, runs tests, and imports findings from tools that do hunt for bugs.
-- **First users:** open-source maintainers, and developers reviewing their own coding agents' changes. Users bring their own model keys or agent.
+- **First users:** open-source maintainers, and developers reviewing their own coding agents' changes. Users bring their own model keys or agent, or use neither and write maps by hand.
 - **Shape of the system:** a Rust core and CLI shipped as one binary, a TypeScript web UI served locally, a public JSON map format, and snippet plugins that run as MCP servers.
 - **Dogfood gates:** local review of RW's own branches at M1 (week 3); the agent loop with reviewer brains at M2 (week 5); RW's own GitHub PRs reviewed and commented on through RW at M3 (week 7); snippets from installed plugins in RW's own reviews at M6 (week 16).
 
@@ -22,10 +22,10 @@ Every design decision below follows from these eight rules. When a new question 
 
 1. **Augment the reviewer; never replace them.** RW organizes, explains and runs things. Judgment stays with the human, and RW never presents a model's opinion as a finding.
 2. **Every claim is checkable.** Each sentence in a map cites the code it came from, every changed line belongs to the map, and every piece of evidence says whether it was executed.
-3. **Deterministic before generative.** Anything git, a parser or a test run can establish is computed, not asked of a model. Models name, group and explain on top of that.
+3. **Deterministic before generative.** Anything git, a parser or a test run can establish is computed, not asked of a model. People and models name, group and explain on top of that.
 4. **Review state is content, not pointers.** What a reviewer has read is stored as the lines themselves, so no push, rebase or new map can lose it.
-5. **Local-first, forge-neutral, bring your own model.** RW works on a laptop with no server and no account. Forges and models plug in.
-6. **Untrusted by default.** PR text, model output and PR code are all untrusted. Nothing secret reaches a model or a test run unless the user is reviewing their own code.
+5. **Local-first, forge-neutral, bring your own model.** RW works on a laptop with no server, no account and no model. Forges and models plug in.
+6. **Untrusted by default.** PR text, maps, model output and PR code are all untrusted. Nothing secret reaches a model or a test run unless the user is reviewing their own code.
 7. **Scriptable and extensible.** Every operation and every piece of data is reachable from the CLI, and anyone can add a new kind of snippet through a plugin. The web UI is the best view, not the only one.
 8. **RW reviews RW.** A feature is not done until it has been used to review a real RW change.
 
@@ -42,7 +42,7 @@ The hardest part of code review is understanding the change, and coding agents n
 - line-level reviewer brains that survive pushes, rebases and new maps
 - behavior evidence that ran on base and head, labeled by how it was obtained
 - comments that link several snippets, translated for forges that can't hold them
-- local-first and open, with a public map format any agent can write and snippet plugins that bring tickets, designs and other context next to the code
+- local-first and open, with a public map format that any agent or person can write, and snippet plugins that bring tickets, designs and other context next to the code
 
 **Research it builds on:** change decomposition (ClusterChanges, SmartCommit), review ordering (Baum et al.), systematic-edit inspection (Critics), refactoring-aware diffs (RAID), test-to-code traceability (TCTracer), intent-aware behavioral diffs (Testora), mutation testing in review (Google), semantic zoom (Code Canvas), trust calibration (JetBrains and Lund University), and automation bias in LLM-assisted review (Tufano et al.). Each is covered, with sources, in [the research and architecture analysis](research-and-architecture.md). This plan cites them where they shape a decision.
 
@@ -67,8 +67,10 @@ These terms have one meaning throughout RW's code, docs and UI.
 | Level of detail | One of the map's zoom levels: 0 overview, 1 chapters, 2 sketches, 3 source. |
 | Coverage ledger | The record proving every hunk sits in exactly one leaf chapter or in Unmapped. |
 | Citation | A link from a sentence in the map to the lines it describes. A citation that doesn't resolve fails validation. |
-| Draft map | A map written by the authoring agent and handed to RW. RW verifies it like any other claim. |
-| Canonical map | The single map RW shows for a given head revision, whether drafted by an agent or synthesized by RW. |
+| Draft map | A map its author hands to RW: written by a person, by a coding agent, or by both. RW verifies it like any other claim. |
+| Starting map | The map RW computes from the diff alone when nobody has written one. In M1 every hunk is in Unmapped; from M4 the deterministic pre-pass adds the groups it finds. |
+| Map author | Whoever wrote part of a map: a person, a coding agent, or RW itself. Every map lists its authors. |
+| Canonical map | The single map RW shows for a given head revision, whether a person wrote it, an agent drafted it or RW made it. |
 | Brain | One reviewer's record of what they have accepted on one subject, stored line by line. |
 | Accepted line | One added or removed line a reviewer has read at source level, with its file, symbol, context and revisions. |
 | Diff of diffs | What RW shows when a line the reviewer accepted was later edited: the old change next to the new one. |
@@ -129,15 +131,17 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 - Map spec v0: a versioned JSON format with its schema in `spec/`. `rw map validate` checks schema, coverage and citations.
 - Coverage ledger and citation verifier. An anchor resolves when its blob exists, its range lies inside the file, and its quote matches.
 - `rw map draft --from <file>` validates and stores a draft under `.git/rw/maps/`. Errors come back in a form an agent can act on, so it can fix and resubmit.
+- `rw map init` writes the starting map: valid, with every hunk in Unmapped. A person or an agent edits that file and hands it back with `rw map draft`. `rw review` shows the starting map when nobody has written one (D-35).
+- Every map lists its authors: people, coding agents and RW. RW shows them, and only RW may name itself as one (D-35).
 - Draft-map skill in `skills/rw-draft-map/` (Agent Skills format) and an AGENTS.md section, so Claude Code, Codex, Cursor and others can write maps. It teaches the agent to group by purpose, order chapters for reading, and write each level of detail.
 - `rw review [subject]` resolves the subject, finds its map and opens the browser.
 - Web UI: levels 0 to 2, level 3 via @pierre/diffs, the Unmapped chapter, a classic file-order toggle, keyboard navigation, a progress bar. Snippets go through an internal provider interface, with the five built-in kinds as its first providers, and a renderer registry with standard views. A snippet of unknown kind shows its fallback.
 - Brain v0: exact matches only. Accepting is done at level 3, per hunk or per chapter.
 - Local comments with a single anchor, exported with `rw comments export --format md` for pasting into an agent.
 
-**Exit (gate D1):** for one week, every agent-made RW change is reviewed in RW before it is committed. At least 80% of drafts pass validation after no more than two agent retries, with no hand edits.
+**Exit (gate D1):** for one week, every agent-made RW change is reviewed in RW before it is committed. At least 80% of drafts pass validation after no more than two agent retries, with no hand edits. Hand edits are allowed (D-35); the figure measures the skill.
 
-**Deferred:** fuzzy brain matching, MCP, GitHub, RW's own synthesis.
+**Deferred:** fuzzy brain matching, editing maps in the web UI, MCP, GitHub, RW's own synthesis.
 
 ### M2 · Brains and the agent loop (weeks 4–5)
 
@@ -148,10 +152,11 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 - Brain v1: accepted lines with all five matching tiers, diffs of diffs, `rw brain forget`, and the four-way check that separates upstream changes from the author's.
 - A "since your last review" view: carried lines collapsed, edited lines shown as diffs of diffs, new lines highlighted.
 - Incremental draft refresh: the skill updates the map for the new head and keeps chapter IDs stable where it can.
+- Map editing in the web UI: move hunks between chapters; add, rename, reorder and remove chapters; write prose; cite lines by selecting them. Saving validates the map and adds the editor to its authors (D-35). The same edit can always be made in the file and handed back with `rw map draft`.
 - Multi-anchor comments, re-anchored on each new revision by the same matcher brains use. Comments that can't be placed are flagged as orphaned, never dropped.
 - `rw mcp`: an MCP server over stdio (rmcp) with `comments_list`, `comment_reply`, `comment_resolve`, `map_get` and `hunks_get`, plus a `/rw-resolve` skill that has the agent fetch, fix and reply.
 
-**Exit (gate D2):** a full review → fix → re-review loop on RW changes, where the re-review shows only changed lines. The adversarial matching fixtures produce zero lines wrongly carried as already read.
+**Exit (gate D2):** a full review → fix → re-review loop on RW changes, where the re-review shows only changed lines. The adversarial matching fixtures produce zero lines wrongly carried as already read. At least one agent draft is corrected by hand in the web UI instead of being sent back to the agent.
 
 **Deferred:** forges, synthesis.
 
@@ -163,7 +168,7 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 
 - GitHub client in `rw-forge`, authenticating with `gh auth token` or a fine-grained token from the environment or keychain.
 - PR subjects by URL or number, including forks. Base is the merge base. Head is tracked across pushes, with interdiffs after force-pushes and one canonical map per head SHA.
-- Draft-map lookup ladder: `.git/rw/maps/`, then `refs/rw/maps/<head>` fetched from the PR's head repository (forks included), then a collapsed comment from the PR author, then RW synthesis. Until M4 the last step is a classic view with a notice.
+- Draft-map lookup ladder: `.git/rw/maps/`, then `refs/rw/maps/<head>` fetched from the PR's head repository (forks included), then a collapsed comment from the PR author, then RW's own map. Until M4 that is the starting map, with every hunk in Unmapped.
 - The draft skill learns to push the map ref and to post the collapsed comment.
 - Other people's review threads and comments imported and shown on their anchors. The first non-code provider is built in: GitHub issues linked from the PR, shown as snippets with their text and status.
 - Sinks: post now, or add to a pending review submitted with a verdict. Translation rules and hidden `<!-- rw:v1 … -->` metadata (see Specifications), with reimport rebuilding multi-anchor comments.
@@ -174,18 +179,18 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 
 ### M4 · RW synthesis (weeks 8–10)
 
-**Goal:** RW writes a map itself when no draft exists, and checks the author's claims.
+**Goal:** RW groups a change itself with no model, writes the rest of the map with a model when the user has set one up, and checks the author's claims.
 
 **Scope:**
 
-- Deterministic pre-pass: generated files (including `linguist-generated` in `.gitattributes` and `@generated` headers), lockfiles, formatting-only hunks, moves and renames, and pattern clusters.
+- Deterministic pre-pass: generated files (including `linguist-generated` in `.gitattributes` and `@generated` headers), lockfiles, formatting-only hunks, moves and renames, and pattern clusters. With no model, the pre-pass alone gives the starting map a chapter for each of these groups and leaves everything else in Unmapped.
 - `rw-graph`: tree-sitter for Rust and TypeScript first. Symbols defined and used in changed hunks, with one hop of callers and callees, cached by blob hash.
-- `rw-synth`: provider adapters (Anthropic first, then any OpenAI-compatible endpoint) and an ACP client, so a user's own agent can do the synthesis. Models emit map nodes through schema-constrained tool calls.
+- `rw-synth`: provider adapters (Anthropic first, then any OpenAI-compatible endpoint) and an ACP client, so a user's own agent can do the synthesis. Models emit map nodes through schema-constrained tool calls. Synthesis is opt-in (D-35): RW calls no model until the user configures one. It then runs when asked for, on a whole map or on one chapter, and runs unasked for subjects that arrive without a map only if the user turns that on.
 - The six synthesis steps from the analysis doc. Claims are extracted from the PR body, linked issues (including their acceptance criteria) and `.rw/goals.md`, and marked supported, contradicted or untested using derived evidence (executed evidence comes in M5).
 - A cost estimate before every run, a per-run cap, versioned prompts in `prompts/`, and provenance recorded in each map.
 - Eval harness in `evals/`, built from RW's merged PRs and their reviewed draft maps.
 
-**Exit (gate D4):** for two weeks, RW PRs without drafts are reviewed with RW-written maps. Every synthesized map passes validation, and eval scores are within an agreed margin of agent drafts.
+**Exit (gate D4):** for two weeks, with automatic synthesis turned on, RW PRs without drafts are reviewed with RW-written maps. Every synthesized map passes validation, and eval scores are within an agreed margin of agent drafts.
 
 **Deferred:** test execution.
 
@@ -267,7 +272,7 @@ If RW is broken, fall back to GitHub and log the failure. Shipping RW is never b
 | D1 Self-review | week 3 | Agent makes the change on a branch and writes the draft map. `rw review` opens it; comments are exported and pasted back to the agent. | Drafts passing validation; Unmapped hunks; minutes per review |
 | D2 Agent loop | week 5 | Agent reads comments over MCP, fixes, replies and refreshes the map. The re-review shows only what changed. | Lines re-read vs carried; any line wrongly carried |
 | D3 RW's own PRs | week 7 | The branch is pushed with its map ref. The PR is reviewed in RW and comments are posted to GitHub. | Comments on the wrong line; round-trip failures |
-| D4 No-draft maps | week 10 | PRs without a draft (written by hand or by a bot) get an RW-synthesized map. | Eval scores; cost per PR; edits a map needed |
+| D4 No-draft maps | week 10 | PRs that arrive without a map, from a person or a bot, get an RW-synthesized one. | Eval scores; cost per PR; edits a map needed |
 | D5 Evidence | week 13 | RW runs the selected tests on base and head and shows the claims report. | Claims with executed evidence; run time; flaky tests |
 | D6 Plugins | week 16 | Plugins installed from git add snippets to RW's reviews: linked issues and their acceptance criteria, and before-and-after screenshots of UI changes. | Snippets opened vs muted, per provider; plugin failures; context requested vs declared |
 
@@ -313,7 +318,7 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 
 **D-04 · Bring your own model or agent** *(user)*
 
-- **Decision:** RW never sells or proxies tokens. Keys come from the environment or the OS keychain. Through ACP, a user's existing coding agent can do synthesis. Agent-drafted maps cost RW nothing.
+- **Decision:** RW never sells or proxies tokens. Keys come from the environment or the OS keychain. Through ACP, a user's existing coding agent can do synthesis. Agent-drafted maps cost RW nothing. No model is needed at all: RW computes a starting map and a person can write the rest (D-35).
 - **Why:** no billing and no account means RW is free to run for anyone, which suits open source.
 - **Instead of:** hosted inference.
 - **Revisit:** local models through OpenAI-compatible servers in M8 *(user: later, not at launch)*.
@@ -403,14 +408,14 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 
 **D-16 · Agent drafts first, RW synthesis second** *(user: both supported)*
 
-- **Decision:** M1 relies on maps written by the authoring agent. RW's own synthesis arrives in M4. Drafts are verified like any other claim, and their provenance is shown.
+- **Decision:** M1 relies on maps written by the authoring agent. RW's own synthesis arrives in M4. Drafts are verified like any other claim, and their provenance is shown. A person can write or edit a map at any stage (D-35).
 - **Why:** the fastest path to dogfooding. The authoring agent already holds the intent RW would have to reconstruct, and drafting costs RW nothing.
 - **Instead of:** synthesis first, which needs model integration and evals before any dogfooding.
 - **Revisit:** if draft quality falls short (see Risks).
 
 **D-17 · Finding a draft by revision**
 
-- **Decision:** lookup order is `.git/rw/maps/`, then `refs/rw/maps/<head>` from the PR's head repository (forks included), then a collapsed comment by the PR author that names the same head, then RW synthesis. Committing map files is opt-in. Git notes are not supported. The agent's private reasoning is never stored.
+- **Decision:** lookup order is `.git/rw/maps/`, then `refs/rw/maps/<head>` from the PR's head repository (forks included), then a collapsed comment by the PR author that names the same head, then RW's own map: the starting map, or from M4 a synthesized one if the user has turned synthesis on (D-35). Committing map files is opt-in. Git notes are not supported. The agent's private reasoning is never stored.
 - **Why:** local first for self-review. Refs travel with a push without touching history. Comments work when a contributor can't push refs, but GitHub caps comment size, so large maps need the ref.
 - **Instead of:** committed files only, or git notes (see D-09).
 - **Revisit:** if a forge adds native support for attaching data to a PR.
@@ -428,6 +433,13 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 - **Why:** fixed levels are easy for agents to write and for RW to check. Semantic-zoom research (Code Canvas) favors a distinct presentation at each level.
 - **Instead of:** an arbitrary-depth tree from the start.
 - **Revisit:** M8.
+
+**D-35 · Anyone can write a map, and no model is needed** *(user)*
+
+- **Decision:** a map can be written by a person, by a coding agent, by RW, or by any mix of them. The format, the checks and the UI are the same for all, and every map lists its authors. RW always has a map to show without calling a model: the starting map, computed from the diff. A person can write or edit any map, in the file from M1 and in the web UI from M2. Model use is opt-in at every step: RW calls a model only once the user has configured one, and then only for the synthesis they asked for.
+- **Why:** RW treats a map as a claim to check, whoever wrote it, so none of its checks depend on the author being a model. A tool built on the view that models are fallible has to be useful without one, and some open-source projects accept no AI-written content. When the agent that wrote the code also writes the map, the map repeats that agent's beliefs about the change; a map a person wrote or corrected is one a person vouches for.
+- **Instead of:** maps written only by models, with a plain diff for everyone else. Also instead of trusting a person's map more than an agent's: authors misdescribe their own changes too, so the checks are identical and only the label differs.
+- **Revisit:** after D2, with the dogfood log's count of maps edited by hand.
 
 ### Review state and comments
 
@@ -528,7 +540,7 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 **D-32 · Snippets are the extension point** *(user: snippets and claims only, at first)*
 
 - **Decision:** a snippet has a namespaced kind (such as `rw/diff` or `linear/issue`), data matching that kind's schema, anchors, a text fallback, provenance and a visibility flag. Providers find snippets and renderers draw them. RW's five built-in kinds use the same interface as plugins. At first, plugins may add snippets and claims, nothing else.
-- **Why:** RW's job is putting the right context next to the code, and snippets are where that happens. Built-ins on the public interface keep it honest. Chapters stay with RW and the authoring agent, because chapters are where coverage is enforced.
+- **Why:** RW's job is putting the right context next to the code, and snippets are where that happens. Built-ins on the public interface keep it honest. Chapters stay with RW and a map's authors (D-35), because chapters are where coverage is enforced.
 - **Instead of:** a closed set of kinds, or hooks throughout synthesis, chapters and sinks.
 - **Revisit:** plugins as sinks after alpha (M8). Plugins writing chapters is not planned.
 
@@ -558,7 +570,7 @@ These are the starting contracts. Where code and this section disagree, the code
 | `crates/rw-core` | Subjects, git access, diff engine, hunks, config | M0 |
 | `crates/rw-protocol` | Protocol and map types; JSON Schema export | M0 |
 | `crates/rw-server` | axum server, JSON-RPC, embedded UI, auth | M0 |
-| `crates/rw-map` | Map validation, coverage ledger, citations, draft lookup | M1 |
+| `crates/rw-map` | Map validation, coverage ledger, citations, the starting map, draft lookup | M1 |
 | `crates/rw-brain` | Accepted lines, matching tiers, four-way check | M1 (v0), M2 |
 | `crates/rw-comments` | Annotation model, re-anchoring, sinks | M1 |
 | `crates/rw-mcp` | MCP server | M2 |
@@ -646,7 +658,7 @@ type RwMap = {
   format: "rw-map/0";
   hunkFormat: "h1";
   subject: { base: string; head: string; forge?: string; pr?: number };
-  provenance: { author: "rw" | "authoring-agent"; model: string; promptHash?: string;
+  provenance: { authors: Author[];   // everyone who wrote part of the map, oldest first; never empty
                 rwVersion: string; createdAt: string };
   root: MapNode;               // level 0
   unmapped: HunkId[];
@@ -665,6 +677,12 @@ type MapNode = {
   risk?: "low" | "medium" | "high";
   children: MapNode[];
 };
+
+// Who wrote a map (D-35). In a draft this is the author's own statement.
+type Author =
+  | { kind: "person"; name: string }
+  | { kind: "agent"; model: string; name?: string }        // a coding agent outside RW
+  | { kind: "rw"; model?: string; promptHash?: string };   // RW itself; no model means computed from the diff
 
 type Anchor = { file: string; side: "base" | "head"; blobSha: string;
                 range: [startLine: number, endLine: number]; quote: string };
@@ -701,6 +719,13 @@ A map is valid only if all of these hold:
 4. Every `[[cN]]` marker in prose resolves, and every chapter at level 1 or 2 has at least one citation.
 5. Children are exactly one level below their parent, and only leaves have `covers`.
 6. A draft may not label evidence `executed` or set a claim's status; only RW's runner and claims check do that. Every snippet has a namespaced kind and a fallback, and a map shared beyond this machine carries no data from a snippet marked private.
+7. `provenance.authors` has at least one entry. A draft names RW as an author only when it edits a map RW wrote, which RW checks against the map it replaces.
+
+These rules are the same whoever wrote the map (D-35).
+
+**Authors.** `provenance.authors` lists everyone who wrote part of the map, oldest first: people, coding agents and RW itself. Editing a map adds the editor to the end of the list unless they are already last. RW shows the list as given. In a draft it is the author's own statement, as untrusted as the rest of the draft (D-26). An `rw` author with no model means RW computed its part from the diff; with a model, the entry names the model and the prompt (D-30).
+
+**The starting map.** `rw map init` writes a valid map that holds one level 0 node and has every hunk in `unmapped`, with `rw` and no model as its only author. `rw review` shows it when nobody has written a map, and a person or an agent can start from it. From M4 the deterministic pre-pass adds a chapter for each group it finds.
 
 Length guidance (titles under 80 characters, sketches under about 120 words) produces warnings, not errors.
 
@@ -841,7 +866,7 @@ Subjects, as every command that takes one reads them:
 | `rw diff`, `rw hunks` | Print the subject's diff or hunks, with `--json` | M0 |
 | `rw serve`, `rw doctor` | Start the server; check setup and write a diagnostic bundle | M0 |
 | `rw review [subject]` | Find or build the map and open the browser | M1 |
-| `rw map validate \| draft \| show \| export` | Work with maps from the shell or an agent | M1 |
+| `rw map init \| validate \| draft \| show \| export` | Work with maps from the shell or an agent | M1 |
 | `rw brain status \| accept \| forget` | Inspect and edit a brain | M1, M2 |
 | `rw comments list \| add \| export`, `rw note` | Comments and friction notes | M1 |
 | `rw mcp` | Serve MCP over stdio | M2 |
@@ -861,7 +886,7 @@ Settings are TOML, merged in the order D-10 gives: flags, then environment, then
 | `serve.port` | `RW_SERVE_PORT` | `--port` | `0` | The port `rw serve` listens on; 0 means any free port |
 | `serve.open` | `RW_SERVE_OPEN` | `--open`, `--no-open` | `false` | Whether `rw serve` opens the browser |
 
-Later milestones add keys here: the reviewer's identity (M1) and model settings (M4).
+Later milestones add keys here: the reviewer's identity (M1) and model settings (M4). With no model settings, RW calls no model (D-35).
 
 ### Storage
 
@@ -924,6 +949,7 @@ RW asks reviewers to trust what it says about their code, so its own tests have 
 | Risk | Mitigation | Early warning |
 | --- | --- | --- |
 | Agent-drafted maps are shallow or grouped badly | Validation errors an agent can act on; example maps in `spec/`; iterating on the skill; RW synthesis as a backstop in M4 | Under 80% of drafts pass at D1, or reviews feel slower than plain diffs |
+| Writing a map by hand is too much work to be worth it | The starting map; a valid map needs only chapters with a title and one citation each; editing in the web UI from M2; agent drafts stay the default for anyone who uses an agent | No map edited by hand in the D2 log |
 | Brains carry a line whose meaning changed | Strict tier rules; the trivial-line rule; adversarial fixtures; a toggle that shows carried lines; scrutiny levels | Any wrong carry recorded in the D2 log |
 | Rust slows iteration | UI kept in TypeScript; small crates; fast linking and build caching; coding agents write Rust well | A gate slips by more than a week twice |
 | Forge API quirks (comments only on diff lines, rate limits, fork permissions) | Translation falls back to the review summary; recorded replays; nightly live tests | Misplaced or failed posts at D3 |

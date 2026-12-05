@@ -501,12 +501,80 @@
       "type": "string"
     },
     "MapAuthor": {
-      "description": "Whether RW synthesized a map or the agent that made the change drafted it.",
-      "enum": [
-        "rw",
-        "authoring-agent"
-      ],
-      "type": "string"
+      "description": "One author of a map: a person, a coding agent, or RW itself (D-35).\n\nThe format and the checks are the same whoever wrote a map. Only RW names\nitself as an author.",
+      "oneOf": [
+        {
+          "additionalProperties": true,
+          "description": "A person who wrote or edited the map.",
+          "properties": {
+            "kind": {
+              "const": "person",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "description": "A coding agent outside RW, such as the one that made the change.",
+          "properties": {
+            "kind": {
+              "const": "agent",
+              "type": "string"
+            },
+            "model": {
+              "description": "The model the agent says it ran on.",
+              "type": "string"
+            },
+            "name": {
+              "description": "The agent itself, such as `claude-code`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "model"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "description": "RW itself. Without a model, RW computed its part from the diff alone.",
+          "properties": {
+            "kind": {
+              "const": "rw",
+              "type": "string"
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "promptHash": {
+              "description": "The hash of the prompt a model was given (D-30).",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "MapFormat": {
       "description": "The map format version.",
@@ -650,31 +718,26 @@
     },
     "Provenance": {
       "additionalProperties": true,
-      "description": "Who wrote a map, and with what.",
+      "description": "Who wrote a map, and when (D-35).",
       "properties": {
-        "author": {
-          "$ref": "#/$defs/MapAuthor"
+        "authors": {
+          "description": "Everyone who wrote part of the map, oldest first. Never empty. In a\ndraft this is the author's own statement, as untrusted as the rest.",
+          "items": {
+            "$ref": "#/$defs/MapAuthor"
+          },
+          "minItems": 1,
+          "type": "array"
         },
         "createdAt": {
           "description": "When the map was written, as an RFC 3339 timestamp.",
           "type": "string"
-        },
-        "model": {
-          "type": "string"
-        },
-        "promptHash": {
-          "type": [
-            "string",
-            "null"
-          ]
         },
         "rwVersion": {
           "type": "string"
         }
       },
       "required": [
-        "author",
-        "model",
+        "authors",
         "rwVersion",
         "createdAt"
       ],

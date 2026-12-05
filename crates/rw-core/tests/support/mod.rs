@@ -4,6 +4,8 @@
 
 #![allow(dead_code)] // each test crate uses a different part
 
+pub mod oracle;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 

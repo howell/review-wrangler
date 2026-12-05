@@ -27,6 +27,7 @@ Tagged fixtures mark their two revisions with the tags `fixture-base` and `fixtu
 | Surface | Checked by | Against |
 | --- | --- | --- |
 | JSON | `crates/rw-core/tests/golden.rs` | The golden file |
+| JSON | `crates/rw-core/tests/second_opinions.rs` | Three things that share no code with RW: the hunks applied to the old content, `git apply`, and a second implementation of the hunk-ID encoding (`scripts/hunk-id.mjs`) |
 | Text (`rw diff`, `rw hunks`) | `crates/rw-cli/tests/surfaces.rs` | The JSON, line for line; and nothing a terminal would obey gets through |
 | RPC | `crates/rw-cli/tests/serve.rs` | The JSON |
 | The page, in a browser | `web/e2e/corpus.spec.ts` | The JSON, row for row, and every fact the JSON states about a file |

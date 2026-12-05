@@ -86,7 +86,10 @@ RW's correctness rests on a few harnesses, and a fix or a feature adds a case to
 
 - **A change RW must diff or display correctly:** add it to a fixture, or add a fixture and a line in [`fixtures/corpus.json`](fixtures/corpus.json). Every surface's tests run over that list: the JSON, the text output, the RPC and the page in a real browser.
 - **A state a repository can be in:** add a row to the table in [`crates/rw-cli/tests/states.rs`](crates/rw-cli/tests/states.rs). Every row is also held to "RW leaves the repository byte for byte as it found it".
+- **A rule that holds for any input:** state it under "Invariants" in the Bible and check it with a property test, in [`crates/rw-core/tests/invariants.rs`](crates/rw-core/tests/invariants.rs) or [`web/src/invariants.test.ts`](web/src/invariants.test.ts).
 - **Every fix lands with the case that fails without it.**
+
+A golden file only says that nothing changed. Whether the hunks are right is checked by second opinions that share no code with RW ([`crates/rw-core/tests/second_opinions.rs`](crates/rw-core/tests/second_opinions.rs)): the hunks applied to the old content, `git apply`, and a second implementation of the hunk-ID encoding. They need `node`, which `mise` provides, so run the tests with `mise run test`.
 
 ## Tests that pin output
 

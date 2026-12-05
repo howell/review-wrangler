@@ -7,7 +7,10 @@ fn example_map() -> Value {
     json!({
         "format": "rw-map/0",
         "hunkFormat": "h1",
-        "subject": { "base": "1111111", "head": "2222222", "pr": 7 },
+        "subject": {
+            "baseTree": "aaaaaaa", "headTree": "bbbbbbb",
+            "base": "1111111", "head": "2222222", "pr": 7
+        },
         "provenance": {
             "authors": [
                 { "kind": "agent", "model": "example-model", "name": "example-agent" },
@@ -84,6 +87,8 @@ fn the_bible_shape_parses() {
             if model == "example-model" && name == "Ada"
     ));
     assert_eq!(map.subject.pr, Some(7));
+    assert_eq!(map.subject.base_tree, "aaaaaaa");
+    assert_eq!(map.subject.head_tree, "bbbbbbb");
     let chapter = &map.root.children[0];
     assert_eq!(chapter.kind, NodeKind::Chapter);
     assert_eq!(chapter.cites[0].range, (10, 12));

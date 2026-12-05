@@ -4,7 +4,7 @@ Review Wrangler (RW) is a local-first, open-source code review workbench: a Rust
 
 ## The Bible is the source of truth
 
-[`docs/bible.md`](docs/bible.md) holds RW's principles, milestones, dogfood gates, design decisions D-01 to D-36 and specifications. Read the parts that bear on your task before you change anything.
+[`docs/bible.md`](docs/bible.md) holds RW's principles, milestones, dogfood gates, design decisions D-01 to D-37 and specifications. Read the parts that bear on your task before you change anything.
 
 - **Cite what you implement.** Every commit message and pull request names the Bible section or decision it implements, for example "per D-12" or "Specifications → Hunk identity".
 - **Stop and ask on a conflict.** If a change would contradict a decision, or a library can't do what the Bible assumes, stop and tell the maintainer. Don't work around it.
@@ -73,8 +73,9 @@ The Bible's "Testing RW itself" says how RW is tested. In short: correctness res
 - Small commits, each reviewable in one sitting.
 - Sign off every commit with `git commit -s` (DCO, D-03).
 - Run `mise run check` before committing.
+- Every change reaches `main` through a pull request whose checks pass, edits to the Bible included (D-37). Never commit to `main` or push to it.
 - Don't push, create remotes or change GitHub settings without asking the maintainer.
 
 ## Draft maps (from milestone M1)
 
-From gate D1, every change made by an agent needs a draft map, written with the skill in `skills/rw-draft-map/` and reviewed in RW before it is committed. Neither exists yet: M0 and the first half of M1 are reviewed the ordinary way. This section will be filled in when the skill lands.
+From gate D1, every change made by an agent needs a draft map, written with the skill in `skills/rw-draft-map/` committed on a branch, and reviewed in RW before it is merged. Neither exists yet: M0 and the first half of M1 are reviewed the ordinary way. This section will be filled in when the skill lands.

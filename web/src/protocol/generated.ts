@@ -443,18 +443,30 @@ export interface MapNode {
   [k: string]: unknown
 }
 /**
- * The revisions a map describes.
+ * The change a map describes.
+ *
+ * A map belongs to a pair of trees (D-18): hunk IDs depend on nothing else, so
+ * RW checks a map against the two trees and files it under them. The
+ * revisions are kept for the record.
  */
 export interface MapSubject {
   /**
-   * The base revision's ID.
+   * The base revision its author wrote the map against.
    */
   base: string
+  /**
+   * The ID of the base tree.
+   */
+  baseTree: string
   forge?: string | null
   /**
-   * The head revision's ID.
+   * The head revision its author wrote the map against.
    */
   head: string
+  /**
+   * The ID of the head tree.
+   */
+  headTree: string
   pr?: number | null
   [k: string]: unknown
 }

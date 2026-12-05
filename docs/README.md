@@ -2,7 +2,7 @@
 
 | File | What it is |
 |---|---|
-| [bible.md](bible.md) | The RW Bible: principles, milestones, dogfood gates, design decisions D-01 to D-36, and specifications. The source of truth for RW's design. |
+| [bible.md](bible.md) | The RW Bible: principles, milestones, dogfood gates, design decisions D-01 to D-37, and specifications. The source of truth for RW's design. |
 | [research-and-architecture.md](research-and-architecture.md) | The analysis behind the Bible: red team, prior art, research survey and the first architecture sketch. Background only; where it disagrees with the Bible, the Bible wins. |
 | [mockups/](mockups/) | UI mockups as PNGs, one per screen. `mockups/html/` holds their HTML source. |
 

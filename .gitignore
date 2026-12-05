@@ -1,5 +1,7 @@
 # Build output
 /target/
+/vendor/*/target/
+/vendor/*/Cargo.lock
 node_modules/
 # web/dist/ has its own .gitignore, so the directory always exists.
 

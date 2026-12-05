@@ -1,0 +1,27 @@
+# Review Wrangler's own copy of imara-diff 0.2.0, with one fix.
+# README.md in this directory says where it came from and what was changed.
+[package]
+name = "imara-diff"
+version = "0.2.0"
+edition = "2021"
+authors = ["pascalkuthe <pascalkuthe@pm.me>"]
+rust-version = "1.71"
+license = "Apache-2.0"
+description = "A high performance library for computing diffs."
+repository = "https://github.com/pascalkuthe/imara-diff"
+publish = false
+
+[dependencies]
+hashbrown = { version = "0.15", default-features = false, features = ["default-hasher", "inline-more"] }
+memchr = "2.7.4"
+
+[features]
+default = ["unified_diff"]
+unified_diff = []
+
+[dev-dependencies]
+expect-test = "1.4.0"
+
+[lints.rust]
+# A lint newer than this source, which is kept as upstream wrote it.
+mismatched_lifetime_syntaxes = "allow"

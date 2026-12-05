@@ -2,3 +2,7 @@ Review Wrangler
 Copyright 2026 Sam Caldwell and the Review Wrangler contributors
 
 Licensed under the Apache License, Version 2.0. See the LICENSE file.
+
+This product includes a copy of imara-diff 0.2.0
+(https://github.com/pascalkuthe/imara-diff), Copyright Pascal Kuthe,
+licensed under the Apache License, Version 2.0. It is in vendor/imara-diff.

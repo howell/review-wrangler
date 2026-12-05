@@ -689,8 +689,8 @@ type MapNode = {
   children: MapNode[];
 };
 
-// Names one revision of a map (D-18). RW derives it from the map's content, so an
-// edited map never keeps its ID. The encoding is pinned in M1.
+// Names one revision of a map (D-18): a hash of the map's canonical JSON, so an
+// edited map never keeps its ID and a reformatted one never loses it.
 type MapRevision = string;
 
 // Who wrote a map (D-35). In a draft this is the author's own statement.
@@ -743,6 +743,8 @@ These rules are the same whoever wrote the map (D-35).
 **The starting map.** `rw map init` writes a valid map that holds one level 0 node and has every hunk in `unmapped`, with `rw` and no model as its only author. `rw review` shows it when nobody has written a map, and a person or an agent can start from it. From M4 the deterministic pre-pass adds a chapter for each group it finds.
 
 **Revisions.** A head's map is a chain of revisions (D-18). Each is a complete map that passes every rule above, and `provenance.replaces` names the one it was made from: an earlier revision for the same head, or the map of an earlier head when a draft is refreshed after a push. Storing a valid map for a head that already has one adds a revision and makes it canonical. A draft that names no `replaces` is taken to replace the newest revision, and RW records that. A draft that names any other revision of that head is refused as out of date, so two edits cannot silently overwrite each other. RW keeps every revision it has stored or shown.
+
+**Revision IDs.** A revision's ID is a hash of the map's canonical JSON form (RFC 8785): sorted keys, no spacing, one way to write each number and string. The same revision then has the same ID on every machine and keeps it when a tool or a forge reformats the file, and any edit gives a new one. The hash leaves out the data of private snippets, which is stripped when a map is shared, so an author's copy and a reviewer's copy agree. IDs carry a versioned prefix, as hunk IDs do. M1 pins the exact encoding and writes it here, with golden tests.
 
 **Map changes.** RW compares two maps of one subject, such as the revision a reviewer last had open and the canonical one, in three steps:
 

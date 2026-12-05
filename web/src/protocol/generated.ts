@@ -467,8 +467,8 @@ export interface Provenance {
    * The revision this map was made from (D-18): an earlier revision for the
    * same head, or the map of an earlier head. Absent for a first map.
    *
-   * Draft: a revision's ID is derived from the map's content, and M1 pins
-   * its encoding.
+   * Draft: a revision's ID is a hash of the map's canonical JSON (RFC 8785),
+   * and M1 pins its exact encoding.
    */
   replaces?: string | null
   rwVersion: string

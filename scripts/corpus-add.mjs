@@ -10,12 +10,12 @@
 //
 // It writes nothing to any forge. Publishing the new tags is a separate step
 // for whoever maintains the mirror:
-//   git -C target/corpus/mirror.git push <mirror> --tags
+//   git --git-dir=target/corpus/mirror.git push <mirror> --tags
 //
 // A case's "hunks" and "digest" are filled in by running the corpus test once
 // with RW_UPDATE_CORPUS=1 (see fixtures/README.md).
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -67,11 +67,12 @@ const earlier = [...new Set(found.timelineItems.nodes.map((node) => node.beforeC
 const pushes =
   earlier.length <= MAX_PUSHES ? earlier : [earlier[0], earlier[Math.floor(earlier.length / 2)], earlier.at(-1)]
 
-if (!existsSync(MIRROR)) {
-  mkdirSync(MIRROR, { recursive: true })
-  run('git', ['init', '--quiet', '--bare', MIRROR])
-}
-const git = (...args) => run('git', ['-C', MIRROR, ...args])
+// `git init` is safe to repeat, and a directory can be here without being a
+// repository. The repository is then named outright: given a directory that
+// is not one, `git -C` would use the repository around it, which is RW's own.
+mkdirSync(MIRROR, { recursive: true })
+run('git', ['init', '--quiet', '--bare', MIRROR])
+const git = (...args) => run('git', ['--git-dir', MIRROR, ...args])
 // Fetching a commit by its ID brings its whole history, which merge bases need.
 // GitHub serves any commit a repository holds, including replaced heads.
 const commits = [found.baseRefOid, found.headRefOid, ...pushes]

@@ -20,7 +20,9 @@ interface RealCase {
 
 const manifest = JSON.parse(readFileSync(join(REPO, 'fixtures/real/manifest.json'), 'utf8')) as { cases: RealCase[] }
 const mirror = process.env.RW_CORPUS_DIR ?? join(REPO, 'target/corpus/mirror.git')
-const present = existsSync(mirror)
+// A bare repository has its HEAD at the top. A directory without one is not
+// the corpus, and `rw` pointed at it would use the repository around it.
+const present = existsSync(join(mirror, 'HEAD'))
 
 test('the corpus of real pull requests is here when it is required', () => {
   test.skip(!process.env.RW_CORPUS_REQUIRED, 'only required in CI')

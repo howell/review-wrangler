@@ -3,6 +3,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { showHidden, splitTerminator } from './display.ts'
 import { hasLines } from './patch.ts'
 import type { SubjectDiff } from './protocol/generated.ts'
 import { toRendererDiff } from './renderer.ts'
@@ -57,13 +58,17 @@ for (const { label, diff } of goldens) {
 
       test(`${path} keeps its lines in order`, () => {
         const rendered = toRendererDiff(file)!
-        // The renderer stores each side's lines once, context included.
-        const strip = (text: string) => text.replace(/\r?\n$/, '')
+        // The renderer stores each side's lines once, context included. It is
+        // handed each line without its terminator and with the characters a
+        // browser would not draw made visible. (That the page then draws
+        // exactly this is checked in a real browser, in e2e/.)
+        const strip = (text: string) => text.replace(/\n$/, '')
+        const drawn = (text: string) => showHidden(splitTerminator(text).body).text
         const old = file.hunks.flatMap((hunk) =>
-          hunk.lines.filter((line) => line.kind !== 'added').map((line) => strip(line.text)),
+          hunk.lines.filter((line) => line.kind !== 'added').map((line) => drawn(line.text)),
         )
         const now = file.hunks.flatMap((hunk) =>
-          hunk.lines.filter((line) => line.kind !== 'removed').map((line) => strip(line.text)),
+          hunk.lines.filter((line) => line.kind !== 'removed').map((line) => drawn(line.text)),
         )
         expect(rendered.deletionLines.map(strip)).toEqual(old)
         expect(rendered.additionLines.map(strip)).toEqual(now)

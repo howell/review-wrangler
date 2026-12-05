@@ -20,22 +20,72 @@ export function describeSubject(subject: Subject): string {
   }
 }
 
+const MODE_EXECUTABLE = '100755'
+const MODE_LINK = '120000'
+const MODE_SUBMODULE = '160000'
+
+/** What a git mode says an entry is, when it is not an ordinary file. */
+function unusualKind(mode: string | null | undefined): string | undefined {
+  switch (mode) {
+    case MODE_EXECUTABLE:
+      return 'executable'
+    case MODE_LINK:
+      return 'symbolic link'
+    case MODE_SUBMODULE:
+      return 'submodule'
+    default:
+      return undefined
+  }
+}
+
+/**
+ * What the reader must be told about a file's mode and type. A diff of lines
+ * shows none of this, and each of these changes what the file does: a script
+ * made executable, a link pointed elsewhere, a file that is really a link.
+ */
+export function modeFacts(file: FileDiff): string[] {
+  const { oldMode, newMode } = file
+  if (oldMode != null && newMode != null && oldMode !== newMode) {
+    const regular = (mode: string) => mode.startsWith('100')
+    const meaning = !regular(oldMode) || !regular(newMode)
+      ? ''
+      : newMode === MODE_EXECUTABLE
+        ? ', now executable'
+        : ', no longer executable'
+    return [`mode ${oldMode} → ${newMode}${meaning}`]
+  }
+  const mode = newMode ?? oldMode
+  const kind = unusualKind(mode)
+  if (kind === undefined) return []
+  const tense = newMode == null ? 'was ' : ''
+  const facts = [`${tense}${kind === 'executable' ? kind : `a ${kind}`} (mode ${mode})`]
+  if (mode === MODE_LINK && !file.binary) facts.push('the line shown is where the link points')
+  return facts
+}
+
 /** Why a file has one hunk with no lines. */
 export function describeNoLines(file: FileDiff): string {
-  const submodule = file.oldMode === '160000' || file.newMode === '160000'
-  if (submodule) return 'Submodule moved to another commit'
+  const wasSubmodule = file.oldMode === MODE_SUBMODULE
+  const isSubmodule = file.newMode === MODE_SUBMODULE
+  if (wasSubmodule && isSubmodule) {
+    return `Submodule moved from commit ${short(file.oldBlob ?? '')} to ${short(file.newBlob ?? '')}`
+  }
+  if (isSubmodule) return `Submodule added at commit ${short(file.newBlob ?? '')}`
+  if (wasSubmodule) return `Submodule removed; it was at commit ${short(file.oldBlob ?? '')}`
   if (file.binary) return 'Binary file'
+  const modeChanged = file.oldMode != null && file.newMode != null && file.oldMode !== file.newMode
+  const andMode = modeChanged ? `; mode changed from ${file.oldMode} to ${file.newMode}` : ''
   switch (file.status) {
     case 'renamed':
-      return 'Renamed without changes'
+      return modeChanged ? `Renamed, content unchanged${andMode}` : 'Renamed without changes'
     case 'copied':
-      return 'Copied without changes'
+      return modeChanged ? `Copied, content unchanged${andMode}` : 'Copied without changes'
     case 'added':
       return 'Empty file added'
     case 'deleted':
       return 'Empty file deleted'
     case 'modified':
-      return file.oldMode !== file.newMode
+      return modeChanged
         ? `Mode changed from ${file.oldMode} to ${file.newMode}`
         : 'No changed lines'
   }

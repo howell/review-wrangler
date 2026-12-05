@@ -1,9 +1,10 @@
 import { FileDiff as DiffView } from '@pierre/diffs/react'
 import { useMemo, useState } from 'react'
-import { describeNoLines, statusLabel } from './describe.ts'
-import { displayPath, hasCarriageReturns, hasLines } from './patch.ts'
+import { describeNoLines, modeFacts, statusLabel } from './describe.ts'
+import { showHidden } from './display.ts'
+import { displayPath, hasCarriageReturns, hasLines, hiddenCharacters, longestLine, lossyLines } from './patch.ts'
 import type { FileDiff } from './protocol/generated.ts'
-import { toRendererDiff } from './renderer.ts'
+import { drawnWithoutHighlighting, toRendererDiff } from './renderer.ts'
 
 /** Files with more changed lines than this start collapsed, so the page opens quickly. */
 const LARGE_FILE_LINES = 2000
@@ -16,7 +17,21 @@ const rendererOptions = {
   hunkSeparators: 'metadata',
   // The JavaScript highlighter: the page's content security policy allows no WebAssembly.
   preferredHighlighter: 'shiki-js',
+  // No limit. The renderer's default cuts every line at 1,000 characters and
+  // draws only a small "…" where the rest was. RW draws the whole line, and
+  // keeps highlighting affordable another way (see renderer.ts).
+  tokenizeMaxLineLength: 0,
 } as const
+
+/** A line longer than this is worth telling the reader about: most of it is off the screen. */
+const LONG_LINE = 1000
+
+/** A hunk's place in the file, in words. */
+function hunkRange(hunk: FileDiff['hunks'][number]): string {
+  const range = (start: number, count: number) =>
+    count === 0 ? 'none' : count === 1 ? `${start}` : `${start}–${start + count - 1}`
+  return `old lines ${range(hunk.oldStart, hunk.oldLines)}, new lines ${range(hunk.newStart, hunk.newLines)}`
+}
 
 export function FileView({ file }: { file: FileDiff }) {
   const changedLines = file.hunks.reduce((total, hunk) => total + hunk.added + hunk.removed, 0)
@@ -26,20 +41,26 @@ export function FileView({ file }: { file: FileDiff }) {
     () => (drawable && open ? toRendererDiff(file) : undefined),
     [file, drawable, open],
   )
-  const path = displayPath(file)
+  // A name can hold the same characters a line can, and is shown the same way.
+  const path = showHidden(displayPath(file))
+  const oldPath = showHidden(file.oldPath ?? '')
   const moved = file.status === 'renamed' || file.status === 'copied'
+  const hiddenInName = path.hidden + (moved ? oldPath.hidden : 0)
+  const hidden = drawable ? hiddenCharacters(file) : 0
+  const lossy = drawable ? lossyLines(file) : 0
+  const longest = drawable ? longestLine(file) : 0
 
   return (
-    <section className="file" aria-label={path}>
+    <section className="file" aria-label={path.text}>
       <header className="file-header">
         <h2 className="file-path">
           {moved && file.oldPath != null ? (
             <>
-              <span className="file-old-path">{file.oldPath}</span>
+              <span className="file-old-path">{oldPath.text}</span>
               <span aria-label="to"> → </span>
             </>
           ) : null}
-          {path}
+          {path.text}
         </h2>
         <p className="file-facts">
           <span className={`status status-${file.status}`}>{statusLabel(file)}</span>
@@ -49,13 +70,52 @@ export function FileView({ file }: { file: FileDiff }) {
               <span className="removed">−{file.hunks.reduce((n, hunk) => n + hunk.removed, 0)}</span>
             </span>
           ) : null}
-          {file.oldMode != null && file.newMode != null && file.oldMode !== file.newMode && drawable ? (
-            <span>
-              mode {file.oldMode} → {file.newMode}
+          {modeFacts(file).map((fact) => (
+            <span key={fact} className="fact-notable">
+              {fact}
+            </span>
+          ))}
+          {hiddenInName > 0 ? (
+            <span className="fact-notable">
+              the name holds {hiddenInName} control or invisible{' '}
+              {hiddenInName === 1 ? 'character' : 'characters'}, shown as symbols
             </span>
           ) : null}
+          {file.pathLossy ? (
+            <span className="fact-notable">the name is not valid UTF-8, so it is not shown exactly</span>
+          ) : null}
           {hasCarriageReturns(file) ? <span>has CRLF line endings</span> : null}
+          {hidden > 0 ? (
+            <span className="fact-notable">
+              {hidden} control or invisible {hidden === 1 ? 'character' : 'characters'} shown as symbols
+            </span>
+          ) : null}
+          {lossy > 0 ? (
+            <span className="fact-notable">
+              {lossy} {lossy === 1 ? 'line is' : 'lines are'} not valid UTF-8; the bytes that are not show as �
+            </span>
+          ) : null}
+          {longest > LONG_LINE ? (
+            <span className="fact-notable">
+              longest line: {longest.toLocaleString('en-US')} characters, so scroll right to read it
+              {drawnWithoutHighlighting(file) ? '; shown without highlighting' : ''}
+            </span>
+          ) : null}
         </p>
+        {drawable ? (
+          <details className="hunk-list">
+            <summary>
+              {file.hunks.length} {file.hunks.length === 1 ? 'hunk' : 'hunks'}
+            </summary>
+            <ul>
+              {file.hunks.map((hunk) => (
+                <li key={hunk.id}>
+                  <code className="hunk-id">{hunk.id}</code> {hunkRange(hunk)}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
       </header>
 
       {!drawable ? (

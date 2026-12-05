@@ -207,10 +207,14 @@ fn settings_come_from_flags_then_environment_then_files() {
     };
     assert_eq!(base(&mut with_user_file()), fork);
 
-    // The repository's file beats the user's.
+    // The repository's file cannot choose what is compared (D-10): the
+    // user's setting stands, and rw says what it ignored.
     std::fs::create_dir_all(work.join(".rw")).expect("writable");
     std::fs::write(work.join(".rw/config.toml"), "default_branch = \"main\"\n").expect("writable");
-    assert_eq!(base(&mut with_user_file()), main);
+    assert_eq!(base(&mut with_user_file()), fork);
+    let output = run(with_user_file().args(["hunks", "--json", "main"]));
+    let note = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(note.contains("rw: note:") && note.contains("sets `default_branch`"), "{note}");
 
     // The environment beats both files.
     assert_eq!(base(with_user_file().env("RW_DEFAULT_BRANCH", "feature")), fork);

@@ -571,9 +571,10 @@ export interface Subject {
   head: Revision
   kind: SubjectKind
   /**
-   * Anything RW had to leave out of the subject, in words: for example a
-   * directory in the working tree that git cannot record. Every surface
-   * shows these, so nothing is left out silently.
+   * Anything a reviewer should know about how RW arrived at this subject,
+   * in words: something it had to leave out, such as a directory in the
+   * working tree that git cannot record, or a setting it ignored. Every
+   * surface shows these, so nothing happens silently.
    */
   notes?: string[]
   /**

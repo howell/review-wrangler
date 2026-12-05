@@ -1115,7 +1115,7 @@
           "$ref": "#/$defs/SubjectKind"
         },
         "notes": {
-          "description": "Anything RW had to leave out of the subject, in words: for example a\ndirectory in the working tree that git cannot record. Every surface\nshows these, so nothing is left out silently.",
+          "description": "Anything a reviewer should know about how RW arrived at this subject,\nin words: something it had to leave out, such as a directory in the\nworking tree that git cannot record, or a setting it ignored. Every\nsurface shows these, so nothing happens silently.",
           "items": {
             "type": "string"
           },

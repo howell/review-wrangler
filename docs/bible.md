@@ -389,8 +389,8 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 
 **D-10 · Configuration**
 
-- **Decision:** TOML. Precedence: flags, then environment, then `.rw/config.toml`, then the user's config file, then defaults. Secrets never go in repo config. When reviewing someone else's change, repo config is read from base, never from head.
-- **Why:** TOML is familiar to Rust users. Reading config from base stops a PR from reconfiguring the tool that reviews it.
+- **Decision:** TOML. Precedence: flags, then environment, then `.rw/config.toml`, then the user's config file, then defaults. The repository's file sets only what a project can safely decide for everyone. It never sets what is compared, where pull requests are fetched from or how the local server starts: those come from the user's own settings alone. Secrets never go in repo config. When reviewing someone else's change, repo config is read from base, never from head.
+- **Why:** TOML is familiar to Rust users. Reading config from base stops a PR from reconfiguring the tool that reviews it. A branch that is checked out brings its own copy of the repository's file, so a key there that chose the base would let a branch hide its own changes.
 - **Instead of:** YAML.
 - **Revisit:** not planned.
 
@@ -963,7 +963,7 @@ Subjects, as every command that takes one reads them:
 
 - **No argument** means the working tree against HEAD. Untracked files count unless they are ignored. In a repository with no commits, the base is the empty tree.
 - **`main..feature`** is a range: `feature` against its merge base with `main`, so it shows only what the commits in the range changed. `main...feature` means the same. An omitted end is HEAD.
-- **A branch name**, or any other revision, means that revision against its merge base with the default branch. The default branch is `default_branch` from config if set, otherwise the remote's HEAD, otherwise `main` or `master`. A local branch is preferred to its remote-tracking branch.
+- **A branch name**, or any other revision, means that revision against its merge base with the default branch. The default branch is `default_branch` from the user's own settings if set, otherwise the remote's HEAD, otherwise `main` or `master`. A local branch is preferred to its remote-tracking branch.
 - **A number or URL** means a PR or MR. Until M3 only the number works, also spelled `--pr N`: RW fetches `refs/pull/N/head` from the remote into `refs/rw/pr/N/head`, writes nothing to the forge, and takes the default branch as the target, preferring the remote-tracking branch.
 - **`--base <rev>`** compares a branch or PR against another branch instead of the default one. The base is the merge base with it.
 - **A snapshot** (from M1), named as `rw snapshot` printed it: the working tree as it was then, against the HEAD it was taken from.
@@ -988,12 +988,14 @@ Subjects, as every command that takes one reads them:
 
 Settings are TOML, merged in the order D-10 gives: flags, then environment, then `.rw/config.toml`, then the user's `config.toml`, then defaults. When the subject is someone else's change (in M0, a pull request), `.rw/config.toml` is read from the subject's base revision, never from its head or the working tree. Keys RW does not know are ignored and reported by `rw doctor`, so a file written for a newer RW still loads. A file that does not parse is an error.
 
-| Key | Environment | Flag | Default | Meaning |
-| --- | --- | --- | --- | --- |
-| `default_branch` | `RW_DEFAULT_BRANCH` | | worked out | The branch a branch or PR subject is compared against |
-| `remote` | `RW_REMOTE` | `--remote` | `origin` | The remote pull requests are fetched from |
-| `serve.port` | `RW_SERVE_PORT` | `--port` | `0` | The port `rw serve` listens on; 0 means any free port |
-| `serve.open` | `RW_SERVE_OPEN` | `--open`, `--no-open` | `false` | Whether `rw serve` opens the browser |
+**What the repository's file may set.** None of the keys below (D-10). Each decides what is compared, where pull requests come from or how the local server starts, and a branch that is checked out brings its own copy of that file. So what is compared is settled from the user's own settings before the repository's file is read. A key it sets anyway is ignored: the subject carries a note saying so, which every surface shows, and `rw doctor` lists it.
+
+| Key | Environment | Flag | Repository's file | Default | Meaning |
+| --- | --- | --- | --- | --- | --- |
+| `default_branch` | `RW_DEFAULT_BRANCH` | | No | worked out | The branch a branch or PR subject is compared against |
+| `remote` | `RW_REMOTE` | `--remote` | No | `origin` | The remote pull requests are fetched from |
+| `serve.port` | `RW_SERVE_PORT` | `--port` | No | `0` | The port `rw serve` listens on; 0 means any free port |
+| `serve.open` | `RW_SERVE_OPEN` | `--open`, `--no-open` | No | `false` | Whether `rw serve` opens the browser |
 
 Later milestones add keys here: the reviewer's identity (M1) and model settings (M4). With no model settings, RW calls no model (D-35).
 

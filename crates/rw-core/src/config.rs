@@ -8,6 +8,13 @@
 //! 4. the user's `config.toml`, in `$XDG_CONFIG_HOME/rw/` or `~/.config/rw/`
 //! 5. built-in defaults
 //!
+//! The repository's file is not the reviewer's: a branch that is checked out
+//! brings its own copy. So it may set only what a project can safely decide
+//! for everyone. It can set none of today's keys, which choose what is
+//! compared, where pull requests are fetched from and how the local server
+//! starts. RW reads the file, reports any such key it holds, and ignores it
+//! ([`Layer::for_repository`]).
+//!
 //! When the subject is someone else's change, the repository's file is read
 //! from the subject's base revision, never from its head, so a pull request
 //! cannot reconfigure the tool that reviews it.
@@ -147,6 +154,26 @@ impl Layer {
         Ok(ParsedFile { layer, unknown_keys })
     }
 
+    /// Reduces a layer read from the repository's file to what such a file
+    /// may set, and names the keys it set that it may not (D-10).
+    ///
+    /// Today that is every key: each one decides what is compared, where pull
+    /// requests come from, or how the local server starts. A key that a
+    /// project may set for everyone, when one arrives, is kept here.
+    pub fn for_repository(self) -> (Layer, Vec<String>) {
+        let mut refused = Vec::new();
+        let mut refuse = |set: bool, key: &str| {
+            if set {
+                refused.push(key.to_owned());
+            }
+        };
+        refuse(self.default_branch.is_some(), "default_branch");
+        refuse(self.remote.is_some(), "remote");
+        refuse(self.serve.port.is_some(), "serve.port");
+        refuse(self.serve.open.is_some(), "serve.open");
+        (Layer::default(), refused)
+    }
+
     /// Reads settings from environment variables. `get` looks one up.
     pub fn from_env(get: &dyn Fn(&str) -> Option<String>) -> Result<Layer> {
         let invalid = |name: &str, value: &str, expected: &str| Error::Config {
@@ -232,6 +259,26 @@ pub struct FileReport {
     pub origin: String,
     pub found: bool,
     pub unknown_keys: Vec<String>,
+    /// Keys the file set that a file in its place may not set. Only the
+    /// repository's file has any. They were ignored.
+    pub refused_keys: Vec<String>,
+}
+
+impl FileReport {
+    /// What a reviewer should be told about the keys this file may not set,
+    /// or `None` when it set none.
+    pub fn refused_note(&self) -> Option<String> {
+        let keys: Vec<String> = self.refused_keys.iter().map(|key| format!("`{key}`")).collect();
+        let (list, verb, them) = match keys.as_slice() {
+            [] => return None,
+            [one] => (one.clone(), "sets", "it"),
+            [most @ .., last] => (format!("{} and {last}", most.join(", ")), "sets", "them"),
+        };
+        Some(format!(
+            "{} {verb} {list}, which a repository's own config file cannot set. RW ignored {them}. Set {them} in your own config file, the environment or a flag.",
+            self.origin
+        ))
+    }
 }
 
 /// The merged settings, and where they came from.
@@ -272,7 +319,9 @@ pub fn load(
 
     let (repo_layer, repo_file) = match git {
         Some(git) => {
-            let (layer, report) = read_repo_file(git, repo_from)?;
+            let (layer, mut report) = read_repo_file(git, repo_from)?;
+            let (layer, refused) = layer.for_repository();
+            report.refused_keys = refused;
             (layer, Some(report))
         }
         None => (Layer::default(), None),
@@ -289,12 +338,18 @@ fn read_file(path: &Path) -> Result<(Layer, FileReport)> {
             let parsed = Layer::from_toml(&text, &origin)?;
             Ok((
                 parsed.layer,
-                FileReport { origin, found: true, unknown_keys: parsed.unknown_keys },
+                FileReport {
+                    origin,
+                    found: true,
+                    unknown_keys: parsed.unknown_keys,
+                    refused_keys: Vec::new(),
+                },
             ))
         }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            Ok((Layer::default(), FileReport { origin, found: false, unknown_keys: Vec::new() }))
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok((
+            Layer::default(),
+            FileReport { origin, found: false, unknown_keys: Vec::new(), refused_keys: Vec::new() },
+        )),
         Err(error) => Err(Error::Config { origin, message: error.to_string() }),
     }
 }
@@ -309,6 +364,7 @@ fn read_repo_file(git: &Git, from: &RepoConfigFrom) -> Result<(Layer, FileReport
                     origin: format!("{REPO_CONFIG_PATH} (no working tree)"),
                     found: false,
                     unknown_keys: Vec::new(),
+                    refused_keys: Vec::new(),
                 },
             )),
         },
@@ -323,12 +379,22 @@ fn read_repo_file(git: &Git, from: &RepoConfigFrom) -> Result<(Layer, FileReport
                     let parsed = Layer::from_toml(&text, &origin)?;
                     Ok((
                         parsed.layer,
-                        FileReport { origin, found: true, unknown_keys: parsed.unknown_keys },
+                        FileReport {
+                            origin,
+                            found: true,
+                            unknown_keys: parsed.unknown_keys,
+                            refused_keys: Vec::new(),
+                        },
                     ))
                 }
                 None => Ok((
                     Layer::default(),
-                    FileReport { origin, found: false, unknown_keys: Vec::new() },
+                    FileReport {
+                        origin,
+                        found: false,
+                        unknown_keys: Vec::new(),
+                        refused_keys: Vec::new(),
+                    },
                 )),
             }
         }
@@ -380,25 +446,58 @@ mod tests {
 
     #[test]
     fn the_first_layer_to_set_a_key_wins() {
-        // D-10: flags, then environment, then the repository, then the user.
+        // D-10: flags, then environment, then the user's file.
         let flags = Layer { remote: Some("from-flags".into()), ..Layer::default() };
         let env =
             Layer::from_env(&env(&[(ENV_REMOTE, "from-env"), (ENV_DEFAULT_BRANCH, "env-branch")]))
                 .expect("valid");
-        let repo = file(
-            "remote = \"from-repo\"\ndefault_branch = \"repo-branch\"\n[serve]\nport = 1111\n",
-        );
         let user = file("remote = \"from-user\"\n[serve]\nport = 2222\nopen = true\n");
 
-        let config = Config::from_layers(&[&flags, &env, &repo, &user]);
+        let config = Config::from_layers(&[&flags, &env, &user]);
         assert_eq!(config.remote, "from-flags");
         assert_eq!(config.default_branch.as_deref(), Some("env-branch"));
-        assert_eq!(config.serve.port, 1111, "the repository's file beats the user's");
-        assert!(config.serve.open, "only the user's file sets it");
+        assert_eq!(config.serve, ServeConfig { port: 2222, open: true });
 
-        let config = Config::from_layers(&[&Layer::default(), &Layer::default(), &repo, &user]);
-        assert_eq!(config.remote, "from-repo");
-        assert_eq!(config.default_branch.as_deref(), Some("repo-branch"));
+        let config = Config::from_layers(&[&Layer::default(), &env, &user]);
+        assert_eq!(config.remote, "from-env");
+        let config = Config::from_layers(&[&Layer::default(), &Layer::default(), &user]);
+        assert_eq!(config.remote, "from-user");
+    }
+
+    #[test]
+    fn a_repository_file_can_set_none_of_todays_keys() {
+        // D-10: each of them decides what is compared, where pull requests
+        // come from or how the server starts.
+        let repo = file(
+            "remote = \"from-repo\"\ndefault_branch = \"repo-branch\"\n[serve]\nport = 1111\nopen = true\n",
+        );
+        let (kept, refused) = repo.for_repository();
+        assert_eq!(kept, Layer::default());
+        assert_eq!(refused, ["default_branch", "remote", "serve.port", "serve.open"]);
+
+        let (kept, refused) = file("[serve]\nopen = false\n").for_repository();
+        assert_eq!(kept, Layer::default());
+        assert_eq!(refused, ["serve.open"], "a key set to its default is still refused");
+
+        assert_eq!(Layer::default().for_repository(), (Layer::default(), Vec::new()));
+    }
+
+    #[test]
+    fn a_refused_key_is_explained_in_words() {
+        let report = |keys: &[&str]| FileReport {
+            origin: "/work/.rw/config.toml".into(),
+            found: true,
+            unknown_keys: Vec::new(),
+            refused_keys: keys.iter().map(|key| (*key).to_owned()).collect(),
+        };
+        assert_eq!(report(&[]).refused_note(), None);
+        let one = report(&["remote"]).refused_note().expect("a note");
+        assert!(one.starts_with("/work/.rw/config.toml sets `remote`, which"), "{one}");
+        assert!(one.contains("RW ignored it."), "{one}");
+        let three =
+            report(&["default_branch", "remote", "serve.port"]).refused_note().expect("a note");
+        assert!(three.contains("sets `default_branch`, `remote` and `serve.port`, which"));
+        assert!(three.contains("RW ignored them."), "{three}");
     }
 
     #[test]

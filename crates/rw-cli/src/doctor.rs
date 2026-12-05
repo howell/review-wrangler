@@ -115,6 +115,20 @@ pub fn examine(directory: &Path, get: &dyn Fn(&str) -> Option<String>) -> Report
                 Some(file) if !file.found => {
                     add(name, Status::Ok, format!("none at {}", file.origin))
                 }
+                Some(file) if !file.refused_keys.is_empty() => add_quoting(
+                    name,
+                    Status::Warning,
+                    format!(
+                        "read {}, ignoring keys a repository's own file cannot set: {}. Set them in your own config file, the environment or a flag",
+                        file.origin,
+                        file.refused_keys.join(", ")
+                    ),
+                    format!(
+                        "read {}, ignoring {} key(s) a repository's own file cannot set",
+                        file.origin,
+                        file.refused_keys.len()
+                    ),
+                ),
                 Some(file) if file.unknown_keys.is_empty() => {
                     add(name, Status::Ok, format!("read {}", file.origin));
                 }

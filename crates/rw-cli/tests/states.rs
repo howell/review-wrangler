@@ -193,6 +193,27 @@ const STATES: &[State] = &[
         expect: Expect::Paths(&["src/s.txt"]),
     },
     State {
+        name: "a checked-out branch whose own config file names a base that hides its change",
+        fixture: Some(("subjects", "work")),
+        arrange: |repo| {
+            // Compared against itself, the branch would show nothing at all.
+            git(repo, &["checkout", "--quiet", "feature"]);
+            write(
+                repo,
+                ".rw/config.toml",
+                "default_branch = \"feature\"\nremote = \"elsewhere\"\n",
+            );
+            git(repo, &["add", ".rw/config.toml"]);
+            git(repo, &["commit", "--quiet", "-m", "configure the reviewer's tool"]);
+            true
+        },
+        subject: &["feature"],
+        expect: Expect::PathsAndNote(
+            &[".rw/config.toml", "app.txt", "feature.txt"],
+            "sets `default_branch` and `remote`, which a repository's own config file cannot set",
+        ),
+    },
+    State {
         name: "a pull request, in a repository with a FETCH_HEAD of its own",
         fixture: Some(("subjects", "work")),
         arrange: |repo| {

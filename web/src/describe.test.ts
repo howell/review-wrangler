@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { describeNoLines, describeSubject, statusLabel } from './describe.ts'
+import { describeNoLines, describeSubject, modeFacts, statusLabel } from './describe.ts'
 import type { FileDiff, Subject } from './protocol/generated.ts'
 
 const commit = (id: string, name?: string) => ({ id, kind: 'commit' as const, tree: `tree-of-${id}`, name })
@@ -39,7 +39,52 @@ test('says why a file has no lines to show', () => {
   expect(describeNoLines(file({ status: 'added', oldMode: null }))).toBe('Empty file added')
   expect(describeNoLines(file({ status: 'deleted', newMode: null }))).toBe('Empty file deleted')
   expect(describeNoLines(file({ newMode: '100755' }))).toBe('Mode changed from 100644 to 100755')
-  expect(describeNoLines(file({ oldMode: '160000', newMode: '160000' }))).toBe('Submodule moved to another commit')
+  expect(describeNoLines(file({ status: 'renamed', newMode: '100755' }))).toBe(
+    'Renamed, content unchanged; mode changed from 100644 to 100755',
+  )
+  expect(describeNoLines(file({ status: 'copied', newMode: '100755' }))).toBe(
+    'Copied, content unchanged; mode changed from 100644 to 100755',
+  )
+
+  const a = '1111111111111111111111111111111111111111'
+  const b = '2222222222222222222222222222222222222222'
+  const submodule = { oldMode: '160000', newMode: '160000', oldBlob: a, newBlob: b }
+  expect(describeNoLines(file(submodule))).toBe('Submodule moved from commit 1111111 to 2222222')
+  expect(describeNoLines(file({ ...submodule, status: 'added', oldMode: null, oldBlob: null }))).toBe(
+    'Submodule added at commit 2222222',
+  )
+  expect(describeNoLines(file({ ...submodule, status: 'deleted', newMode: null, newBlob: null }))).toBe(
+    'Submodule removed; it was at commit 1111111',
+  )
+})
+
+test('states what a diff of lines cannot: modes and types', () => {
+  const file = (overrides: Partial<FileDiff>): FileDiff => ({
+    status: 'modified',
+    oldMode: '100644',
+    newMode: '100644',
+    binary: false,
+    hunks: [],
+    ...overrides,
+  })
+  expect(modeFacts(file({}))).toEqual([])
+  expect(modeFacts(file({ newMode: '100755' }))).toEqual(['mode 100644 → 100755, now executable'])
+  expect(modeFacts(file({ oldMode: '100755' }))).toEqual(['mode 100755 → 100644, no longer executable'])
+  expect(modeFacts(file({ status: 'added', oldMode: null, newMode: '100755' }))).toEqual(['executable (mode 100755)'])
+  expect(modeFacts(file({ status: 'added', oldMode: null }))).toEqual([])
+  expect(modeFacts(file({ status: 'added', oldMode: null, newMode: '120000' }))).toEqual([
+    'a symbolic link (mode 120000)',
+    'the line shown is where the link points',
+  ])
+  expect(modeFacts(file({ status: 'deleted', oldMode: '120000', newMode: null }))).toEqual([
+    'was a symbolic link (mode 120000)',
+    'the line shown is where the link points',
+  ])
+  expect(modeFacts(file({ oldMode: '120000', newMode: '120000' }))).toEqual([
+    'a symbolic link (mode 120000)',
+    'the line shown is where the link points',
+  ])
+  expect(modeFacts(file({ status: 'added', oldMode: null, newMode: '160000' }))).toEqual(['a submodule (mode 160000)'])
 })
 
 test('labels a rename or copy with its similarity', () => {

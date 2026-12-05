@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { FileView } from './FileView.tsx'
 import { describeSubject } from './describe.ts'
-import { countLines, displayPath } from './patch.ts'
+import { countLines } from './patch.ts'
 import { HttpFailure, call } from './rpc.ts'
 
 function explain(error: unknown): string {
@@ -24,8 +24,9 @@ export function App() {
     <>
       <header className="page-header">
         <h1>Review Wrangler</h1>
-        <p className="subject">{data ? describeSubject(data.subject) : ' '}</p>
-        {data && totals ? (
+        {/* After a failed reload the last result is out of date, so none of it is shown. */}
+        <p className="subject">{data && !error ? describeSubject(data.subject) : ' '}</p>
+        {data && totals && !error ? (
           <p className="totals">
             {data.files.length} {data.files.length === 1 ? 'file' : 'files'}, {totals.hunks}{' '}
             {totals.hunks === 1 ? 'hunk' : 'hunks'}, <span className="added">+{totals.added}</span>{' '}
@@ -44,10 +45,24 @@ export function App() {
           <p role="alert" className="error">
             {explain(error)}
           </p>
-        ) : data.files.length === 0 ? (
+        ) : data.files.length === 0 && !data.subject.notes?.length ? (
           <p role="status">No changes.</p>
         ) : (
-          data.files.map((file) => <FileView key={`${file.status}:${displayPath(file)}`} file={file} />)
+          <>
+            {data.subject.notes?.length ? (
+              <ul className="notes" aria-label="Left out of this diff">
+                {data.subject.notes.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            ) : null}
+            {/* A file's first hunk ID is unique in the subject. Its path is not:
+                two names that are not UTF-8 can show the same, and a path whose
+                type changed appears twice. */}
+            {data.files.map((file, index) => (
+              <FileView key={file.hunks[0]?.id ?? index} file={file} />
+            ))}
+          </>
         )}
       </main>
     </>

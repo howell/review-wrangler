@@ -3,6 +3,7 @@
 // RW computes hunks itself, with pinned settings (D-12). The renderer must
 // draw exactly those hunks and never diff the file again, so it is handed a
 // patch rather than two file contents.
+import { showHidden, splitTerminator } from './display.ts'
 import type { FileDiff, Hunk } from './protocol/generated.ts'
 
 /** The stand-in path in generated patches. The real paths are set on the parsed result. */
@@ -27,10 +28,12 @@ function hunkToPatch(hunk: Hunk): string {
   let text = `@@ -${range(hunk.oldStart, hunk.oldLines)} +${range(hunk.newStart, hunk.newLines)} @@ ${hunk.id}\n`
   for (const line of hunk.lines) {
     const sign = line.kind === 'context' ? ' ' : line.kind === 'removed' ? '-' : '+'
-    // A line keeps its terminator. The file's last line may have none.
-    text += line.text.endsWith('\n')
-      ? `${sign}${line.text}`
-      : `${sign}${line.text}\n\\ No newline at end of file\n`
+    // The patch's own lines end in LF whatever the file's do. Characters the
+    // browser would not draw as themselves go in already made visible.
+    const { body, terminator } = splitTerminator(line.text)
+    text += `${sign}${showHidden(body).text}\n`
+    // The file's last line may have no terminator.
+    if (terminator === '') text += '\\ No newline at end of file\n'
   }
   return text
 }
@@ -62,6 +65,29 @@ export function countLines(files: FileDiff[]): { added: number; removed: number;
     }
   }
   return { added, removed, hunks }
+}
+
+/** How many characters of a file's lines the page shows in a visible form instead of drawing. */
+export function hiddenCharacters(file: FileDiff): number {
+  let hidden = 0
+  for (const hunk of file.hunks) {
+    for (const line of hunk.lines) hidden += showHidden(splitTerminator(line.text).body).hidden
+  }
+  return hidden
+}
+
+/** The length in characters of a file's longest drawn line. */
+export function longestLine(file: FileDiff): number {
+  let longest = 0
+  for (const hunk of file.hunks) {
+    for (const line of hunk.lines) longest = Math.max(longest, line.text.length)
+  }
+  return longest
+}
+
+/** How many of a file's lines are not valid UTF-8, and so are drawn with replacement characters. */
+export function lossyLines(file: FileDiff): number {
+  return file.hunks.reduce((total, hunk) => total + hunk.lines.filter((line) => line.lossy).length, 0)
 }
 
 /** Whether any changed line of a file ends in CRLF, which looks the same as LF once drawn. */

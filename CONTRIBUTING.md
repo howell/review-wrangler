@@ -4,7 +4,7 @@ Thanks for helping. This page covers what a change needs before it can merge.
 
 ## The design is written down
 
-[`docs/bible.md`](docs/bible.md) is the source of truth for RW's design. It holds the principles, the milestones, the design decisions D-01 to D-35 and the specifications.
+[`docs/bible.md`](docs/bible.md) is the source of truth for RW's design. It holds the principles, the milestones, the design decisions D-01 to D-36 and the specifications.
 
 - Cite the decision or section a change implements, in the commit message and the pull request: "per D-12", or "Specifications → Hunk identity".
 - If a change conflicts with a decision, stop and open an issue or a pull request against the Bible first. Decisions change by editing their entry, with a note on what changed and why.

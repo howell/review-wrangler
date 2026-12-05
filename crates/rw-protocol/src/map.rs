@@ -5,7 +5,7 @@
 //! protocol, the web app and the hunk model grow up around them. Nothing reads
 //! or validates maps yet.
 //!
-//! See `docs/bible.md`: D-14, D-15, D-32, D-35, and Specifications → Map format v0.
+//! See `docs/bible.md`: D-14, D-15, D-18, D-32, D-35, and Specifications → Map format v0.
 
 use std::collections::BTreeMap;
 
@@ -69,6 +69,13 @@ pub struct Provenance {
     /// draft this is the author's own statement, as untrusted as the rest.
     #[schemars(length(min = 1))]
     pub authors: Vec<MapAuthor>,
+    /// The revision this map was made from (D-18): an earlier revision for the
+    /// same head, or the map of an earlier head. Absent for a first map.
+    ///
+    /// Draft: a revision's ID is derived from the map's content, and M1 pins
+    /// its encoding.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<String>,
     pub rw_version: String,
     /// When the map was written, as an RFC 3339 timestamp.
     pub created_at: String,
@@ -115,7 +122,7 @@ pub enum MapAuthor {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MapNode {
-    /// Stable across refreshes where possible.
+    /// Stable across revisions and refreshes where possible.
     pub id: String,
     /// The level of detail: 0 overview, 1 chapters, 2 sketches. Level 3 is the
     /// source itself and is never authored.

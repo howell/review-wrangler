@@ -141,3 +141,18 @@ fn an_author_of_an_unknown_kind_is_rejected() {
     map["provenance"]["authors"] = json!([{ "kind": "agent" }]);
     assert!(serde_json::from_value::<RwMap>(map).is_err(), "an agent names its model");
 }
+
+/// D-18: a revision names the one it was made from.
+#[test]
+fn a_revision_names_the_one_it_replaces() {
+    let first: RwMap = serde_json::from_value(example_map()).expect("the example map parses");
+    assert_eq!(first.provenance.replaces, None);
+    let written = serde_json::to_value(&first).expect("a map serializes");
+    assert!(written["provenance"].get("replaces").is_none(), "absent, not null");
+
+    let mut edited = example_map();
+    edited["provenance"]["replaces"] = json!("an-earlier-revision");
+    let second: RwMap = serde_json::from_value(edited.clone()).expect("the edited map parses");
+    assert_eq!(second.provenance.replaces.as_deref(), Some("an-earlier-revision"));
+    assert_eq!(serde_json::to_value(&second).expect("a map serializes"), edited);
+}

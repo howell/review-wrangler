@@ -44,7 +44,7 @@ mise run install   # builds the web app, then installs rw with it embedded
 
 | File | What it is |
 | --- | --- |
-| [`docs/bible.md`](docs/bible.md) | The source of truth: principles, milestones, design decisions D-01 to D-35 and specifications. |
+| [`docs/bible.md`](docs/bible.md) | The source of truth: principles, milestones, design decisions D-01 to D-36 and specifications. |
 | [`docs/research-and-architecture.md`](docs/research-and-architecture.md) | The analysis behind the Bible. Background only. |
 | [`docs/mockups/`](docs/mockups/) | UI mockups. |
 

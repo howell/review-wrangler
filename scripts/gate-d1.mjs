@@ -14,9 +14,14 @@
 // A change is one pair of base and head trees. "Reviewed in RW" means that
 // `rw review` was opened on it and every changed line was accepted. The log
 // is opt-in: nothing is counted that was done while it was off.
-import { execFileSync } from 'node:child_process'
+//
+// A change that was replaced before anyone opened it is not counted: a
+// branch drafted again after more commits, or one folded into another. It is
+// listed, and what its drafts took is counted with the change that replaced
+// it (see `replaced` below).
+import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 
 /** The gate's numbers, from the Bible. They are starting values. */
 const CHANGES = 10
@@ -52,6 +57,7 @@ for (const entry of entries) {
     changes.set(id, {
       name: entry.subject.head.name ?? entry.subject.head.id.slice(0, 7),
       head: entry.subject.head.id.slice(0, 7),
+      commits: { base: entry.subject.base.id, head: entry.subject.head.id },
       firstDraft: entry.at,
       triesBeforeStored: 0,
       stored: false,
@@ -84,7 +90,76 @@ if (all.length === 0) {
   console.log('No draft has been handed to `rw map draft` while the log was on.')
   process.exit(0)
 }
+
+/**
+ * Each commit's parents, for every commit the changes reach, from one question
+ * to git. The log is at `<git directory>/rw/log.jsonl` (D-09). A log that was
+ * copied away from its repository gets no answer, and then no change is taken
+ * to be replaced.
+ */
+function parentsOfAll() {
+  const ids = [...new Set(all.flatMap((change) => [change.commits.base, change.commits.head]))]
+  const asked = spawnSync(
+    'git',
+    ['--git-dir', dirname(dirname(resolve(path))), 'rev-list', '--parents', '--ignore-missing', '--stdin'],
+    { input: `${ids.join('\n')}\n`, encoding: 'utf8', maxBuffer: 1 << 30 },
+  )
+  const parents = new Map()
+  if (asked.status !== 0) return parents
+  for (const line of asked.stdout.split('\n')) {
+    const [id, ...rest] = line.split(' ')
+    if (id) parents.set(id, rest)
+  }
+  return parents
+}
+const parents = parentsOfAll()
+
+/** Every commit that is `id` or came before it. None when git does not have `id`. */
+const reached = new Map()
+function reach(id) {
+  if (!reached.has(id)) {
+    const seen = new Set()
+    const left = parents.has(id) ? [id] : []
+    while (left.length > 0) {
+      const next = left.pop()
+      if (seen.has(next)) continue
+      seen.add(next)
+      left.push(...(parents.get(next) ?? []))
+    }
+    reached.set(id, seen)
+  }
+  return reached.get(id)
+}
+
+/**
+ * Whether `later` holds every commit of `earlier`: it starts at or before
+ * its base and ends at or after its head. A change stacked on another starts
+ * where that one ends, so it does not hold it.
+ */
+const holds = (later, earlier) =>
+  reach(earlier.commits.base).has(later.commits.base) && reach(later.commits.head).has(earlier.commits.head)
+
+// A change nobody opened, whose commits a change drafted later all holds, was
+// replaced before review: nobody was asked to review it as it stood. It is not
+// counted. The tries its drafts took, and a hand edit, are counted with the
+// change that replaced it, so that replacing a change cannot hide a draft
+// that failed.
+for (const [index, change] of all.entries()) {
+  if (change.opened) continue
+  const by = all.slice(index + 1).find((later) => holds(later, change))
+  if (!by) continue
+  change.replacedBy = by
+  by.triesBeforeStored += change.triesBeforeStored
+  by.handEdited ||= change.handEdited
+}
+const counted = all.filter((change) => !change.replacedBy)
+
 for (const change of all) {
+  if (change.replacedBy) {
+    const by = change.replacedBy
+    console.log(`${change.firstDraft}  ${change.name} (${change.head})  replaced by ${by.name} (${by.head}) before it was opened: not counted`)
+    continue
+  }
   const draft = !change.stored
     ? `no draft stored after ${change.triesBeforeStored} tries`
     : change.triesBeforeStored === 0
@@ -100,7 +175,7 @@ for (const change of all) {
   )
 }
 
-const last = all.slice(-CHANGES)
+const last = counted.slice(-CHANGES)
 console.log('')
 console.log(`Of the last ${last.length} ${last.length === 1 ? 'change' : 'changes'} with a draft map:`)
 console.log(`  reviewed in RW, every line accepted: ${last.filter(reviewed).length}`)

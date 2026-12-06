@@ -326,6 +326,8 @@ The events so far, with later milestones adding theirs:
 
 `scripts/gate-d1.mjs` reads the log and prints where gate D1 stands: for each change that had a draft, how many tries its draft took, whether a person edited it, and whether it was reviewed. A change counts as reviewed in RW when `rw review` was opened on it and every changed line was accepted.
 
+A change that was replaced before anyone opened it is not counted. That is a change nobody opened `rw review` on, all of whose commits a change drafted later holds: the later one starts at or before its base and ends at or after its head. A branch drafted again after more commits is replaced this way, and so is a branch folded into another. A change stacked on another does not replace it, and a change somebody opened is counted whatever came after. The script lists a replaced change and says what replaced it. The tries its drafts took, and a hand edit, are counted with the change that replaced it, so that replacing a change cannot hide a draft that failed.
+
 Once a week, a short look at the log picks the next week's top fix. Every bug found after merge that RW should have surfaced becomes an eval case in `evals/` and a regression fixture.
 
 ## Design decisions

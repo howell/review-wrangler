@@ -15,13 +15,15 @@ use rw_core::diff::diff_trees;
 use rw_core::log::Log;
 use rw_map::{Change, GitTrees, Store};
 use rw_protocol::comment::{CommentCreateParams, CommentResolveParams, CommentTextParams};
+use rw_protocol::map::{BodyItem, MapNode};
 use rw_protocol::rpc::{
     JSONRPC_VERSION, METHOD_BRAIN_ACCEPT, METHOD_BRAIN_FORGET, METHOD_BRAIN_STATUS,
     METHOD_COMMENTS_CREATE, METHOD_COMMENTS_LIST, METHOD_COMMENTS_REPLY, METHOD_COMMENTS_RESOLVE,
     METHOD_COMMENTS_UPDATE, METHOD_MAP_GET, METHOD_MAP_PUT_DRAFT, METHOD_MAP_REVISIONS,
-    METHOD_MAP_VALIDATE, METHOD_SUBJECT_HUNKS, METHOD_SUBJECT_RESOLVE, MapParams, RpcId,
-    RpcRequest, RpcResponse, SubjectParams, error_code,
+    METHOD_MAP_VALIDATE, METHOD_SNIPPETS_LIST, METHOD_SUBJECT_HUNKS, METHOD_SUBJECT_RESOLVE,
+    MapParams, RpcId, RpcRequest, RpcResponse, SnippetsParams, SubjectParams, error_code,
 };
+use rw_protocol::snippets::{ListedSnippet, Snippets};
 use rw_protocol::{BrainParams, Comment, MapRevisions, SubjectSpec};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -284,6 +286,25 @@ async fn respond(state: &AppState, body: &[u8]) -> RpcResponse {
             })
             .await
         }
+        METHOD_SNIPPETS_LIST => {
+            run(state, optional(request.params), |state, params: SnippetsParams| {
+                let subject = resolve(state, params.spec, params.base)?.subject;
+                let view = rw_map::view::view(&state.git, subject).map_err(operation)?;
+                let mut snippets = Vec::new();
+                // A subject with no map has no snippets, whichever node is asked for.
+                if let Some(map) = &view.map {
+                    let from = match &params.node {
+                        None => &map.root,
+                        Some(id) => node_with_id(&map.root, id).ok_or_else(|| {
+                            operation(format!("the map of this subject has no node `{id}`"))
+                        })?,
+                    };
+                    list_snippets(from, &mut snippets);
+                }
+                json(Ok(Snippets { subject: view.subject, snippets }))
+            })
+            .await
+        }
         other => {
             return RpcResponse::error(
                 id,
@@ -349,6 +370,30 @@ async fn run<P: Send + 'static>(
     tokio::task::spawn_blocking(move || work(&state, params))
         .await
         .map_err(|error| Failure::Operation(format!("the request did not finish: {error}")))?
+}
+
+/// The node with an ID, among a node and those under it.
+fn node_with_id<'a>(node: &'a MapNode, id: &str) -> Option<&'a MapNode> {
+    if node.id == id {
+        return Some(node);
+    }
+    node.children.iter().find_map(|child| node_with_id(child, id))
+}
+
+/// The snippets of a node and of the nodes under it, in map order.
+fn list_snippets(node: &MapNode, found: &mut Vec<ListedSnippet>) {
+    for item in &node.body {
+        if let BodyItem::Snippet(snippet) = item {
+            found.push(ListedSnippet {
+                node: node.id.clone(),
+                known: rw_snippets::provider_of(&snippet.kind).is_some(),
+                snippet: (**snippet).clone(),
+            });
+        }
+    }
+    for child in &node.children {
+        list_snippets(child, found);
+    }
 }
 
 fn operation(error: impl std::fmt::Display) -> Failure {

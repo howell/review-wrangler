@@ -958,3 +958,79 @@ async fn a_comment_must_be_about_something_that_is_there() {
     }
     assert_eq!(harness.result(&cookie, "comments.list", json!({})).await["comments"], json!([]));
 }
+
+// --- Snippets --------------------------------------------------------------
+
+#[tokio::test]
+async fn the_snippets_of_the_map_are_listed_with_where_they_are() {
+    let harness = Harness::conformance();
+    let cookie = harness.sign_in().await;
+    // The starting map has none.
+    let none = harness.result(&cookie, "snippets.list", json!({})).await;
+    assert_eq!(none["snippets"], json!([]));
+
+    let path = support::spec_dir().join("conformance/maps/snippets.json");
+    let map: Value =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("the map")).expect("JSON");
+    let report = harness.result(&cookie, "map.putDraft", json!({ "map": map })).await;
+    assert_eq!(report["stored"], true, "{report}");
+
+    let listed = harness.result(&cookie, "snippets.list", json!({})).await;
+    let found: Vec<(&str, &str, bool)> = listed["snippets"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .map(|listed| {
+            (
+                listed["node"].as_str().expect("a node"),
+                listed["snippet"]["kind"].as_str().expect("a kind"),
+                listed["known"] == true,
+            )
+        })
+        .collect();
+    // In map order. RW has a view for its own five kinds and for no other.
+    assert_eq!(
+        found,
+        [
+            ("retry-call", "rw/example", true),
+            ("retry-call", "rw/diff", true),
+            ("retry-call", "rw/context", true),
+            ("retry-limit", "rw/test", true),
+            ("retry-limit", "rw/finding", true),
+            ("files", "linear/issue", false),
+        ]
+    );
+    // Of one chapter: its own and its sketches'. Of one sketch: its own.
+    let kinds_under = |listed: &Value| -> Vec<String> {
+        listed["snippets"]
+            .as_array()
+            .expect("a list")
+            .iter()
+            .map(|listed| listed["snippet"]["kind"].as_str().expect("a kind").to_owned())
+            .collect()
+    };
+    let chapter = harness.result(&cookie, "snippets.list", json!({ "node": "retry" })).await;
+    assert_eq!(
+        kinds_under(&chapter),
+        ["rw/example", "rw/diff", "rw/context", "rw/test", "rw/finding"]
+    );
+    let sketch = harness.result(&cookie, "snippets.list", json!({ "node": "retry-limit" })).await;
+    assert_eq!(kinds_under(&sketch), ["rw/test", "rw/finding"]);
+    // A node the map does not have is an error that names it, not an empty list.
+    let missing =
+        harness.rpc(&cookie, call(1, "snippets.list", json!({ "node": "nowhere" }))).await;
+    let error = &missing.json()["error"];
+    assert!(
+        error["message"].as_str().is_some_and(|message| message.contains("no node `nowhere`")),
+        "{error}"
+    );
+
+    // The working tree has no map, and so no snippets: an empty list, not an error.
+    let worktree = Harness::worktree();
+    let cookie = worktree.sign_in().await;
+    assert_eq!(worktree.result(&cookie, "snippets.list", json!({})).await["snippets"], json!([]));
+    assert_eq!(
+        worktree.result(&cookie, "snippets.list", json!({ "node": "any" })).await["snippets"],
+        json!([])
+    );
+}

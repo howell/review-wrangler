@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`rw/example`, version 1: an example of use or behaviour, written by the\nmap's author and not run.",
+  "properties": {
+    "language": {
+      "description": "The language of `text`, such as `rust` or `text`.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "text": {
+      "description": "The example itself, as text.",
+      "type": "string"
+    },
+    "title": {
+      "description": "What it shows, in a few words.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "text"
+  ],
+  "title": "The data of a rw/example snippet, version 1",
+  "type": "object"
+}

@@ -1185,6 +1185,7 @@ dependencies = [
  "proptest",
  "rw-core",
  "rw-protocol",
+ "rw-snippets",
  "ryu-js",
  "serde",
  "serde_json",
@@ -1217,11 +1218,22 @@ dependencies = [
  "rw-core",
  "rw-map",
  "rw-protocol",
+ "rw-snippets",
  "serde",
  "serde_json",
  "tempfile",
  "tokio",
  "tower",
+]
+
+[[package]]
+name = "rw-snippets"
+version = "0.1.0-dev"
+dependencies = [
+ "rw-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

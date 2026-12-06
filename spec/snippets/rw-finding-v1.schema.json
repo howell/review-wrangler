@@ -1,0 +1,49 @@
+{
+  "$defs": {
+    "FindingSeverity": {
+      "description": "How serious a tool says its finding is.",
+      "enum": [
+        "note",
+        "warning",
+        "error"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`rw/finding`, version 1: something another tool said about the code, such\nas a linter or an AI reviewer. RW reports it and does not vouch for it (D-01).",
+  "properties": {
+    "message": {
+      "description": "What it said.",
+      "type": "string"
+    },
+    "rule": {
+      "description": "The tool's own name for the rule, when it has one.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "severity": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/FindingSeverity"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "tool": {
+      "description": "The tool that said it.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "tool",
+    "message"
+  ],
+  "title": "The data of a rw/finding snippet, version 1",
+  "type": "object"
+}

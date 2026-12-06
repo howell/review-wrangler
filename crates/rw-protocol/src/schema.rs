@@ -9,7 +9,7 @@
 use schemars::{JsonSchema, SchemaGenerator, generate::SchemaSettings};
 use serde_json::{Map, Value, json};
 
-use crate::{brain, comment, diff, map, report, rpc, subject};
+use crate::{brain, comment, diff, map, report, rpc, snippets, subject};
 
 /// Where the committed schema lives, relative to this crate.
 pub const SCHEMA_PATH: &str = "schema/rw-protocol.schema.json";
@@ -34,6 +34,7 @@ pub fn protocol_schema() -> Value {
     register::<report::MapRevisions>(&mut generator);
     register::<report::MapView>(&mut generator);
     register::<rpc::MapParams>(&mut generator);
+    register::<rpc::SnippetsParams>(&mut generator);
     register::<brain::ReviewerBrain>(&mut generator);
     register::<brain::BrainStatus>(&mut generator);
     register::<brain::BrainParams>(&mut generator);
@@ -41,6 +42,12 @@ pub fn protocol_schema() -> Value {
     register::<comment::CommentCreateParams>(&mut generator);
     register::<comment::CommentTextParams>(&mut generator);
     register::<comment::CommentResolveParams>(&mut generator);
+    register::<snippets::DiffData>(&mut generator);
+    register::<snippets::ContextData>(&mut generator);
+    register::<snippets::TestData>(&mut generator);
+    register::<snippets::ExampleData>(&mut generator);
+    register::<snippets::FindingData>(&mut generator);
+    register::<snippets::Snippets>(&mut generator);
 
     let definitions = generator.take_definitions(true);
     sort_keys(json!({
@@ -73,6 +80,32 @@ pub fn map_schema() -> Value {
         ),
     );
     sort_keys(schema)
+}
+
+/// Where the published schemas of RW's snippet kinds live, relative to this crate.
+pub const SNIPPET_SCHEMAS_DIR: &str = "../../spec/snippets";
+
+/// The schema of each built-in snippet kind's `data`, with the file it is
+/// published as: `rw-diff-v1.schema.json` for version 1 of `rw/diff`.
+pub fn snippet_schemas() -> Vec<(String, String)> {
+    fn one<T: JsonSchema>(kind: &str, version: u32) -> (String, String) {
+        let generator = SchemaGenerator::new(SchemaSettings::draft2020_12());
+        let mut schema = generator.into_root_schema_for::<T>().to_value();
+        let root = schema.as_object_mut().expect("a schema for a struct is an object");
+        root.insert(
+            "title".into(),
+            json!(format!("The data of a {kind} snippet, version {version}")),
+        );
+        let file = format!("{}-v{version}.schema.json", kind.replace('/', "-"));
+        (file, as_committed(&sort_keys(schema)))
+    }
+    vec![
+        one::<snippets::DiffData>("rw/diff", 1),
+        one::<snippets::ContextData>("rw/context", 1),
+        one::<snippets::TestData>("rw/test", 1),
+        one::<snippets::ExampleData>("rw/example", 1),
+        one::<snippets::FindingData>("rw/finding", 1),
+    ]
 }
 
 /// The map schema as the text that is committed.

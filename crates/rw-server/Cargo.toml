@@ -15,6 +15,7 @@ rw-comments.workspace = true
 rw-core.workspace = true
 rw-map.workspace = true
 rw-protocol.workspace = true
+rw-snippets.workspace = true
 
 axum.workspace = true
 getrandom.workspace = true

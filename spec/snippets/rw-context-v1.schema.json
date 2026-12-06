@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`rw/context`, version 1: code worth seeing beside the change, which the\nchange may not touch. The code is the snippet's own anchors: each names\nlines of a file and quotes them, and RW checks the quote as it checks a\ncitation.",
+  "properties": {
+    "note": {
+      "description": "Why this code is worth seeing, in a sentence.",
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "title": "The data of a rw/context snippet, version 1",
+  "type": "object"
+}

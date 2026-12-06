@@ -631,7 +631,7 @@ These are the starting contracts. Where code and this section disagree, the code
 | `crates/rw-graph` | Deterministic pre-pass, tree-sitter graph | M2, M4 |
 | `crates/rw-synth` | Model adapters, ACP client, synthesis, claims | M4 |
 | `crates/rw-runner` | Runners, recipes, result ingestion, overlay tests | M5 |
-| `crates/rw-snippets` | Snippet envelope, provider interface, built-in providers, snippet cache | M1 |
+| `crates/rw-snippets` | Provider interface and built-in providers. The envelope's types are in `rw-protocol` (D-08). The snippet cache arrives when snippets are fetched (M6) | M1 |
 | `crates/rw-plugin` | Plugin host: MCP client, manifests, permissions, sandbox, install | M6 |
 | `vendor/imara-diff` | RW's own copy of the diff library (D-12) | M0 |
 | `web/` | React app | M0 |
@@ -812,7 +812,7 @@ A map is valid only if all of these hold:
 3. Every anchor's `file` is a path in its side's tree, its blob is the blob at that path, its range lies inside the file, and its quote equals those lines. The details are under "Citations" below.
 4. Every `[[cN]]` marker in prose resolves, and every chapter at level 1 or 2 has at least one citation. `[[cN]]` names the Nth entry of the node's own `cites`, counting from 1.
 5. Children are exactly one level below their parent, and only leaves have `covers`. The root is level 0; it is the summary and covers nothing, since a hunk sits in a leaf chapter or in `unmapped` (D-15). A level 2 node has no children. No two nodes share an `id`.
-6. A draft may not label evidence `executed` or set a claim's status; only RW's runner and claims check do that. So a draft's claims are `untested` and carry no evidence. Every snippet has a namespaced kind and a fallback, no two snippets share an `id`, and a snippet's anchor to a node or a claim names one the map has. A map shared beyond this machine carries no data from a snippet marked private.
+6. A draft may not label evidence `executed` or set a claim's status; only RW's runner and claims check do that. So a draft's claims are `untested` and carry no evidence. Every snippet has a namespaced kind and a fallback, no two snippets share an `id`, and a snippet's anchor to a node or a claim names one the map has. A map shared beyond this machine carries no data from a snippet marked private. A snippet of one of RW's own kinds is what that kind is: its data, its trust label and what it is anchored to are checked by the kind's provider (see "RW's snippet kinds" below).
 7. `provenance.authors` has at least one entry. A draft names RW as an author only when it edits a map RW wrote, which RW checks against the map it replaces: each `rw` entry must be one that map has. A draft that names no revision replaces the starting map. The last author of a map handed to RW is never RW, because whoever hands it over wrote or edited it.
 8. Once a person or an agent has written a map for a change, a new revision names the canonical one in `provenance.replaces` (see "Revisions" below).
 
@@ -988,6 +988,21 @@ type Comment = {
 
 ### Snippets and plugins
 
+**RW's snippet kinds.** RW has five kinds of its own, each at version 1. The schema of each kind's `data` is published in `spec/snippets/`, generated from the Rust types (D-08).
+
+| Kind | What it is | `data` | Trust in a draft | Needs |
+| --- | --- | --- | --- | --- |
+| `rw/diff` | One hunk of the change, shown in place. The lines are RW's own | `{ hunk }` | `derived` | A hunk of the subject |
+| `rw/context` | Code worth seeing beside the change, which the change may not touch | `{ note? }`, or none | `derived` | An anchor to lines of code, which is the code shown |
+| `rw/test` | A test that bears on the chapter. Until RW runs tests (M5) it says only that the test exists | `{ name, command? }` | `derived` or `illustrative` | An anchor to the test's lines |
+| `rw/example` | An example of use or behaviour that the map's author wrote and did not run | `{ text, title?, language? }` | `illustrative` | Nothing |
+| `rw/finding` | Something another tool said about the code. RW reports it and does not vouch for it (D-01) | `{ tool, message, rule?, severity? }` | `reported` | Nothing |
+
+- **The provider interface.** A provider is what knows a kind: its name and version, the schema of its data, the trust labels it may carry, and a check of one snippet. RW's five kinds go through the same interface a plugin's will (M6). In M1 snippets are written into maps by their authors, so a provider's job is to check them. Finding snippets for a review, and fetching and caching their data, arrive with plugins.
+- **The `rw` namespace is RW's.** A snippet whose kind starts with `rw/` must be one of the five, at a version RW knows, with `rw` as its provider.
+- **A kind's data holds only the members its version names.** A member the version does not have is refused, so adding one means a new version of the kind. The map around it still keeps members it does not know (D-14); a snippet's `data` is kept as written either way.
+- **Any other kind is not RW's to check.** Its data is its own provider's business. It is valid in a map as long as it has a fallback, and it is shown as that fallback.
+
 **Snippet profile.** A plugin's provider exposes an MCP tool named `rw_snippets`. RW calls it with a review context and gets back snippets in the envelope above, checked against the schemas the plugin publishes. The context holds only the fields the manifest declares, chosen from: subject and forge, branch name, PR title and body, linked references, changed paths, changed symbols, and hunk text. A provider may also expose `rw_claims` to return claims, such as a ticket's acceptance criteria.
 
 **Triggers.** A manifest says when its provider runs, so RW doesn't call every plugin on every review: patterns in the branch name or PR text (such as ticket IDs), globs over changed paths (such as `web/**`), or always.
@@ -1070,6 +1085,7 @@ JSON-RPC 2.0 over HTTP, with server events over a WebSocket. The WebSocket arriv
 - The map methods answer from the same code as `rw map`, so the page and the command line cannot disagree about which map is the map of a change. `map.get` and `map.revisions` take the same params as the subject methods. `map.get` says where the map came from: `written` by a person or an agent, RW's `starting` map, or `none` with the reason, as for the working tree, which is not an error. For a written map it also carries what checking the map against the subject finds now. `map.validate` and `map.putDraft` take a `map` as well, as the JSON document it was written as, and return the same report `rw map validate` prints; `map.putDraft` stores a valid map and is logged as `rw map draft` is. A request body is limited to 2 MiB, so a larger map is handed over with `rw map draft`.
 - `brain.status` takes the same params as the subject methods and answers with how much of the subject the reviewer has accepted, hunk by hunk. `brain.accept` and `brain.forget` take `hunks`, a list of hunk IDs, and `brain.accept` an optional `scrutiny` from 1 to 3. Each answers with the status afterwards. A hunk that is not the subject's is an error, and a subject with no brain, such as the working tree, is one too.
 - `comments.list` takes the same params as the subject methods and answers with the comments on the subject, each with whether what it is about is still there. `comments.create` takes a `body` and an `anchor`; `comments.update` and `comments.reply` take a comment's `id` and a `body`; `comments.resolve` takes an `id`, and `resolved: false` to open it again. Each answers with the comment.
+- `snippets.list` takes the same params as the subject methods, and perhaps `node`, the ID of one node of the map. It answers with the snippets of the map RW shows, or of that node and the nodes under it, in map order, each with the node that holds it and whether RW knows its kind. A subject with no map has none. A node the map does not have is an error.
 - The page asks for the diff and for the map separately. It lays a map over a diff only when both name the same two trees, so a branch that moved between the two answers shows as files until the next reload.
 
 | Method | Purpose | Milestone |

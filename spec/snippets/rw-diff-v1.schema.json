@@ -1,0 +1,23 @@
+{
+  "$defs": {
+    "HunkId": {
+      "description": "A content hash that names a hunk: `h1_` followed by 32 lowercase hex digits. The same change gives the same ID on any machine.",
+      "pattern": "^h1_[0-9a-f]{32}$",
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`rw/diff`, version 1: one hunk of the change, shown in place. The lines\nare RW's own, taken from the hunk; the snippet only says which hunk.",
+  "properties": {
+    "hunk": {
+      "$ref": "#/$defs/HunkId",
+      "description": "A hunk of the subject."
+    }
+  },
+  "required": [
+    "hunk"
+  ],
+  "title": "The data of a rw/diff snippet, version 1",
+  "type": "object"
+}

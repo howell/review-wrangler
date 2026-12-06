@@ -5,6 +5,7 @@ A map is RW's reviewable explanation of a change: a tree of chapters at several 
 | Path | What it is |
 | --- | --- |
 | [`map-v0.schema.json`](map-v0.schema.json) | The JSON Schema of map format `rw-map/0`. Generated from the Rust types in `crates/rw-protocol`; don't edit it. |
+| [`snippets/`](snippets/) | The JSON Schema of the `data` of each of RW's five snippet kinds, such as `rw-diff-v1.schema.json` for version 1 of `rw/diff`. Generated too. |
 | [`conformance/`](conformance/) | Maps with the verdict a validator must reach for each, and a script that builds the repository they describe. |
 
 The format is version 0 and is not frozen. It is frozen as version 1 at the public alpha (the Bible, D-14).

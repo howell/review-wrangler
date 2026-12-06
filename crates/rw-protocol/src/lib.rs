@@ -15,6 +15,7 @@ pub mod map;
 pub mod report;
 pub mod rpc;
 pub mod schema;
+pub mod snippets;
 pub mod subject;
 
 pub use brain::{BrainParams, BrainStatus, HunkProgress, ReviewerBrain};

@@ -7,6 +7,7 @@ Maps of one small change, each with the verdict a validator must reach. RW's own
 | [`repository.sh`](repository.sh) | Builds the repository the maps describe. It gives the same trees and blobs on any machine and needs only bash, git and POSIX tools. The change under review is from the tag `spec-base` to the tag `spec-head`. |
 | [`maps/full.json`](maps/full.json) | A valid map that uses every part of the format: three levels, citations on both sides, snippets, a claim, a diagram, and members the format does not define. |
 | [`maps/starting.json`](maps/starting.json) | The starting map RW computes, with every hunk unmapped, after a person has added their name. Also valid. |
+| [`maps/snippets.json`](maps/snippets.json) | The full map with one snippet of each of RW's five kinds. The cases that start from it break one kind's rules each. |
 | [`cases.json`](cases.json) | The cases. |
 | [`raw/`](raw/) | Files for the few cases that are not JSON documents at all. |
 

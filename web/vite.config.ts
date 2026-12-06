@@ -17,9 +17,10 @@ export default defineConfig({
     // The syntax highlighter's grammars are large and loaded only when a file needs them.
     chunkSizeWarningLimit: 1500,
   },
-  server: toRw ? { proxy: { '/rpc': toRw, '/auth': toRw } } : undefined,
+  server: toRw ? { proxy: { '/rpc': toRw, '/auth': toRw, '/events': { ...toRw, ws: true } } } : undefined,
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['src/testing/setup.ts'],
   },
 })

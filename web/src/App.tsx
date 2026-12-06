@@ -5,6 +5,7 @@ import { FileView, type Reviewing } from './FileView.tsx'
 import { MapView } from './MapView.tsx'
 import { shown } from './Prose.tsx'
 import { describeSubject } from './describe.ts'
+import { listen, staleAfter, staleOnOpen } from './events.ts'
 import { label, leaves, outline, placeOfEachHunk, sameChange } from './mapModel.ts'
 import { type Level, type Position, deeper, fromHash, next, previous, settle, toHash, toLevel, up } from './navigation.ts'
 import { countLines } from './patch.ts'
@@ -73,6 +74,23 @@ export function App() {
     // The list is asked for again, so the page shows what was stored.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['comments.list'] }),
   })
+  // The server says when a map, an acceptance or a comment changes, whoever
+  // changed it: this page, another one, or `rw` in a terminal. The page then
+  // asks again for what that makes out of date.
+  const [following, setFollowing] = useState(true)
+  useEffect(() => {
+    const askAgain = (methods: readonly string[]) => {
+      for (const method of methods) void queryClient.invalidateQueries({ queryKey: [method] })
+    }
+    return listen({
+      onOpen: (again) => {
+        setFollowing(true)
+        askAgain(staleOnOpen(again))
+      },
+      onEvent: (event) => askAgain(staleAfter(event)),
+      onLost: () => setFollowing(false),
+    })
+  }, [queryClient])
   const { data, error, isPending } = diffQuery
   const isFetching = diffQuery.isFetching || mapQuery.isFetching
   const reload = () => {
@@ -149,7 +167,12 @@ export function App() {
   const go = useCallback((to: Position) => visit(toHash(to)), [visit])
   // A map somebody wrote opens as a map. The starting map has every hunk in
   // Unmapped and offers nothing the files do not, so it opens as files.
-  const wantsFiles = hash === FILES_HASH || (hash === '' && answer?.source !== 'written')
+  // That is decided once, by the first answer. A map that is written while
+  // the page is open is offered, and the reader is left where they are.
+  const [openedWith, setOpenedWith] = useState<typeof answer>()
+  if (answer && !openedWith) setOpenedWith(answer)
+  const arrivedSince = hash === '' && openedWith !== undefined && openedWith.source !== 'written' && answer?.source === 'written'
+  const wantsFiles = hash === FILES_HASH || (hash === '' && (openedWith ?? answer)?.source !== 'written')
   const showMap = map !== undefined && !wantsFiles
   const position = useMemo<Position | undefined>(() => {
     const root = entries[0]
@@ -224,6 +247,12 @@ export function App() {
           {isFetching ? 'Loading…' : 'Reload'}
         </button>
       </header>
+      {following ? null : (
+        <p role="status" className="not-following">
+          Not connected to rw. This page shows what it last had, and will not follow changes made elsewhere until it is
+          connected again.
+        </p>
+      )}
 
       <main>
         {isPending ? (
@@ -272,6 +301,14 @@ export function App() {
               />
             ) : (
               <>
+                {arrivedSince && map && position ? (
+                  <p className="map-byline" role="note">
+                    A map of this change has been written since this page opened.{' '}
+                    <button type="button" onClick={() => go(position)}>
+                      Show the map
+                    </button>
+                  </p>
+                ) : null}
                 {answer?.source === 'starting' && map ? (
                   <p className="map-byline" role="note">
                     Nobody has written a map of this change yet, so the files are shown in their own order. A person or

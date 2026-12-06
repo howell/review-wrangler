@@ -305,6 +305,68 @@ test('a title in the outline has the whole width of its row, with its labels ben
   }
 })
 
+test('Up, Deeper, Previous and Next are in one row and in the same places on every page, however long the titles', async ({ page }) => {
+  const built = await buildConformance()
+  const map = JSON.parse(await readFile(FULL, 'utf8'))
+  // Titles of very different lengths from one place to the next.
+  const long = (about: string) => `${about}: a title of the length a real map has, most of eighty letters`
+  map.root.children[0].title = long(map.root.children[0].title)
+  map.root.children[0].children[1].title = long(map.root.children[0].children[1].title)
+  map.root.children[2].title = long(map.root.children[2].title)
+  const file = join(built.directory, '..', 'uneven-titles.json')
+  await writeFile(file, JSON.stringify(map))
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', file])
+  const serving = await review(built.directory, [SUBJECT])
+  try {
+    await page.goto(serving.link)
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+    const steps = page.locator('.map-steps').getByRole('button')
+    const boxes = async () => {
+      // Wherever the page has been scrolled to, measured from the top of the page.
+      const scrolled = await page.evaluate(() => window.scrollY)
+      const all = await steps.evaluateAll((buttons) =>
+        buttons.map((button) => {
+          const box = button.getBoundingClientRect()
+          return { name: button.querySelector('.step-name')!.textContent, left: box.left, top: box.top, width: box.width, height: box.height }
+        }),
+      )
+      return all.map((box) => ({ ...box, top: box.top + scrolled }))
+    }
+    const visited: { heading: string; boxes: Awaited<ReturnType<typeof boxes>> }[] = []
+    // The overview, a chapter with a long title, a sketch, the next sketch, its source, the next source.
+    for (const key of ['', 'd', 'd', 'n', 'd', 'n']) {
+      if (key) await page.keyboard.press(key)
+      await expect(steps).toHaveCount(4)
+      visited.push({ heading: (await pageHeading(page).textContent()) ?? '', boxes: await boxes() })
+    }
+    expect(visited.map((each) => each.heading)).toEqual([
+      'Retry failed fetches',
+      `1 ${long('Retry logic')}`,
+      '1.1 The call site',
+      `1.2 ${long('The limit')}`,
+      `Source of 1.2 ${long('The limit')}`,
+      'Source of 2 Files moved and removed',
+    ])
+    for (const { heading, boxes: here } of visited) {
+      expect(here.map((box) => box.name), heading).toEqual(['Up', 'Deeper', 'Previous', 'Next'])
+      // One row: every button starts at the same height and is one line tall.
+      for (const box of here) {
+        expect(box.top, `${box.name} on "${heading}" is in the row`).toBe(here[0]!.top)
+        expect(box.height, `${box.name} on "${heading}" is one line`).toBeLessThan(40)
+      }
+      // The same columns as on the overview, whose titles are short.
+      expect(here.map((box) => [box.left, box.width]), `the columns on "${heading}"`).toEqual(
+        visited[0]!.boxes.map((box) => [box.left, box.width]),
+      )
+    }
+    // A title cut short on the screen is whole in the button's name.
+    await expect(page.getByRole('button', { name: `Previous: source of 1.2 ${long('The limit')}` })).toBeVisible()
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
 test('a card is wide enough for its summary to be read, and no wider than a narrow page', async ({ page }) => {
   const built = await buildConformance()
   await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])

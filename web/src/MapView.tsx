@@ -123,7 +123,13 @@ function Accepted({ reviewing, hunks }: { reviewing?: Reviewing; hunks: string[]
   )
 }
 
-/** The buttons that step out, in and across from a page. */
+/**
+ * The buttons that step out, in and across from a page. Each is always in
+ * the same place, whatever the titles around it: four columns of one width,
+ * with a title too long for its column cut short on the screen and whole
+ * in the button's name and its tooltip. A row that wrapped with its titles
+ * put Next somewhere new on every page.
+ */
 function Steps({ entries, position, go }: Pick<PageProps, 'entries' | 'position' | 'go'>) {
   const moves: [string, Position][] = [
     ['Up', up(entries, position)],
@@ -136,11 +142,11 @@ function Steps({ entries, position, go }: Pick<PageProps, 'entries' | 'position'
       {moves.map(([name, to]) => {
         const here = samePlace(to.place, position.place) && to.source === position.source
         const target = entryAt(entries, to.place)
-        const where = to.source ? `source of ${target ? label(target) : ''}` : target ? label(target) : ''
+        const where = shown(to.source ? `source of ${target ? label(target) : ''}` : target ? label(target) : '')
         return (
-          <button key={name} type="button" disabled={here} onClick={() => go(to)}>
-            {name}
-            {here ? '' : `: ${shown(where)}`}
+          <button key={name} type="button" disabled={here} title={here ? undefined : `${name}: ${where}`} onClick={() => go(to)}>
+            <span className="step-name">{name}</span>
+            {here ? null : <span className="step-where">: {where}</span>}
           </button>
         )
       })}

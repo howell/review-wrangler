@@ -181,22 +181,14 @@ fn shown_map(git: &Git, commented: &Commented<'_>) -> Result<(RwMap, MapRevision
 }
 
 fn has_node(map: &RwMap, id: &str) -> bool {
-    map.root
-        .children
-        .iter()
-        .flat_map(|chapter| std::iter::once(chapter).chain(&chapter.children))
-        .any(|node| node.id == id)
+    map.root.chapters().into_iter().any(|node| node.id == id)
 }
 
 fn has_snippet(map: &RwMap, id: &str) -> bool {
     use rw_protocol::map::BodyItem;
-    std::iter::once(&map.root)
-        .chain(
-            map.root
-                .children
-                .iter()
-                .flat_map(|chapter| std::iter::once(chapter).chain(&chapter.children)),
-        )
+    map.root
+        .walk()
+        .into_iter()
         .flat_map(|node| &node.body)
         .any(|item| matches!(item, BodyItem::Snippet(snippet) if snippet.id == id))
 }

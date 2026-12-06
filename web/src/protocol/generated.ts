@@ -933,7 +933,7 @@ export interface MapNode {
    */
   cites: Anchor[]
   /**
-   * The hunks this node accounts for. Leaves only.
+   * The hunks this node accounts for. Leaves only: a node with children covers nothing itself.
    */
   covers: HunkId[]
   /**
@@ -942,8 +942,9 @@ export interface MapNode {
   id: string
   kind: NodeKind
   /**
-   * The level of detail: 0 overview, 1 chapters, 2 sketches. Level 3 is the
-   * source itself and is never authored.
+   * How deep the node is: 0 for the root, which is the overview, and one
+   * more than its parent's for every chapter below it, 8 at most (D-19).
+   * The source is below every node and is never authored.
    */
   level: number
   risk?: Risk | null

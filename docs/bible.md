@@ -1353,6 +1353,7 @@ An input that breaks a promise is kept by the run that found it. The fix starts 
 - The starting map of any change is valid once an editor is named.
 - A map that leaves a hunk out, or places one twice, is never valid.
 - A citation `rw map cite` prints always resolves, and stops resolving when its quote, its blob or its file is changed.
+- Depth alone never makes a map invalid: the same hunks under the same citation are a valid map at any level down to 8, and as the overview alone. One level further is never one.
 - A map's revision ID does not depend on how the map is laid out as text, and a second implementation computes the same one from the same text, whichever way RW was built.
 - Comparing a map with itself reports no change.
 

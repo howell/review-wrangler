@@ -1,0 +1,365 @@
+{
+  "format": "rw-map/0",
+  "hunkFormat": "h1",
+  "subject": {
+    "baseTree": "e12552ddeace602bc2605229165b03f6bf23705d",
+    "headTree": "b280d4963a52841d8b8bf90fcd8cf5590a1c0790",
+    "base": "8d918a6b88c0399c7b223a74b8a2bec8b081e6b4",
+    "head": "4b2939f54cbb69d72aca96ab3c461b9ccaea77ec"
+  },
+  "provenance": {
+    "authors": [
+      {
+        "kind": "agent",
+        "model": "example-model",
+        "name": "example-agent"
+      },
+      {
+        "kind": "person",
+        "name": "Ada"
+      }
+    ],
+    "rwVersion": "0.1.0",
+    "createdAt": "2026-12-05T00:00:00Z"
+  },
+  "root": {
+    "id": "root",
+    "level": 0,
+    "kind": "summary",
+    "title": "Retry failed fetches",
+    "body": [
+      {
+        "prose": "A fetch is now tried three times before it fails [[c1]].\n\nThe rest is housekeeping."
+      }
+    ],
+    "cites": [
+      {
+        "file": "src/fetch.txt",
+        "side": "head",
+        "blobSha": "5cf7f02b50740c66ec3643c1b37166c33e36d05b",
+        "range": [
+          2,
+          2
+        ],
+        "quote": "    let page = retry(3, || get(url))"
+      }
+    ],
+    "covers": [],
+    "children": [
+      {
+        "id": "retry",
+        "level": 1,
+        "kind": "chapter",
+        "title": "Retry logic",
+        "body": [
+          {
+            "prose": "Fetching goes through a new `retry` helper [[c1]]."
+          }
+        ],
+        "cites": [
+          {
+            "file": "src/retry.txt",
+            "side": "head",
+            "blobSha": "e9ae9fcd5900964ad34632cd14e9bada3b446f88",
+            "range": [
+              1,
+              7
+            ],
+            "quote": "fn retry(times, action) {\n    loop {\n        if let Ok(value) = action() {\n            return value\n        }\n    }\n}"
+          }
+        ],
+        "covers": [],
+        "risk": "high",
+        "children": [
+          {
+            "id": "retry-call",
+            "level": 2,
+            "kind": "chapter",
+            "title": "The call site",
+            "body": [
+              {
+                "prose": "`fetch` wraps its request in `retry` [[c1]]. Before, it asked once [[c2]]."
+              },
+              {
+                "snippet": {
+                  "id": "example-use",
+                  "kind": "rw/example",
+                  "kindVersion": 1,
+                  "provider": "rw",
+                  "anchors": [
+                    {
+                      "file": "src/fetch.txt",
+                      "side": "head",
+                      "blobSha": "5cf7f02b50740c66ec3643c1b37166c33e36d05b",
+                      "range": [
+                        2,
+                        2
+                      ],
+                      "quote": "    let page = retry(3, || get(url))"
+                    },
+                    {
+                      "node": "retry-call"
+                    }
+                  ],
+                  "data": {
+                    "language": "text",
+                    "text": "fetch(\"https://example.com\")"
+                  },
+                  "fallback": {
+                    "text": "Example: fetch(\"https://example.com\") now makes up to three requests."
+                  },
+                  "trust": "illustrative",
+                  "visibility": "shareable"
+                }
+              }
+            ],
+            "cites": [
+              {
+                "file": "src/fetch.txt",
+                "side": "head",
+                "blobSha": "5cf7f02b50740c66ec3643c1b37166c33e36d05b",
+                "range": [
+                  1,
+                  3
+                ],
+                "quote": "fn fetch(url) {\n    let page = retry(3, || get(url))\n    return page"
+              },
+              {
+                "file": "src/fetch.txt",
+                "side": "base",
+                "blobSha": "3cde9a84f755537cb5027251ee27eea076a353ef",
+                "range": [
+                  2,
+                  2
+                ],
+                "quote": "    let page = get(url)"
+              }
+            ],
+            "covers": [],
+            "children": [
+              {
+                "id": "call-request",
+                "level": 3,
+                "kind": "chapter",
+                "title": "The request",
+                "body": [
+                  {
+                    "prose": "The request is made through `retry`, three times at most [[c1]]."
+                  }
+                ],
+                "cites": [
+                  {
+                    "file": "src/fetch.txt",
+                    "side": "head",
+                    "blobSha": "5cf7f02b50740c66ec3643c1b37166c33e36d05b",
+                    "range": [
+                      1,
+                      3
+                    ],
+                    "quote": "fn fetch(url) {\n    let page = retry(3, || get(url))\n    return page"
+                  }
+                ],
+                "covers": [
+                  "h1_57b94754886411345ce3365614d213d2"
+                ],
+                "children": []
+              },
+              {
+                "id": "call-helper",
+                "level": 3,
+                "kind": "chapter",
+                "title": "The helper",
+                "body": [
+                  {
+                    "prose": "`retry` is new: it asks again until an answer comes [[c1]]."
+                  }
+                ],
+                "cites": [
+                  {
+                    "file": "src/retry.txt",
+                    "side": "head",
+                    "blobSha": "e9ae9fcd5900964ad34632cd14e9bada3b446f88",
+                    "range": [
+                      1,
+                      3
+                    ],
+                    "quote": "fn retry(times, action) {\n    loop {\n        if let Ok(value) = action() {"
+                  }
+                ],
+                "covers": [
+                  "h1_74f810e995a81a29df253fe269ab80b7"
+                ],
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "retry-limit",
+            "level": 2,
+            "kind": "chapter",
+            "title": "The limit",
+            "body": [
+              {
+                "prose": "The limit rises from one to three [[c1]]."
+              }
+            ],
+            "cites": [
+              {
+                "file": "src/fetch.txt",
+                "side": "head",
+                "blobSha": "5cf7f02b50740c66ec3643c1b37166c33e36d05b",
+                "range": [
+                  25,
+                  27
+                ],
+                "quote": "fn limit() {\n    return 3\n}"
+              }
+            ],
+            "covers": [
+              "h1_3d9297a7bd3d068a464079d5cbd3d772"
+            ],
+            "seeAlso": [
+              "h1_74f810e995a81a29df253fe269ab80b7"
+            ],
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "files",
+        "level": 1,
+        "kind": "chapter",
+        "title": "Files moved and removed",
+        "body": [
+          {
+            "prose": "The old notes are deleted [[c1]], and `moved.txt` is renamed with one line changed [[c2]]."
+          },
+          {
+            "snippet": {
+              "id": "ticket",
+              "kind": "linear/issue",
+              "kindVersion": 1,
+              "provider": "linear",
+              "anchors": [
+                {
+                  "claim": 0
+                },
+                {
+                  "subject": true
+                }
+              ],
+              "data": {
+                "title": "Fetches should retry"
+              },
+              "fallback": {
+                "text": "LIN-123: Fetches should retry",
+                "url": "https://example.com/LIN-123"
+              },
+              "trust": "reported",
+              "source": {
+                "ref": "LIN-123"
+              },
+              "visibility": "private"
+            }
+          }
+        ],
+        "cites": [
+          {
+            "file": "docs/old.md",
+            "side": "base",
+            "blobSha": "943d99b24ca50003aec0ef7a021df9d1fac05e1c",
+            "range": [
+              1,
+              3
+            ],
+            "quote": "# Old notes\n\nNo longer true."
+          },
+          {
+            "file": "src/renamed.txt",
+            "side": "head",
+            "blobSha": "25e8246f0a91302cfd46da676bf9737b2df51a07",
+            "range": [
+              6,
+              6
+            ],
+            "quote": "moved six"
+          }
+        ],
+        "covers": [
+          "h1_82a772d5ad4fd6b39d9dd71f11d8b373",
+          "h1_553957459db120d70280f97dc4571460"
+        ],
+        "risk": "low",
+        "children": []
+      },
+      {
+        "id": "housekeeping",
+        "level": 1,
+        "kind": "pattern",
+        "title": "Housekeeping",
+        "body": [
+          {
+            "prose": "A line changes in a file with CRLF endings [[c1]] and in one that is not UTF-8 [[c2]]. The README is untouched [[c3]]."
+          },
+          {
+            "diagram": {
+              "format": "mermaid",
+              "source": "flowchart LR\n  fetch --> retry"
+            }
+          }
+        ],
+        "cites": [
+          {
+            "file": "crlf.txt",
+            "side": "head",
+            "blobSha": "577f7942d5274bcee358ecdcf15739e95898a4e4",
+            "range": [
+              1,
+              2
+            ],
+            "quote": "first\r\nSECOND"
+          },
+          {
+            "file": "latin1.txt",
+            "side": "head",
+            "blobSha": "bd0547df8a1404909c7119ca9927d6874c32f81f",
+            "range": [
+              1,
+              2
+            ],
+            "quote": "caf� au lait\nplainer"
+          },
+          {
+            "file": "README.md",
+            "side": "head",
+            "blobSha": "ec141e1b0bff5abea5126f3d718edf32fe6874e2",
+            "range": [
+              1,
+              1
+            ],
+            "quote": "# Fetcher"
+          }
+        ],
+        "covers": [
+          "h1_fc736993b7497665a741c1602d960487",
+          "h1_42eb0c8f213af83da03a3db6ead44c39",
+          "h1_1939f35c71190712ced25e4ebd450915",
+          "h1_99f47c697ef1439500e112a9ce145af5",
+          "h1_ad6809ebd2d7c0a2f4885ce42b88c1c3"
+        ],
+        "children": []
+      }
+    ]
+  },
+  "unmapped": [
+    "h1_ab4d108ab619990957b5fe0984655528"
+  ],
+  "claims": [
+    {
+      "text": "A fetch is tried three times before it fails",
+      "source": "map",
+      "evidence": [],
+      "status": "untested"
+    }
+  ]
+}

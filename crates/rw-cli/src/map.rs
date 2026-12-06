@@ -401,13 +401,14 @@ fn write_map(out: &mut impl Write, mapped: &Mapped, held: &Stored) -> std::io::R
         writeln!(out)?;
     }
     write_body(out, &map.root, "  ")?;
+    // A change with one purpose may be the overview alone (D-19).
+    if !map.root.covers.is_empty() {
+        writeln!(out, "  Covers {}", count(map.root.covers.len(), "hunk"))?;
+        write_hunks(out, mapped, &map.root.covers, "    ")?;
+    }
 
     for (index, chapter) in map.root.children.iter().enumerate() {
-        let number = (index + 1).to_string();
-        write_node(out, mapped, chapter, &number, "")?;
-        for (index, sketch) in chapter.children.iter().enumerate() {
-            write_node(out, mapped, sketch, &format!("{number}.{}", index + 1), "   ")?;
-        }
+        write_chapter(out, mapped, chapter, &(index + 1).to_string(), "")?;
     }
 
     writeln!(out)?;
@@ -422,6 +423,23 @@ fn write_map(out: &mut impl Write, mapped: &Mapped, held: &Stored) -> std::io::R
 
 fn count(number: usize, noun: &str) -> String {
     if number == 1 { format!("1 {noun}") } else { format!("{number} {noun}s") }
+}
+
+/// A chapter, then every chapter under it, each numbered within the one that
+/// holds it and set a step further in. A map is as deep as its change needs (D-19).
+fn write_chapter(
+    out: &mut impl Write,
+    mapped: &Mapped,
+    node: &MapNode,
+    number: &str,
+    indent: &str,
+) -> std::io::Result<()> {
+    write_node(out, mapped, node, number, indent)?;
+    let inner = format!("{indent}   ");
+    for (index, child) in node.children.iter().enumerate() {
+        write_chapter(out, mapped, child, &format!("{number}.{}", index + 1), &inner)?;
+    }
+    Ok(())
 }
 
 fn write_node(

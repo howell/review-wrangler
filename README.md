@@ -14,7 +14,7 @@ What works today:
 | --- | --- |
 | `rw diff [subject]` | Prints the subject's diff, with a hunk ID after each hunk header. `--json` prints files, hunks, IDs and lines. |
 | `rw hunks [subject]` | Lists the subject's hunks and their IDs. `--json` prints them without their lines. |
-| `rw review [subject]` | Opens the subject in your browser, through its map: an overview, chapters, sketches and the source, with every hunk accounted for. With no map yet, it shows the files. |
+| `rw review [subject]` | Opens the subject in your browser, through its map: an overview, chapters as deep as the change needs, and the source, with every hunk accounted for. With no map yet, it shows the files. |
 | `rw serve [subject]` | Starts the same server on 127.0.0.1 and prints its one-time link, without opening a browser. |
 | `rw doctor` | Checks the setup `rw` depends on. `--bundle <file>` writes the report to a file; nothing is sent anywhere. |
 | `rw snapshot` | Records the working tree as a commit under `refs/rw/`, without touching your index, HEAD or branches, and prints its name. A map needs a head that stays put, so this is how uncommitted work gets one. |

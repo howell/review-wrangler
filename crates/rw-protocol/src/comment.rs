@@ -46,7 +46,7 @@ pub struct Comment {
 pub enum CommentAnchor {
     /// Lines of a file on one side of the change, as a map cites them.
     Code(Anchor),
-    /// A chapter or sketch of the map.
+    /// A chapter of the map, at any depth.
     Node {
         /// The node's `id`.
         node: String,

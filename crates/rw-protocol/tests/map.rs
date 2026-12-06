@@ -1,6 +1,8 @@
 //! Map format v0: the shape in the Bible parses, and unknown fields survive.
 
-use rw_protocol::map::{BodyItem, MapAuthor, NodeKind, RwMap, SnippetAnchor, Trust, Visibility};
+use rw_protocol::map::{
+    BodyItem, MapAuthor, MapNode, NodeKind, RwMap, SnippetAnchor, Trust, Visibility,
+};
 use serde_json::{Value, json};
 
 fn example_map() -> Value {
@@ -168,11 +170,48 @@ fn a_revision_names_the_one_it_replaces() {
     assert!(serde_json::from_value::<RwMap>(edited).is_err());
 }
 
-/// Level 3 is the source itself, so no node is written at it.
+/// A map is as deep as its change needs, down to level 8 (D-19), and no
+/// level past that is read. Whether a node's level is one below its parent's
+/// is a rule of `rw-map`, not of reading.
 #[test]
-fn a_level_past_two_is_rejected() {
+fn a_level_past_the_bound_is_rejected() {
     let mut map = example_map();
-    map["root"]["children"][0]["level"] = json!(3);
-    let error = serde_json::from_value::<RwMap>(map).expect_err("level 3 is not a node's level");
-    assert!(error.to_string().contains("level 3 is the source itself"), "{error}");
+    for level in [3, 8] {
+        map["root"]["children"][0]["level"] = json!(level);
+        let read = serde_json::from_value::<RwMap>(map.clone());
+        assert_eq!(read.expect("a level a chapter may have").root.children[0].level, level);
+    }
+    map["root"]["children"][0]["level"] = json!(9);
+    let error = serde_json::from_value::<RwMap>(map).expect_err("level 9 is past the bound");
+    assert!(error.to_string().contains("no map is deeper than level 8"), "{error}");
+}
+
+/// Looking for a node and adding up hunks go as deep as the map does.
+#[test]
+fn a_node_is_walked_to_any_depth() {
+    let leaf = |id: &str, level: u8, hunk: &str| {
+        json!({"id": id, "level": level, "kind": "chapter", "title": id, "body": [], "cites": [],
+               "covers": [hunk], "children": []})
+    };
+    let mut map = example_map();
+    let first = "h1_000102030405060708090a0b0c0d0e0f";
+    let second = "h1_101112131415161718191a1b1c1d1e1f";
+    let third = "h1_202122232425262728292a2b2c2d2e2f";
+    // retry > (inner > (deep-a, deep-b), beside)
+    map["root"]["children"][0]["covers"] = json!([]);
+    map["root"]["children"][0]["children"] = json!([
+        {"id": "inner", "level": 2, "kind": "chapter", "title": "inner", "body": [], "cites": [],
+         "covers": [], "children": [leaf("deep-a", 3, first), leaf("deep-b", 3, second)]},
+        leaf("beside", 2, third),
+    ]);
+    let map: RwMap = serde_json::from_value(map).expect("a map three levels deep is read");
+    let ids =
+        |nodes: Vec<&MapNode>| nodes.into_iter().map(|node| node.id.clone()).collect::<Vec<_>>();
+    assert_eq!(ids(map.root.walk()), ["root", "retry", "inner", "deep-a", "deep-b", "beside"]);
+    assert_eq!(ids(map.root.chapters()), ["retry", "inner", "deep-a", "deep-b", "beside"]);
+    let hunks =
+        |node: &MapNode| node.hunks().iter().map(|id| id.as_str().to_owned()).collect::<Vec<_>>();
+    assert_eq!(hunks(&map.root), [first, second, third]);
+    assert_eq!(hunks(&map.root.children[0].children[0]), [first, second]);
+    assert_eq!(hunks(&map.root.children[0].children[1]), [third]);
 }

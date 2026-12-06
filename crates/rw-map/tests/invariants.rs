@@ -236,6 +236,57 @@ proptest! {
         prop_assert_eq!(codes(&report), vec!["hunk-placed-twice"]);
     }
 
+    /// A map is as deep as its change needs (D-19): the same hunks under the
+    /// same citation are a valid map at any depth down to level 8, and as
+    /// the overview alone. One level further is never a map, however it
+    /// is labelled.
+    #[test]
+    fn depth_alone_never_makes_a_map_invalid_down_to_level_eight(
+        generated in generated(),
+        pick in any::<prop::sample::Index>(),
+        depth in 1u8..=8,
+    ) {
+        let Some(map) = generated.one_chapter_map(pick) else { return Ok(()) };
+        let hunks = generated.hunk_ids().len() as u32;
+        // The one chapter, pushed down to `depth` under chapters that hold nothing else.
+        let nested = |depth: u8, label_of_the_last: u8| {
+            let mut map = map.clone();
+            let chapter = map.root.children.remove(0);
+            let mut node = MapNode { id: format!("level-{depth}"), level: label_of_the_last, ..chapter.clone() };
+            for level in (1..depth).rev() {
+                node = MapNode {
+                    id: format!("level-{level}"),
+                    level,
+                    covers: Vec::new(),
+                    children: vec![node],
+                    ..chapter.clone()
+                };
+            }
+            map.root.children.push(node);
+            map
+        };
+        let report = generated.check(&nested(depth, depth));
+        prop_assert!(report.valid, "at level {depth}: {:?}", report.problems);
+        let coverage = report.coverage.expect("the map is for this change");
+        prop_assert_eq!((coverage.covered, coverage.unmapped), (hunks, 0));
+
+        // The overview alone: the root covers the hunks and cites the lines itself.
+        let mut alone = map.clone();
+        let chapter = alone.root.children.remove(0);
+        alone.root.covers = chapter.covers;
+        alone.root.cites = chapter.cites;
+        let report = generated.check(&alone);
+        prop_assert!(report.valid, "the overview alone: {:?}", report.problems);
+        let coverage = report.coverage.expect("the map is for this change");
+        prop_assert_eq!((coverage.covered, coverage.unmapped), (hunks, 0));
+
+        // A ninth level cannot be written, and a chapter under a level 8 chapter that says 8 is one too deep.
+        let report = generated.check(&nested(9, 9));
+        prop_assert_eq!(codes(&report), vec!["format"]);
+        let report = generated.check(&nested(9, 8));
+        prop_assert_eq!(codes(&report), vec!["too-deep"]);
+    }
+
     /// A map written for other trees than the subject's is never a map of
     /// that subject, whatever it covers.
     #[test]

@@ -499,7 +499,7 @@
         },
         {
           "additionalProperties": true,
-          "description": "A chapter or sketch of the map.",
+          "description": "A chapter of the map, at any depth.",
           "properties": {
             "map": {
               "anyOf": [
@@ -1477,7 +1477,7 @@
           "type": "array"
         },
         "covers": {
-          "description": "The hunks this node accounts for. Leaves only.",
+          "description": "The hunks this node accounts for. Leaves only: a node with children covers nothing itself.",
           "items": {
             "$ref": "#/$defs/HunkId"
           },
@@ -1491,9 +1491,9 @@
           "$ref": "#/$defs/NodeKind"
         },
         "level": {
-          "description": "The level of detail: 0 overview, 1 chapters, 2 sketches. Level 3 is the\nsource itself and is never authored.",
+          "description": "How deep the node is: 0 for the root, which is the overview, and one\nmore than its parent's for every chapter below it, 8 at most (D-19).\nThe source is below every node and is never authored.",
           "format": "uint8",
-          "maximum": 2,
+          "maximum": 8,
           "minimum": 0,
           "type": "integer"
         },

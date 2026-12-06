@@ -37,19 +37,21 @@ Write the map after the code is committed, when the change is finished. You know
 
 - **One purpose to a chapter.** A chapter is a set of hunks that exist for the same reason: "retry failed fetches", "rename `Config` to `Settings`", "tests for the limiter".
 - **Order chapters for reading**, not by file name: the idea the change turns on first, then what uses it, then tests, then mechanical edits.
-- **Most changes need two to six chapters.** A small change can be one. Use sketches, the level 2 nodes under a chapter, when a chapter has parts worth explaining apart.
+- **Most changes need two to six chapters.** Divide a chapter into chapters of its own when it has parts worth explaining apart, and one of those again only when the change is large enough to need it. A map may be as deep as its change needs, and two levels of chapters suit most changes: every level is one more page for the reviewer to read. RW warns about a map deeper than level 3 and refuses one deeper than level 8.
+- **A change with one purpose can be the overview alone.** Put its hunks in the `covers` of `root`, give `root` a citation, and write no chapter.
+- **Do not make a level of one.** A chapter that is the only one under its parent divides nothing. Put its text and hunks on its parent. RW warns about it.
 - **Keep mechanical edits together and say they are mechanical:** renames, moves, formatting, generated files, lockfiles.
-- **Do not hide a risky hunk in a housekeeping chapter.** If a reviewer must look closely at something, give it its own chapter or sketch and say what to look at.
-- **Every hunk goes in exactly one place:** the `covers` of one leaf, or `unmapped`. A leaf is a chapter with no sketches, or a sketch. A chapter that has sketches covers nothing itself.
+- **Do not hide a risky hunk in a housekeeping chapter.** If a reviewer must look closely at something, give it a chapter of its own and say what to look at.
+- **Every hunk goes in exactly one place:** the `covers` of one leaf, or `unmapped`. A leaf is a chapter that holds no chapters. A chapter that holds chapters covers nothing itself, so dividing a chapter means placing every one of its hunks in the chapters under it.
 - **Use `unmapped` honestly.** A hunk you cannot explain belongs there, not in a vague chapter. An empty `unmapped` is the aim, not a rule.
 
 ## Writing
 
-- **The overview** (`root`, level 0) says what the change does and why, in two to four sentences. It covers no hunks.
-- **A chapter** (level 1) says what this part does and what the reviewer should check. Keep its title under 80 characters.
-- **A sketch** (level 2) explains one part of a chapter in under about 120 words.
+- **The overview** (`root`, level 0) says what the change does and why, in two to four sentences. It covers no hunks, unless the map is the overview alone.
+- **A chapter** says what this part does and what the reviewer should check. Keep its title under 80 characters.
+- **A chapter under a chapter** (level 2 or deeper) explains one part of the chapter above it in under about 120 words.
 - **Say what the code does, not what you did.** "A fetch is tried three times before it fails `[[c1]]`", not "I added a retry loop".
-- **Every chapter and sketch needs at least one citation.** Cite the lines that carry the point, not the whole file. You may cite unchanged lines the change relies on, and lines as they were before the change with `--side base`.
+- **Every chapter needs at least one citation**, at whatever level, and so does an overview that covers hunks. Cite the lines that carry the point, not the whole file. You may cite unchanged lines the change relies on, and lines as they were before the change with `--side base`.
 - **Set `risk`** to `low`, `medium` or `high` where you can judge it. `high` means a mistake here could lose data, break callers or weaken security. The reviewer is asked to read high-risk chapters with care.
 - **Prose is plain text.** A blank line starts a paragraph and backticks mark code. Nothing else is markup.
 - **Do not claim what you did not check.** If you did not run the tests, do not say they pass.
@@ -84,7 +86,7 @@ The starting map already has `format`, `hunkFormat`, `subject`, `provenance` and
 ```
 
 - **`id`** is a short name you choose, unique in the map, such as `retry`. Keep the same IDs when you revise a map.
-- **`level`** is 1 for a chapter under `root` and 2 for a sketch under a chapter.
+- **`level`** is 1 for a chapter under `root`, and one more than its parent's for a chapter under a chapter.
 - **`kind`** is `chapter`, or `pattern` for one edit repeated in many places.
 - **`body`** is a list. Each item is `{ "prose": "…" }`. That is all most maps need. A snippet can go there too (see "Snippets").
 - **`claims`** may list statements about behaviour for RW to check later, each as `{ "text": "…", "source": "map", "evidence": [], "status": "untested" }`.

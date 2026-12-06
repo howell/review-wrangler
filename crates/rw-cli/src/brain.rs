@@ -120,9 +120,8 @@ fn targets(reviewing: &Reviewing, args: &BrainTargetArgs) -> Result<Vec<HunkId>>
         for id in &args.chapter {
             let chapter = map
                 .root
-                .children
-                .iter()
-                .flat_map(|chapter| std::iter::once(chapter).chain(&chapter.children))
+                .chapters()
+                .into_iter()
                 .find(|node| node.id == *id)
                 .ok_or_else(|| {
                     Error::Message(format!(
@@ -130,8 +129,8 @@ fn targets(reviewing: &Reviewing, args: &BrainTargetArgs) -> Result<Vec<HunkId>>
                         context::describe(subject)
                     ))
                 })?;
-            hunks.extend(chapter.covers.iter().cloned());
-            hunks.extend(chapter.children.iter().flat_map(|sketch| sketch.covers.iter().cloned()));
+            // Its own, or those of every chapter under it, however deep (D-19).
+            hunks.extend(chapter.hunks());
         }
     }
     // A map may name a hunk the subject no longer has. Only the subject's count.

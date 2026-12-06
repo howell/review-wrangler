@@ -3,7 +3,7 @@
 //
 // A comment's words are the reviewer's own, and are still drawn as text,
 // never as HTML, like everything else the page shows.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { describeAnchor, shown, shownLines } from './Prose.tsx'
 import type { Anchor, CommentAnchor, FileDiff, Hunk, PlacedComment } from './protocol/generated.ts'
 
@@ -56,8 +56,8 @@ export function anchorForHunk(file: FileDiff, hunk: Hunk): Anchor | undefined {
 }
 
 /** The comments about lines of this file that fall within the hunks shown. */
-export function commentsOnFile(commenting: Commenting, file: FileDiff): PlacedComment[] {
-  return commenting.comments.filter((placed) => {
+export function commentsOnFile(comments: readonly PlacedComment[], file: FileDiff): PlacedComment[] {
+  return comments.filter((placed) => {
     const anchor = codeAnchor(placed)
     if (!anchor || !placed.placed) return false
     const path = anchor.side === 'head' ? file.newPath : file.oldPath
@@ -69,13 +69,38 @@ export function commentsOnFile(commenting: Commenting, file: FileDiff): PlacedCo
   })
 }
 
-/** A box to write a comment or a reply in. */
+/**
+ * A box to write a comment or a reply in, behind the button that opens it.
+ *
+ * It is written without leaving the keyboard: Ctrl or ⌘ with Enter saves,
+ * Escape leaves, and either way the keyboard goes back to the button that
+ * opened the box, not to the top of the page. Leaving keeps what was typed,
+ * so the box can be opened again and finished.
+ */
 export function CommentForm({ label, busy, onSave }: { label: string; busy: boolean; onSave: (body: string) => void }) {
   const [open, setOpen] = useState(false)
   const [body, setBody] = useState('')
+  const opener = useRef<HTMLButtonElement>(null)
+  // True from the moment the box is left until its button is drawn again.
+  const leaving = useRef(false)
+  useEffect(() => {
+    if (open || !leaving.current) return
+    leaving.current = false
+    opener.current?.focus()
+  }, [open])
+  const leave = () => {
+    leaving.current = true
+    setOpen(false)
+  }
+  const save = () => {
+    if (busy || body.trim() === '') return
+    onSave(body)
+    setBody('')
+    leave()
+  }
   if (!open) {
     return (
-      <button type="button" className="comment-open" onClick={() => setOpen(true)}>
+      <button type="button" className="comment-open" ref={opener} onClick={() => setOpen(true)}>
         {label}
       </button>
     )
@@ -85,19 +110,28 @@ export function CommentForm({ label, busy, onSave }: { label: string; busy: bool
       className="comment-form"
       onSubmit={(event) => {
         event.preventDefault()
-        if (body.trim() === '') return
-        onSave(body)
-        setBody('')
-        setOpen(false)
+        save()
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          leave()
+        } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault()
+          save()
+        }
       }}
     >
       <textarea aria-label={label} value={body} rows={3} autoFocus onChange={(event) => setBody(event.target.value)} />
-      <button type="submit" disabled={busy || body.trim() === ''}>
+      <button type="submit" className="primary" disabled={busy || body.trim() === ''}>
         Save
       </button>
-      <button type="button" onClick={() => setOpen(false)}>
+      <button type="button" className="quiet" onClick={leave}>
         Cancel
       </button>
+      <span className="comment-keys">
+        <kbd>Ctrl</kbd> or <kbd>⌘</kbd> with <kbd>Enter</kbd> saves, <kbd>Esc</kbd> leaves
+      </span>
     </form>
   )
 }
@@ -113,7 +147,7 @@ export function Thread({ commenting, placed }: { commenting: Commenting; placed:
       <p className="comment-facts">
         <strong>{shown(comment.author)}</strong>
         {anchor ? <code>{describeAnchor(anchor)}</code> : null}
-        {resolved ? <span>resolved</span> : null}
+        {resolved ? <span className="comment-state">resolved</span> : null}
         {!placed.placed ? <span className="fact-notable">written about an earlier revision</span> : null}
       </p>
       <p className="comment-body">{shownLines(comment.body)}</p>

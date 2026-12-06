@@ -97,8 +97,8 @@ test('two pages follow each other', async ({ page, context }) => {
 
     // What is accepted in one shows in the other. The key does nothing until
     // the page knows what is accepted, so wait for it to say.
-    const hunks = other.getByRole('list', { name: 'Accept hunks of src/fetch.txt' })
-    await expect(hunks.getByRole('listitem')).toContainText('not accepted')
+    const hunk = other.getByRole('group', { name: /^Hunk of src\/fetch\.txt, / })
+    await expect(hunk).toContainText('not accepted')
     await other.keyboard.press('a')
     await expect(progress(other)).not.toContainText('Accepted at source: 0 of ')
     const shown = await progress(other).textContent()

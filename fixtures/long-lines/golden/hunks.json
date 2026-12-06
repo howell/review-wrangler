@@ -1,0 +1,188 @@
+{
+  "subject": {
+    "kind": "range",
+    "base": {
+      "id": "0cf28febb42a666125e18cc3072cede6b41f6231",
+      "kind": "commit",
+      "tree": "f4aa08ad91bea826e721b363aa872408a978278f"
+    },
+    "head": {
+      "id": "ae0b67cb43e33284827a385b37dd13752b61147b",
+      "kind": "commit",
+      "tree": "584c17317e9a4dab18786d17dd906d1b704e16c4",
+      "name": "fixture-head"
+    }
+  },
+  "hunkFormat": "h1",
+  "files": [
+    {
+      "status": "modified",
+      "oldPath": "prose.md",
+      "newPath": "prose.md",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "06c169866f1bf9f10d3d2f1f414fa5f10819a409",
+      "newBlob": "47a823b55c173f451cfcc42c588ec0dc0645c40e",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_0a45387619f9bcb4ae8e2f5579f35e57",
+          "oldStart": 1,
+          "oldLines": 7,
+          "newStart": 1,
+          "newLines": 7,
+          "removed": 2,
+          "added": 2,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 1,
+              "newLine": 1,
+              "text": "# Why lines wrap\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 2,
+              "newLine": 2,
+              "text": "\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 3,
+              "text": "A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. The reader scrolls sideways to reach the end of it. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. \n"
+            },
+            {
+              "kind": "added",
+              "newLine": 3,
+              "text": "A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. The reader reads it where it wraps, with nothing off to the right. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. A paragraph in a file is one line, however long, and a diff shows it as one. \n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 4,
+              "newLine": 4,
+              "text": "\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 5,
+              "text": "Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Here it is cut at the edge of the window. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. \n"
+            },
+            {
+              "kind": "added",
+              "newLine": 5,
+              "text": "Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Here it goes on beneath, on the next row. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. Each sentence of this one is the same, so that only its middle changes. \n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 6,
+              "newLine": 6,
+              "text": "\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 7,
+              "newLine": 7,
+              "text": "A short line ends it.\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "table.md",
+      "newPath": "table.md",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "b49dd705abfcd18fc742ba712ee2e9b48e109755",
+      "newBlob": "a33bb02edd3d4e01661931cec0f41363419986e8",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_ff09abe09cf38138a632ba47d16f14bb",
+          "oldStart": 1,
+          "oldLines": 4,
+          "newStart": 1,
+          "newLines": 4,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 1,
+              "newLine": 1,
+              "text": "| Kind | What it is | Why it is here |\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 2,
+              "newLine": 2,
+              "text": "| --- | --- | --- |\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 3,
+              "text": "| prose | a cell of the table that says a little more than a cell needs to say | a cell of the table that says a little more than a cell needs to say | a cell of the table that says a little more than a cell needs to say |\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 3,
+              "text": "| prose | a cell of the table that says a little more than a cell needs to say | a cell of the table that says a little more than a cell needs to say | a cell of the table that says a little more than a cell needs to say, and then goes on to say it once again |\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 4,
+              "newLine": 4,
+              "text": "| code | short | short |\n"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "status": "modified",
+      "oldPath": "wide.rs",
+      "newPath": "wide.rs",
+      "oldMode": "100644",
+      "newMode": "100644",
+      "oldBlob": "1806e509313990f9efc431dcd57c9b4daa5eecbe",
+      "newBlob": "2722693beb68816f02c3e55a660eede2b1ef6baa",
+      "binary": false,
+      "hunks": [
+        {
+          "id": "h1_46a1d048993a3634ec71c0820f251363",
+          "oldStart": 1,
+          "oldLines": 3,
+          "newStart": 1,
+          "newLines": 3,
+          "removed": 1,
+          "added": 1,
+          "lines": [
+            {
+              "kind": "context",
+              "oldLine": 1,
+              "newLine": 1,
+              "text": "fn build() -> Request {\n"
+            },
+            {
+              "kind": "removed",
+              "oldLine": 2,
+              "text": "    Request::new()\n"
+            },
+            {
+              "kind": "added",
+              "newLine": 2,
+              "text": "    Request::new().header(\"x-a-name-of-some-length\", \"and a value\").header(\"x-a-name-of-some-length\", \"and a value\").header(\"x-a-name-of-some-length\", \"and a value\").header(\"x-a-name-of-some-length\", \"and a value\").header(\"x-a-name-of-some-length\", \"and a value\").header(\"x-a-name-of-some-length\", \"and a value\").header(\"x-a-name-of-some-length\", \"and a value\").header(\"x-a-name-of-some-length\", \"and a value\").header(\"x-a-name-of-some-length\", \"and a value\").header(\"x-a-name-of-some-length\", \"and a value\").header(\"x-a-name-of-some-length\", \"and a value\").header(\"x-a-name-of-some-length\", \"and a value\").timeout(Duration::from_secs(30))\n"
+            },
+            {
+              "kind": "context",
+              "oldLine": 3,
+              "newLine": 3,
+              "text": "}\n"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

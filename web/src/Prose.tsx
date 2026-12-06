@@ -3,7 +3,7 @@
 // Everything here was written by someone else (D-26). It is drawn as text,
 // never as HTML, and characters a browser would obey or hide are shown in
 // their visible form, as they are in a diff.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { showHidden } from './display.ts'
 import { parseProse } from './mapModel.ts'
 import { SnippetView } from './Snippets.tsx'
@@ -49,6 +49,14 @@ export function Body({ node, diff }: { node: MapNode; diff: SubjectDiff }) {
       else after.delete(index)
       return after
     })
+  // The cited lines are listed under the prose, which is often below the
+  // window. A marker opens its citation and brings it into view, or the
+  // click would seem to do nothing.
+  const listed = useRef<(HTMLLIElement | null)[]>([])
+  const show = (index: number) => {
+    toggle(index, true)
+    requestAnimationFrame(() => listed.current[index]?.scrollIntoView?.({ block: 'nearest' }))
+  }
 
   return (
     <div className="body">
@@ -69,7 +77,8 @@ export function Body({ node, diff }: { node: MapNode; diff: SubjectDiff }) {
                     className="cite-marker"
                     title={describeAnchor(cited)}
                     aria-label={`Citation ${segment.number}: ${describeAnchor(cited)}`}
-                    onClick={() => toggle(segment.number - 1, true)}
+                    aria-expanded={open.has(segment.number - 1)}
+                    onClick={() => show(segment.number - 1)}
                   >
                     {segment.number}
                   </button>
@@ -92,7 +101,12 @@ export function Body({ node, diff }: { node: MapNode; diff: SubjectDiff }) {
       {node.cites.length > 0 ? (
         <ol className="cites" aria-label="Cited lines">
           {node.cites.map((anchor, index) => (
-            <li key={index}>
+            <li
+              key={index}
+              ref={(item) => {
+                listed.current[index] = item
+              }}
+            >
               <details open={open.has(index)} onToggle={(event) => toggle(index, event.currentTarget.open)}>
                 <summary>
                   <code>{describeAnchor(anchor)}</code>

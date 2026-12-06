@@ -1,7 +1,7 @@
 // The map view: an outline, four zoom levels, and the page for wherever the
 // reader is (D-19; M1 scope). Level 3 is the source itself, drawn from RW's
 // hunks by the same component the file view uses.
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { CommentForm, type Commenting, Threads, nodeAnchor } from './Comments.tsx'
 import { FileView, type Reviewing } from './FileView.tsx'
 import { Body, shown } from './Prose.tsx'
@@ -87,12 +87,15 @@ function HunkList({ diff, hunks }: { diff: SubjectDiff; hunks: string[] }) {
               : `lines ${hunk.oldStart}–${hunk.oldStart + hunk.oldLines - 1}, removed`
         return (
           <li key={id}>
-            <span className="file-path">{showHidden(displayPath(file)).text}</span> {range}{' '}
+            <span className="file-path">{showHidden(displayPath(file)).text}</span>{' '}
+            <span className="hunk-range">{range}</span>{' '}
             {hunk.lines.length > 0 ? (
               <span className="counts">
                 <span className="added">+{hunk.added}</span> <span className="removed">−{hunk.removed}</span>
               </span>
-            ) : null}{' '}
+            ) : (
+              <span />
+            )}{' '}
             <code className="hunk-id">{id}</code>
           </li>
         )
@@ -123,7 +126,13 @@ function Accepted({ reviewing, hunks }: { reviewing?: Reviewing; hunks: string[]
   )
 }
 
-/** The buttons that step out, in and across from a page. */
+/**
+ * The buttons that step out, in and across from a page. Each is always in
+ * the same place, whatever the titles around it: four columns of one width,
+ * with a title too long for its column cut short on the screen and whole
+ * in the button's name and its tooltip. A row that wrapped with its titles
+ * put Next somewhere new on every page.
+ */
 function Steps({ entries, position, go }: Pick<PageProps, 'entries' | 'position' | 'go'>) {
   const moves: [string, Position][] = [
     ['Up', up(entries, position)],
@@ -136,11 +145,11 @@ function Steps({ entries, position, go }: Pick<PageProps, 'entries' | 'position'
       {moves.map(([name, to]) => {
         const here = samePlace(to.place, position.place) && to.source === position.source
         const target = entryAt(entries, to.place)
-        const where = to.source ? `source of ${target ? label(target) : ''}` : target ? label(target) : ''
+        const where = shown(to.source ? `source of ${target ? label(target) : ''}` : target ? label(target) : '')
         return (
-          <button key={name} type="button" disabled={here} onClick={() => go(to)}>
-            {name}
-            {here ? '' : `: ${shown(where)}`}
+          <button key={name} type="button" disabled={here} title={here ? undefined : `${name}: ${where}`} onClick={() => go(to)}>
+            <span className="step-name">{name}</span>
+            {here ? null : <span className="step-where">: {where}</span>}
           </button>
         )
       })}
@@ -195,79 +204,82 @@ function Overview({
   const all = diff.files.reduce((count, file) => count + file.hunks.length, 0)
   const chapters = entries.filter((other) => other.depth === 1 && other.place.kind === 'node')
   const failing = answer.report && !answer.report.valid ? answer.report : undefined
+  // The page's words, then its parts. In a very wide window the two stand side by side.
   return (
-    <>
-      <p className="map-byline">
-        {answer.source === 'starting' ? (
-          <>
-            Nobody has written a map of this change yet. RW computed this one from the diff, so every hunk is in
-            Unmapped. <code>rw map init</code> writes it to a file to start from.
-          </>
-        ) : (
-          <>
-            Map by {describeAuthors(map.provenance.authors)} · revision <code>{answer.revision}</code> · written{' '}
-            {shown(map.provenance.createdAt)}
-          </>
-        )}
-      </p>
-      {failing ? (
-        <div role="alert" className="map-failing">
-          <p>
-            This map no longer passes RW&rsquo;s checks: {plural(failing.problems.length, 'problem')}.{' '}
-            <code>rw map validate</code> lists them.
-          </p>
-          <ul>
-            {failing.problems.slice(0, 5).map((problem, index) => (
-              <li key={index}>
-                Rule {problem.rule}: {shown(problem.message)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {entry.node ? <Body node={entry.node} diff={diff} /> : null}
-
-      {map.claims.length > 0 ? (
-        <section aria-labelledby="claims-heading">
-          <h3 id="claims-heading">Claims</h3>
-          <ul className="map-claims">
-            {map.claims.map((claim, index) => (
-              <li key={index}>
-                {shown(claim.text)} <span className="map-quiet">({claim.status}, from the {claim.source})</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <section aria-labelledby="coverage-heading">
-        <h3 id="coverage-heading">Coverage</h3>
-        <p>
-          {plural(all, 'hunk')}: {(entry.hunks.length - map.unmapped.length).toLocaleString('en-US')} in{' '}
-          {plural(chapters.length, 'chapter')}, {map.unmapped.length.toLocaleString('en-US')} unmapped.
-        </p>
-      </section>
-
-      {commenting && commenting.comments.length > 0 ? (
-        <section aria-labelledby="comments-heading">
-          <h3 id="comments-heading">Comments</h3>
-          <p>
-            {plural(open.length, 'open comment')}. <code>rw comments export</code> prints them as markdown for the
-            author&rsquo;s agent.
-          </p>
-          {adrift.length > 0 ? (
+    <div className="map-columns">
+      <div className="map-words">
+        <p className="map-byline">
+          {answer.source === 'starting' ? (
             <>
-              <p className="map-quiet">
-                Written about an earlier revision. The code or the map has changed there since, and they are kept:
-              </p>
-              <Threads commenting={commenting} comments={adrift} label="Comments about an earlier revision" />
+              Nobody has written a map of this change yet. RW computed this one from the diff, so every hunk is in
+              Unmapped. <code>rw map init</code> writes it to a file to start from.
             </>
-          ) : null}
+          ) : (
+            <>
+              Map by {describeAuthors(map.provenance.authors)} · revision <code>{answer.revision}</code> · written{' '}
+              {shown(map.provenance.createdAt)}
+            </>
+          )}
+        </p>
+        {failing ? (
+          <div role="alert" className="map-failing">
+            <p>
+              This map no longer passes RW&rsquo;s checks: {plural(failing.problems.length, 'problem')}.{' '}
+              <code>rw map validate</code> lists them.
+            </p>
+            <ul>
+              {failing.problems.slice(0, 5).map((problem, index) => (
+                <li key={index}>
+                  Rule {problem.rule}: {shown(problem.message)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {entry.node ? <Body node={entry.node} diff={diff} /> : null}
+
+        {map.claims.length > 0 ? (
+          <section aria-labelledby="claims-heading">
+            <h3 id="claims-heading">Claims</h3>
+            <ul className="map-claims">
+              {map.claims.map((claim, index) => (
+                <li key={index}>
+                  {shown(claim.text)} <span className="map-quiet">({claim.status}, from the {claim.source})</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <section aria-labelledby="coverage-heading">
+          <h3 id="coverage-heading">Coverage</h3>
+          <p>
+            {plural(all, 'hunk')}: {(entry.hunks.length - map.unmapped.length).toLocaleString('en-US')} in{' '}
+            {plural(chapters.length, 'chapter')}, {map.unmapped.length.toLocaleString('en-US')} unmapped.
+          </p>
         </section>
-      ) : null}
+
+        {commenting && commenting.comments.length > 0 ? (
+          <section aria-labelledby="comments-heading">
+            <h3 id="comments-heading">Comments</h3>
+            <p>
+              {plural(open.length, 'open comment')}. <code>rw comments export</code> prints them as markdown for the
+              author&rsquo;s agent.
+            </p>
+            {adrift.length > 0 ? (
+              <>
+                <p className="map-quiet">
+                  Written about an earlier revision. The code or the map has changed there since, and they are kept:
+                </p>
+                <Threads commenting={commenting} comments={adrift} label="Comments about an earlier revision" />
+              </>
+            ) : null}
+          </section>
+        ) : null}
+      </div>
 
       {entry.children.length > 0 ? (
-        <section aria-labelledby="chapters-heading">
+        <section className="map-parts" aria-labelledby="chapters-heading">
           <h3 id="chapters-heading">Chapters</h3>
           <ol className="map-cards">
             {entry.children.map((child) => {
@@ -279,7 +291,7 @@ function Overview({
           </ol>
         </section>
       ) : null}
-    </>
+    </div>
   )
 }
 
@@ -287,31 +299,33 @@ function NodePage({ diff, entries, entry, go, reviewing, commenting }: PageProps
   const node = entry.node
   const about = commenting && node ? commenting.comments.filter((placed) => placed.placed && nodeAnchor(placed) === node.id) : []
   return (
-    <>
-      {entry.node ? (
-        <p className="map-facts">
-          <Risk node={entry.node} />
-          {entry.node.kind === 'pattern' ? <span className="map-kind">pattern</span> : null}
-        </p>
-      ) : (
-        <p className="map-byline">
-          Hunks that no chapter covers. A map accounts for every hunk: one that is not in a chapter is listed here.
-        </p>
-      )}
-      <Totals diff={diff} hunks={entry.hunks} />
-      {entry.node ? <Body node={entry.node} diff={diff} /> : null}
-      {commenting && node ? (
-        <section aria-label="Comments on this chapter" className="chapter-comments">
-          <Threads commenting={commenting} comments={about} label={`Comments on ${shown(label(entry))}`} />
-          <CommentForm
-            label="Comment on this chapter"
-            busy={commenting.busy}
-            onSave={(body) => commenting.create(body, { node: node.id })}
-          />
-        </section>
-      ) : null}
+    <div className="map-columns">
+      <div className="map-words">
+        {entry.node ? (
+          <p className="map-facts">
+            <Risk node={entry.node} />
+            {entry.node.kind === 'pattern' ? <span className="map-kind">pattern</span> : null}
+          </p>
+        ) : (
+          <p className="map-byline">
+            Hunks that no chapter covers. A map accounts for every hunk: one that is not in a chapter is listed here.
+          </p>
+        )}
+        <Totals diff={diff} hunks={entry.hunks} />
+        {entry.node ? <Body node={entry.node} diff={diff} /> : null}
+        {commenting && node ? (
+          <section aria-label="Comments on this chapter" className="chapter-comments">
+            <Threads commenting={commenting} comments={about} label={`Comments on ${shown(label(entry))}`} />
+            <CommentForm
+              label="Comment on this chapter"
+              busy={commenting.busy}
+              onSave={(body) => commenting.create(body, { node: node.id })}
+            />
+          </section>
+        ) : null}
+      </div>
       {entry.children.length > 0 ? (
-        <section aria-labelledby="sketches-heading">
+        <section className="map-parts" aria-labelledby="sketches-heading">
           <h3 id="sketches-heading">Sketches</h3>
           <ol className="map-cards">
             {entry.children.map((child) => {
@@ -323,23 +337,31 @@ function NodePage({ diff, entries, entry, go, reviewing, commenting }: PageProps
           </ol>
         </section>
       ) : (
-        <section aria-labelledby="hunks-heading">
+        <section className="map-parts" aria-labelledby="hunks-heading">
           <h3 id="hunks-heading">Hunks</h3>
           <HunkList diff={diff} hunks={entry.hunks} />
         </section>
       )}
-    </>
+    </div>
   )
 }
 
 /** Level 3: the hunks themselves, under each leaf that holds them, in map order. */
 function Source({ diff, entries, entry, reviewing, commenting }: PageProps) {
-  const parts = leaves(entries, entry.place)
-  if (parts.every((part) => part.hunks.length === 0)) return <p className="map-quiet">It covers no hunks.</p>
+  // Each part's files, cut down to its hunks. They are worked out once for a
+  // place and a diff and kept: a file handed over anew is parsed and drawn
+  // anew, and accepting one hunk would then draw every diff on the page again.
+  const parts = useMemo(
+    () => leaves(entries, entry.place).map((part) => ({ part, files: filesHolding(diff, part.hunks) })),
+    [entries, entry, diff],
+  )
+  if (parts.every(({ part }) => part.hunks.length === 0)) return <p className="map-quiet">It covers no hunks.</p>
   return (
     <>
-      {parts.map((part) => {
+      {parts.map(({ part, files }) => {
         const calledFor = scrutinyCalledFor(entries, part)
+        const progress = reviewing ? progressOf(reviewing.byHunk, part.hunks) : undefined
+        const done = progress !== undefined && progress.total > 0 && progress.accepted === progress.total
         return (
           <section key={placeKey(part.place)} className="map-source-part" aria-label={shown(label(part))}>
             {parts.length > 1 ? <h3>{shown(label(part))}</h3> : null}
@@ -356,6 +378,8 @@ function Source({ diff, entries, entry, reviewing, commenting }: PageProps) {
                   <button
                     key={name}
                     type="button"
+                    // The one this place calls for is the usual one, until it has been done.
+                    className={scrutiny === Math.max(READ, calledFor) && !done ? 'primary' : undefined}
                     disabled={reviewing.busy}
                     onClick={() => reviewing.accept(part.hunks, scrutiny)}
                   >
@@ -363,13 +387,13 @@ function Source({ diff, entries, entry, reviewing, commenting }: PageProps) {
                     {scrutiny === Math.max(READ, calledFor) ? ' all here' : ''}
                   </button>
                 ))}
-                <button type="button" disabled={reviewing.busy} onClick={() => reviewing.forget(part.hunks)}>
+                <button type="button" className="quiet" disabled={reviewing.busy} onClick={() => reviewing.forget(part.hunks)}>
                   Forget
                 </button>
                 {calledFor > READ ? <span className="map-quiet">This chapter is high risk: it calls for care.</span> : null}
               </p>
             ) : null}
-            {filesHolding(diff, part.hunks).map((file) => (
+            {files.map((file) => (
               <FileView
                 key={file.hunks[0]!.id}
                 file={file}
@@ -428,20 +452,57 @@ function Trail({ entries, position, go }: Pick<PageProps, 'entries' | 'position'
   )
 }
 
+/**
+ * Scrolls the outline, and only the outline, so that the place the reader is
+ * at shows in it. The outline has a scroll of its own beside a long page.
+ */
+function showInOutline(outline: HTMLElement | null) {
+  const current = outline?.querySelector<HTMLElement>('[aria-current="true"]')?.closest('li')
+  if (!outline || !current) return
+  const box = outline.getBoundingClientRect()
+  const row = current.getBoundingClientRect()
+  // A little of what is above and below, so that the reader sees where in the map this is.
+  const margin = Math.min(48, box.height / 4)
+  if (row.top < box.top + margin) outline.scrollTop -= box.top + margin - row.top
+  else if (row.bottom > box.bottom - margin) outline.scrollTop += row.bottom - (box.bottom - margin)
+}
+
 export function MapView({ diff, answer, map, entries, position, go, reviewing, commenting }: MapViewProps) {
   const entry = entryAt(entries, position.place) ?? entries[0]!
   const level = levelOf(entries, position)
   const heading = useRef<HTMLHeadingElement>(null)
-  // A move puts the reader at the top of the new page, and tells a screen reader where that is.
+  const outline = useRef<HTMLElement>(null)
+  // A move puts the reader at the top of the new page, and tells a screen
+  // reader where that is. The page is scrolled to its top by hand: focus
+  // alone leaves it wherever the browser thinks shows the heading, which is
+  // with the breadcrumbs above it out of sight as often as not.
   const key = `${placeKey(position.place)}/${position.source}`
   const first = useRef(true)
   useEffect(() => {
+    showInOutline(outline.current)
     if (first.current) {
       first.current = false
       return
     }
-    heading.current?.focus()
+    window.scrollTo(0, 0)
+    // In one column the outline is above the page: go past it to the page.
+    const page = heading.current?.closest('section')
+    if (page && page.getBoundingClientRect().top > window.innerHeight / 2) page.scrollIntoView()
+    heading.current?.focus({ preventScroll: true })
   }, [key])
+  // The outline's rows grow after it is first drawn, when what is accepted
+  // arrives and each row gains a line, and its box changes with the window.
+  // Either can put the reader's place out of view, so it is shown again
+  // whenever the outline or what it holds changes size. Scrolling the
+  // outline by hand changes neither, and is left alone.
+  useEffect(() => {
+    const nav = outline.current
+    if (!nav || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => showInOutline(nav))
+    observer.observe(nav)
+    if (nav.firstElementChild) observer.observe(nav.firstElementChild)
+    return () => observer.disconnect()
+  }, [])
 
   const title = entry.depth === 0 ? shown(map.root.title) : shown(label(entry))
   const props: PageProps = { diff, entries, entry, position, go, reviewing, commenting }
@@ -468,7 +529,7 @@ export function MapView({ diff, answer, map, entries, position, go, reviewing, c
         </span>
       </nav>
 
-      <nav className="map-outline" aria-label="Map outline">
+      <nav className="map-outline" aria-label="Map outline" ref={outline}>
         <ol>
           {entries.map((item) => (
             <li key={placeKey(item.place)} className={`depth-${item.depth}`}>

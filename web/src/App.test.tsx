@@ -9,11 +9,7 @@ vi.mock('./rpc.ts', async (original) => ({ ...(await original<typeof import('./r
 
 // The renderer draws into a shadow root with its own highlighter. Here a
 // stand-in shows which hunks it was handed.
-vi.mock('@pierre/diffs/react', () => ({
-  FileDiff: ({ fileDiff }: { fileDiff: { name: string; hunks: { hunkContext?: string }[] } }) => (
-    <pre data-testid="diff">{fileDiff.hunks.map((hunk) => hunk.hunkContext).join(' ')}</pre>
-  ),
-}))
+vi.mock('@pierre/diffs/react', () => import('./testing/renderer.tsx'))
 
 afterEach(() => {
   cleanup()

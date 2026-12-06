@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Commenting } from './Comments.tsx'
 import { FileView, type Reviewing } from './FileView.tsx'
 import { MapView } from './MapView.tsx'
@@ -16,6 +16,11 @@ import { HttpFailure, call } from './rpc.ts'
 function explain(error: unknown): string {
   if (error instanceof HttpFailure && error.status === 401) {
     return 'This browser is not signed in. Open the link that rw serve printed; it works once.'
+  }
+  // The browser's own words for a request that reached nobody are "Failed to
+  // fetch" in one and "NetworkError when attempting to fetch resource" in another.
+  if (error instanceof TypeError) {
+    return 'rw did not answer. If it was stopped, start it again with rw review and open the link it prints.'
   }
   if (error instanceof Error) return error.message
   return 'Something went wrong.'
@@ -218,9 +223,24 @@ export function App() {
 
   const totals = data ? countLines(data.files) : undefined
 
+  // The header stays at the top of the window, and what sticks beneath it,
+  // the outline and each file's name, has to know how tall it is. It is
+  // measured when its size changes, which is when the window's width does,
+  // and never while the page scrolls.
+  const header = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const element = header.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    const measure = () => document.documentElement.style.setProperty('--header-height', `${element.offsetHeight}px`)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
   return (
     <>
-      <header className="page-header">
+      <header className="page-header" ref={header}>
         <h1>Review Wrangler</h1>
         {/* After a failed reload the last result is out of date, so none of it is shown. */}
         <p className="subject">{data && !error ? describeSubject(data.subject) : ' '}</p>
@@ -247,8 +267,10 @@ export function App() {
             </button>
           </span>
         ) : null}
-        <button type="button" onClick={reload} disabled={isFetching}>
-          {isFetching ? 'Loading…' : 'Reload'}
+        {/* One word whatever it is doing. The page asks again each time its tab is
+            looked at, and a button that changed its width then shifted the header. */}
+        <button type="button" onClick={reload} disabled={isFetching} aria-busy={isFetching}>
+          Reload
         </button>
       </header>
       {following ? null : (
@@ -326,7 +348,8 @@ export function App() {
                   <FileView
                     key={file.hunks[0]?.id ?? index}
                     file={file}
-                    places={map ? places : undefined}
+                    // The starting map puts every hunk in Unmapped, which is no news on every row.
+                    places={map && answer?.source === 'written' ? places : undefined}
                     reviewing={reviewing}
                     commenting={commenting}
                   />

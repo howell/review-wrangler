@@ -7,6 +7,7 @@
   { "name": "boundaries", "fixture": "boundaries", "repository": "", "subject": ["fixture-base..fixture-head"], "golden": "hunks" },
   { "name": "hostile", "fixture": "hostile", "repository": "", "subject": ["fixture-base..fixture-head"], "golden": "hunks" },
   { "name": "large", "fixture": "large", "repository": "", "subject": ["fixture-base..fixture-head"], "golden": "hunks" },
+  { "name": "long-lines", "fixture": "long-lines", "repository": "", "subject": ["fixture-base..fixture-head"], "golden": "hunks" },
   { "name": "worktree", "fixture": "worktree", "repository": "", "subject": [], "golden": "worktree" },
   { "name": "subjects-branch", "fixture": "subjects", "repository": "work", "subject": ["feature"], "golden": "branch" },
   { "name": "subjects-range", "fixture": "subjects", "repository": "work", "subject": ["feature..main"], "golden": "range" },

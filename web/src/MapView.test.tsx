@@ -22,12 +22,9 @@ import { HUNKS, diff, map, written } from './testing/sample.ts'
 vi.mock('./rpc.ts', async (original) => ({ ...(await original<typeof import('./rpc.ts')>()), call: vi.fn() }))
 
 // The renderer draws into a shadow root with its own highlighter. Here a
-// stand-in shows which hunks it was handed, which is what these tests ask.
-vi.mock('@pierre/diffs/react', () => ({
-  FileDiff: ({ fileDiff }: { fileDiff: { hunks: { hunkContext?: string }[] } }) => (
-    <pre data-testid="diff">{fileDiff.hunks.map((hunk) => hunk.hunkContext).join(' ')}</pre>
-  ),
-}))
+// stand-in shows which hunks it was handed and draws the rows the page puts
+// between the lines, which is what these tests ask.
+vi.mock('@pierre/diffs/react', () => import('./testing/renderer.tsx'))
 
 beforeEach(() => {
   window.location.hash = ''
@@ -247,10 +244,13 @@ test('f switches to the files in their own order, each hunk labelled with its pl
     'src/retry.rs',
     'stray.txt',
   ])
-  const fetch = screen.getByRole('region', { name: 'src/fetch.rs' })
-  expect(within(fetch).getByText(/in 1\.1 The call site/)).toBeDefined()
-  expect(within(fetch).getByText(/in 1\.2 The limit/)).toBeDefined()
-  expect(within(screen.getByRole('region', { name: 'stray.txt' })).getByText(/in Unmapped/)).toBeDefined()
+  // Each hunk says its place on its own row, where it is accepted.
+  const placesIn = (file: string) =>
+    within(screen.getByRole('region', { name: file }))
+      .getAllByRole('group', { name: /^Hunk of / })
+      .map((hunk) => hunk.querySelector('.hunk-place')?.textContent)
+  expect(placesIn('src/fetch.rs')).toEqual(['in 1.1 The call site', 'in 1.2 The limit'])
+  expect(placesIn('stray.txt')).toEqual(['in Unmapped'])
   expect(screen.getByRole('button', { name: 'Files' }).getAttribute('aria-pressed')).toBe('true')
 
   press('f')
@@ -367,14 +367,14 @@ test('a hunk is accepted where its source is shown, as closely as its chapter ca
   window.location.hash = '#/node/retry-call/source'
   await show()
   await waitFor(() => expect(progress()).toBe('Accepted at source: 0 of 15'))
-  const fetch = screen.getByRole('list', { name: 'Accept hunks of src/fetch.rs' })
-  expect(within(fetch).getByRole('listitem').textContent).toContain('not accepted')
+  const fetch = screen.getByRole('group', { name: /^Hunk of src\/fetch\.rs, / })
+  expect(fetch.textContent).toContain('not accepted')
 
   // "Retry logic" is high risk, so accepting here is accepting with care.
   fireEvent.click(within(fetch).getByRole('button', { name: 'Accept' }))
   await waitFor(() => expect(progress()).toBe('Accepted at source: 3 of 15'))
   expect(changes()).toEqual(['brain.accept 1 at 3'])
-  expect(within(fetch).getByRole('listitem').textContent).toContain('accepted, read with care')
+  expect(fetch.textContent).toContain('accepted, read with care')
 
   // Everything this page shows, then forget one hunk of it.
   fireEvent.click(screen.getByRole('button', { name: 'Accept with care all here' }))
@@ -456,8 +456,8 @@ test('what was read less closely than its chapter calls for stays accepted and i
   await show(written, diff, fakeBrain(diff, { [HUNKS.fetchCall]: 1, [HUNKS.fetchLimit]: 3 }))
   await waitFor(() => expect(progress()).toBe('Accepted at source: 6 of 15'))
   const states = screen
-    .getAllByRole('list', { name: 'Accept hunks of src/fetch.rs' })
-    .map((list) => within(list).getByRole('listitem').querySelector('.hunk-state')?.textContent)
+    .getAllByRole('group', { name: /^Hunk of src\/fetch\.rs, / })
+    .map((hunk) => hunk.querySelector('.hunk-state')?.textContent)
   expect(states).toEqual(['accepted, skimmed: this chapter calls for more', 'accepted, read with care'])
 })
 
@@ -484,10 +484,10 @@ const commentCalls = () =>
     .mock.calls.filter(([method]) => method.startsWith('comments.') && method !== 'comments.list')
     .map(([method, params]) => [method, params])
 
-test('a comment on a hunk is about its changed lines, and is shown under the file', async () => {
+test('a comment on a hunk is about its changed lines, and is shown at them', async () => {
   window.location.hash = '#/node/retry-call/source'
   await show()
-  const fetch = await screen.findByRole('list', { name: 'Accept hunks of src/fetch.rs' })
+  const fetch = await screen.findByRole('group', { name: /^Hunk of src\/fetch\.rs, / })
   fireEvent.click(within(fetch).getByRole('button', { name: 'Comment' }))
   const box = within(fetch).getByRole('textbox', { name: 'Comment' })
   // Typing is typing: the letters that move through the map do not move it here.
@@ -497,7 +497,7 @@ test('a comment on a hunk is about its changed lines, and is shown under the fil
   fireEvent.change(box, { target: { value: 'Why three?' } })
   fireEvent.click(within(fetch).getByRole('button', { name: 'Save' }))
 
-  const comments = await screen.findByRole('list', { name: 'Comments on src/fetch.rs' })
+  const comments = await screen.findByRole('list', { name: 'Comments on src/fetch.rs, new line 11' })
   expect(within(comments).getByRole('listitem').textContent).toContain('Adasrc/fetch.rs:10–11 at headWhy three?')
   // The anchor is the hunk's added lines as the file has them after the change.
   expect(commentCalls()).toEqual([
@@ -525,7 +525,7 @@ test('a comment on a hunk is about its changed lines, and is shown under the fil
   await waitFor(() => expect(within(comments).getByRole('button', { name: 'Reopen' })).toBeDefined())
   expect(commentCalls().map(([method]) => method)).toEqual(['comments.create', 'comments.reply', 'comments.resolve'])
   // The comment is on this file's page only.
-  expect(screen.queryByRole('list', { name: 'Comments on src/retry.rs' })).toBeNull()
+  expect(screen.queryByRole('list', { name: /^Comments on src\/retry\.rs/ })).toBeNull()
 })
 
 test('a comment on a chapter is written and read on that chapter', async () => {
@@ -542,6 +542,43 @@ test('a comment on a chapter is written and read on that chapter', async () => {
   // Another chapter does not show it.
   press('n')
   expect(screen.getByRole('region', { name: 'Comments on this chapter' }).textContent).not.toContain('failure')
+})
+
+test('a comment is written without leaving the keyboard, which ends up where it began', async () => {
+  window.location.hash = '#/node/retry'
+  await show()
+  const section = await screen.findByRole('region', { name: 'Comments on this chapter' })
+  const opener = () => within(section).getByRole('button', { name: 'Comment on this chapter' })
+  fireEvent.click(opener())
+  const box = () => within(section).getByRole('textbox')
+  expect(document.activeElement).toBe(box())
+
+  // Escape leaves the box, and the keyboard is back on the button that opened it.
+  fireEvent.change(box(), { target: { value: 'Half a thought' } })
+  fireEvent.keyDown(box(), { key: 'Escape' })
+  expect(within(section).queryByRole('textbox')).toBeNull()
+  expect(document.activeElement).toBe(opener())
+  expect(commentCalls()).toEqual([])
+
+  // What was typed is still there. Enter alone is a new line; with Ctrl it saves.
+  fireEvent.click(opener())
+  expect((box() as HTMLTextAreaElement).value).toBe('Half a thought')
+  fireEvent.keyDown(box(), { key: 'Enter' })
+  expect(commentCalls()).toEqual([])
+  fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true })
+  expect(document.activeElement).toBe(opener())
+  await waitFor(() => expect(section.textContent).toContain('Half a thought'))
+  expect(commentCalls()).toEqual([['comments.create', { body: 'Half a thought', anchor: { node: 'retry' } }]])
+
+  // The same with ⌘, in a reply. An empty box saves nothing.
+  fireEvent.click(within(section).getByRole('button', { name: 'Reply' }))
+  fireEvent.keyDown(within(section).getByRole('textbox', { name: 'Reply' }), { key: 'Enter', metaKey: true })
+  expect(commentCalls().map(([method]) => method)).toEqual(['comments.create'])
+  fireEvent.change(within(section).getByRole('textbox', { name: 'Reply' }), { target: { value: 'And the other half.' } })
+  fireEvent.keyDown(within(section).getByRole('textbox', { name: 'Reply' }), { key: 'Enter', metaKey: true })
+  expect(document.activeElement).toBe(within(section).getByRole('button', { name: 'Reply' }))
+  await waitFor(() => expect(section.textContent).toContain('And the other half.'))
+  expect(commentCalls().map(([method]) => method)).toEqual(['comments.create', 'comments.reply'])
 })
 
 test('comments about an earlier revision are kept, and the overview lists them', async () => {
@@ -567,5 +604,5 @@ test('comments about an earlier revision are kept, and the overview lists them',
   window.history.pushState(null, '', '#/node/retry-call/source')
   fireEvent(window, new PopStateEvent('popstate'))
   await waitFor(() => expect(heading()).toBe('Source of 1.1 The call site'))
-  expect(screen.queryByRole('list', { name: 'Comments on src/fetch.rs' })).toBeNull()
+  expect(screen.queryByRole('list', { name: /^Comments on src\/fetch\.rs/ })).toBeNull()
 })

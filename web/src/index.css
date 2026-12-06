@@ -1,31 +1,118 @@
 /* The page around the diffs. The diffs themselves are drawn by @pierre/diffs. */
 
+/* Every colour on the page is one of these roles, with a value for the light
+   scheme and one for the dark. A text colour has a contrast of 4.5 to 1 or
+   more on each background it is used on (D-28). The accessibility test in
+   web/e2e reads every page in both schemes and holds them to it.
+
+   --bg, --surface, --raised   the page; quiet panels and controls; a control under the pointer
+   --border, --border-strong   lines between things; the edge of a control under the pointer
+   --text, --muted             what is read; what is looked up
+   --accent, --accent-ink, --accent-soft
+                               the focus ring; text on the tint; the tint of what is current or pressed
+   --primary, --primary-strong the fill of the usual action in a group, under white text
+   --added, --removed          lines added and removed; accepted; an error or a high risk
+   --attention                 a medium risk, a warning, a page that is out of date
+   …-soft                      the tint behind text of that colour */
 :root {
   color-scheme: light dark;
+  --bg: #ffffff;
+  --surface: #f6f8fa;
+  --raised: #eaeef2;
+  --border: #d1d9e0;
+  --border-strong: #afb8c1;
   --text: #1f2328;
   --muted: #59636e;
-  --border: #d1d9e0;
-  --surface: #f6f8fa;
+  --accent: #0969da;
+  --accent-ink: #0550ae;
+  --accent-soft: #ddf4ff;
+  --primary: #0969da;
+  --primary-strong: #0757ba;
   --added: #1a7f37;
+  --added-soft: #dafbe1;
   --removed: #cf222e;
+  --removed-soft: #ffebe9;
+  --attention: #7d4e00;
+  --attention-soft: #fff8c5;
+  --attention-border: #d4a72c;
   font-family: system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.5;
+
+  /* The colours of the code. The renderer draws each kind of token in one of
+     these (see CODE_THEME in renderer.ts). With the last two it tints an
+     added or a removed line, and writes that line's number. Every colour
+     here has a contrast of 4.5 to 1 or more against every background the
+     renderer puts it on: a plain line, an added or a removed one, and the
+     changed words within one. So a change to one of them is checked against
+     them all: the accessibility test in web/e2e does that.
+
+     The ink is darker than the page's text. The renderer writes "No newline
+     at end of file" in it at 60%, which the page's own text colour leaves
+     too pale on an added line. */
+  --diffs-background: var(--bg);
+  --diffs-foreground: #0d1117;
+  --diffs-token-comment: #515a64;
+  --diffs-token-keyword: #a40e26;
+  --diffs-token-string: #0a3069;
+  --diffs-token-string-expression: #116329;
+  --diffs-token-constant: #0550ae;
+  --diffs-token-function: #6639ba;
+  --diffs-token-parameter: #953800;
+  --diffs-token-punctuation: #424a53;
+  --diffs-token-link: #0550ae;
+  --diffs-token-inserted: #116329;
+  --diffs-token-deleted: #a40e26;
+  --diffs-token-changed: #953800;
+  --diffs-addition-color-override: #1a7431;
+  --diffs-deletion-color-override: #cf222e;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
+    --bg: #0d1117;
+    --surface: #151b23;
+    --raised: #212830;
+    --border: #3d444d;
+    --border-strong: #656c76;
     --text: #f0f6fc;
     --muted: #9198a1;
-    --border: #3d444d;
-    --surface: #151b23;
+    --accent: #4493f8;
+    --accent-ink: #79c0ff;
+    --accent-soft: #132339;
+    --primary: #1f6feb;
+    --primary-strong: #1a5fcc;
     --added: #3fb950;
+    --added-soft: #12261e;
     --removed: #f85149;
+    --removed-soft: #2a1418;
+    --attention: #d29922;
+    --attention-soft: #2a2110;
+    --attention-border: #9e6a03;
+
+    --diffs-foreground: #f0f6fc;
+    --diffs-token-comment: #a3abb5;
+    --diffs-token-keyword: #ff8e86;
+    --diffs-token-string: #a5d6ff;
+    --diffs-token-string-expression: #7ee787;
+    --diffs-token-constant: #79c0ff;
+    --diffs-token-function: #d2a8ff;
+    --diffs-token-parameter: #ffa657;
+    --diffs-token-punctuation: #c9d1d9;
+    --diffs-token-link: #79c0ff;
+    --diffs-token-inserted: #7ee787;
+    --diffs-token-deleted: #ff8e86;
+    --diffs-token-changed: #ffa657;
+    --diffs-addition-color-override: #2ea043;
+    --diffs-deletion-color-override: #f85149;
   }
 }
 
+/* The page states its own background. Left to the browser, the dark scheme's
+   is whatever that browser paints, and no contrast on it can be vouched for. */
 body {
   margin: 0;
+  background: var(--bg);
   color: var(--text);
 }
 
@@ -70,14 +157,32 @@ code,
   color: var(--removed);
 }
 
+/* --- Controls --------------------------------------------------------------- */
+
+/* A control looks the same wherever it is, in each of its states: at rest,
+   under the pointer, held down, with the keyboard on it, pressed or
+   current, busy, and unavailable. */
 button {
   font: inherit;
   padding: 0.15rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
-  color: inherit;
+  color: var(--text);
   cursor: pointer;
+  transition:
+    background-color 120ms,
+    border-color 120ms,
+    color 120ms;
+}
+
+button:hover:not(:disabled) {
+  background: var(--raised);
+  border-color: var(--border-strong);
+}
+
+button:active:not(:disabled) {
+  background: var(--border);
 }
 
 button:disabled {
@@ -85,22 +190,133 @@ button:disabled {
   color: var(--muted);
 }
 
+/* Waiting for the server: it stays where it is and says so to the pointer. */
+button[aria-busy='true'] {
+  cursor: progress;
+}
+
+/* The keyboard's place is ringed the same way on everything it can reach. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The usual action in a group: the accept a place calls for, and Save. */
+button.primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #ffffff;
+}
+
+button.primary:hover:not(:disabled) {
+  border-color: var(--primary-strong);
+  background: var(--primary-strong);
+}
+
+button.primary:disabled {
+  opacity: 0.55;
+}
+
+/* An action that takes something back or leaves: there, and out of the way. */
+button.quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+
+button.quiet:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--raised);
+  color: var(--text);
+}
+
+/* Pressed, as a tab or a switch is: the level shown, the view shown. */
+button[aria-pressed='true'],
+button[aria-pressed='true']:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+textarea {
+  box-sizing: border-box;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+summary {
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+a {
+  color: var(--accent-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 main {
   padding: 1rem;
 }
 
-.error {
-  color: var(--removed);
+/* --- What the page has to say about itself ------------------------------------ */
+
+/* Something went wrong, or the map no longer passes: boxed, in the colour of an error. */
+.error,
+.map-failing {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--removed);
+  border-left-width: 4px;
+  border-radius: 6px;
+  background: var(--removed-soft);
+  color: var(--text);
 }
 
+.map-failing p {
+  margin: 0;
+}
+
+.map-failing ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.25rem;
+}
+
+/* The page is out of date, or has something the reader should know before reading on. */
+.not-following {
+  margin: 0;
+  padding: 0.4rem 1rem;
+  border-bottom: 1px solid var(--attention-border);
+  background: var(--attention-soft);
+  color: var(--text);
+}
+
+/* Clipped to its corners without becoming a box that scrolls, which would
+   keep the file's name from sticking to the window. */
 .file {
   margin-bottom: 1rem;
   border: 1px solid var(--border);
   border-radius: 6px;
-  overflow: hidden;
+  overflow: clip;
 }
 
+/* A file's name stays in view for as long as its lines are on the screen. */
 .file-header {
+  position: sticky;
+  top: var(--sticky-top);
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -131,9 +347,17 @@ main {
 }
 
 .no-lines {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
   margin: 0;
-  padding: 0.75rem;
+  padding: 0.5rem 0.75rem;
   color: var(--muted);
+}
+
+.no-lines + .no-lines {
+  border-top: 1px solid var(--border);
 }
 
 .hunk-id {
@@ -175,14 +399,15 @@ main {
 }
 
 .view-toggle button:last-child {
+  margin-left: -1px;
   border-radius: 0 6px 6px 0;
-  border-left: 0;
 }
 
-button[aria-pressed='true'] {
-  background: var(--text);
-  color: var(--surface);
-  border-color: var(--text);
+/* The pressed one's edge is the one that shows where the two meet. */
+.view-toggle button[aria-pressed='true'],
+.view-toggle button:focus-visible {
+  position: relative;
+  z-index: 1;
 }
 
 .map {
@@ -196,6 +421,67 @@ button[aria-pressed='true'] {
   .map {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'levels' 'outline' 'page';
+  }
+}
+
+/* A very wide window has room for an outline whose titles are one or two
+   lines, not three or four. */
+@media (min-width: 1800px) {
+  .map {
+    grid-template-columns: minmax(12rem, 22rem) minmax(0, 1fr);
+    gap: 1rem 1.5rem;
+  }
+}
+
+/* --- What stays in view ----------------------------------------------------- */
+
+/* How far down the window the header reaches. Zero where it does not stick. */
+:root {
+  --sticky-top: 0px;
+}
+
+/* Whatever the keyboard moves to is scrolled clear of the header and of a file's name. */
+html {
+  scroll-padding-top: calc(var(--sticky-top) + 4rem);
+}
+
+@media (min-width: 761px) {
+  :root {
+    /* Measured by the page. The fallback is one row of the header. */
+    --sticky-top: var(--header-height, 3.3rem);
+  }
+
+  /* The header, with the progress, is always there. */
+  .page-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--bg);
+  }
+
+  /* The outline stays beside the page and scrolls on its own: a real map's
+     is longer than the window. */
+  .map-outline {
+    position: sticky;
+    top: calc(var(--sticky-top) + 1rem);
+    max-height: calc(100vh - var(--sticky-top) - 2rem);
+    max-height: calc(100dvh - var(--sticky-top) - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
+/* In one column the outline is a short box above the page, not the 1,400px
+   of rows that a real map's is. The place the reader is at is kept in view. */
+@media (max-width: 760px) {
+  .map-outline {
+    max-height: 13rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
   }
 }
 
@@ -216,7 +502,10 @@ button[aria-pressed='true'] {
 kbd {
   padding: 0 0.3rem;
   border: 1px solid var(--border);
+  border-bottom-width: 2px;
   border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.8rem;
 }
@@ -237,13 +526,21 @@ kbd {
   margin: 0 0.4rem;
 }
 
-.map-trail button {
+.map-trail button,
+.map-trail button:hover:not(:disabled) {
   padding: 0;
   border: none;
+  border-radius: 3px;
   background: none;
   color: inherit;
+  text-align: left;
   text-decoration: underline;
+  text-underline-offset: 0.15em;
   overflow-wrap: anywhere;
+}
+
+.map-trail button:hover:not(:disabled) {
+  color: var(--text);
 }
 
 .map-outline {
@@ -283,21 +580,56 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+.map-outline button:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--raised);
+}
+
+/* The ring is drawn inside the row: the outline clips what leaves its box. */
+.map-outline button:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Under the title's first letter: the button's padding and its border. */
 .map-outline button + * {
   margin-left: calc(0.5rem + 1px);
 }
 
-.map-outline button[aria-current='true'] {
-  background: var(--surface);
-  border-color: var(--border);
-  color: inherit;
+/* Where the reader is: tinted, with a bar at its edge, so that it is found at a glance in a long outline. */
+.map-outline button[aria-current='true'],
+.map-outline button[aria-current='true']:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--text);
   font-weight: 600;
 }
 
 .map-page {
   grid-area: page;
   min-width: 0;
+  /* What the page holds is laid out by the page's own width, not the window's. */
+  container-type: inline-size;
+}
+
+/* A page of the map is its words, then its parts: the cards of what is under
+   it, or its hunks. Where the page is wide enough for a full line of prose
+   and two cards beside it, they stand side by side, so that a very wide
+   window shows a chapter's words and what it holds at once and is not two
+   thirds empty. */
+@container (min-width: 110rem) {
+  .map-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 46rem) minmax(0, 1fr);
+    gap: 0 2.5rem;
+    align-items: start;
+  }
+
+  /* Both start level with each other, at the top of the row. */
+  .map-columns > .map-words > :first-child,
+  .map-columns > .map-parts > :first-child {
+    margin-top: 0;
+  }
 }
 
 .map-page h2 {
@@ -306,6 +638,8 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+/* A move puts the keyboard at the heading, which is not something to press:
+   no ring around the title of every page. */
 .map-page h2:focus {
   outline: none;
 }
@@ -315,11 +649,35 @@ kbd {
   font-size: 1rem;
 }
 
+/* Up, Deeper, Previous and Next, each in a column of its own that does not
+   move from page to page. */
 .map-steps {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.35rem;
+  max-width: 80rem;
   margin: 0 0 1rem;
+}
+
+/* One line, cut short where the column ends. The two parts stay words in a
+   line, so that the button's name reads "Next: 2 Files", not two things. */
+.map-steps button {
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Where the step leads, as much of it as the column has room for. */
+.step-where {
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+  .map-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .map-byline,
@@ -349,35 +707,74 @@ kbd {
   white-space: nowrap;
 }
 
+/* Three risks, three looks: a low one recedes, a medium one is marked, a high one stands out. */
+.risk-low {
+  color: var(--muted);
+}
+
+.risk-medium {
+  border-color: var(--attention-border);
+  background: var(--attention-soft);
+  color: var(--attention);
+}
+
 .risk-high {
   border-color: var(--removed);
+  background: var(--removed-soft);
   color: var(--removed);
+  font-weight: 600;
 }
 
-.map-failing {
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--removed);
-  border-radius: 6px;
-}
-
+/* What a map says in words is read at length: a step larger than the
+   page's own text, with more room between its lines, and no more than about
+   eighty letters to a line. */
 .prose {
   max-width: 46rem;
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.85rem;
+  font-size: 1.0667rem;
+  line-height: 1.6;
+}
+
+/* Code named in a sentence is set off from the words around it. */
+.prose code {
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: var(--surface);
+  font-size: 0.875em;
 }
 
 .cite-marker {
   margin: 0 0.1rem;
-  padding: 0 0.35rem;
+  padding: 0 0.4rem;
   border-radius: 999px;
+  color: var(--accent-ink);
   font-size: 0.75rem;
+  font-weight: 600;
   vertical-align: 0.1rem;
 }
 
 .cites {
   max-width: 46rem;
   margin: 0.5rem 0 0;
-  padding-left: 1.5rem;
+  padding-left: 1.75rem;
   font-size: 0.9rem;
+}
+
+/* The number, then a gap, then the triangle that opens the lines. */
+.cites li {
+  padding-left: 0.35rem;
+}
+
+.cites li::marker {
+  color: var(--muted);
+}
+
+/* A row to open is at least 24px tall, the least WCAG 2.2 asks of a target
+   that has others right above and below it. */
+.cites summary,
+.hunk-list summary {
+  padding: 0.2rem 0;
+  cursor: pointer;
 }
 
 .quote,
@@ -437,9 +834,31 @@ kbd {
 }
 
 .map-card {
+  position: relative;
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 6px;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+}
+
+/* The whole card leads where its title does: the title's button is
+   stretched over it. */
+.map-card-title::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  content: '';
+}
+
+.map-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+
+.map-card:has(.map-card-title:focus-visible) {
+  border-color: var(--accent);
 }
 
 .map-card h3 {
@@ -450,25 +869,68 @@ kbd {
   margin: 0.25rem 0 0;
 }
 
-.map-card-title {
+.map-card-title,
+.map-card-title:hover:not(:disabled) {
   padding: 0;
   border: 0;
+  border-radius: 3px;
   background: none;
   font-weight: 600;
   text-align: left;
   text-decoration: underline;
+  text-underline-offset: 0.15em;
   overflow-wrap: anywhere;
 }
 
-.map-hunks,
+.map-card-title:hover:not(:disabled) {
+  color: var(--accent-ink);
+}
+
 .map-claims {
   margin: 0;
   padding-left: 1.25rem;
 }
 
+/* The hunks a place covers, as a table without lines: the file, where in
+   it, how much, and the hunk's ID, each in a column of its own. */
+.map-hunks {
+  display: grid;
+  grid-template-columns: repeat(3, auto) minmax(0, 1fr);
+  gap: 0.2rem 1rem;
+  margin: 0;
+  padding: 0;
+  font-size: 0.85rem;
+  list-style: none;
+}
+
 .map-hunks li {
-  margin-bottom: 0.15rem;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
   overflow-wrap: anywhere;
+}
+
+.map-hunks .file-path {
+  font-size: 1em;
+  font-weight: 400;
+}
+
+.map-hunks .hunk-range,
+.map-hunks .hunk-id {
+  color: var(--muted);
+}
+
+/* Too narrow for four columns: each hunk is a few lines of its own. */
+@container (max-width: 44rem) {
+  .map-hunks,
+  .map-hunks li {
+    display: block;
+  }
+
+  .map-hunks li {
+    margin-bottom: 0.4rem;
+  }
 }
 
 .hunk-place {
@@ -484,8 +946,27 @@ kbd {
   color: var(--muted);
 }
 
+/* The bar is drawn by the page, so that it is the same bar in every browser. */
 .progress progress {
   width: 8rem;
+  height: 0.45rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--raised);
+  overflow: hidden;
+  appearance: none;
+}
+
+.progress progress::-webkit-progress-bar {
+  background: var(--raised);
+}
+
+.progress progress::-webkit-progress-value {
+  background: var(--added);
+}
+
+.progress progress::-moz-progress-bar {
+  background: var(--added);
 }
 
 .accepted-count {
@@ -506,20 +987,44 @@ kbd {
   margin: 0 0 0.75rem;
 }
 
-.hunk-review {
-  margin: 0;
-  padding: 0.35rem 0.75rem;
-  border-bottom: 1px solid var(--border);
-  list-style: none;
+/* What the page puts between the lines of a diff is slotted into the
+   renderer, and would take the code's font, size and spacing. */
+.diff-mark {
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  white-space: normal;
+  color: var(--text);
+}
+
+/* A hunk's own row, after its last line: where it stands, and what can be
+   done with it. */
+.hunk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
   font-size: 0.85rem;
 }
 
-.hunk-review li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  padding: 0.1rem 0;
+.diff-mark > .hunk-row,
+.hunk-rows > .hunk-row {
+  padding: 0.3rem 0.75rem;
+  border-block: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.hunk-rows > .hunk-row + .hunk-row {
+  border-top: 0;
+}
+
+.hunk-what {
+  color: var(--muted);
+}
+
+/* Beside the words that say what a hunk with no lines is, which are quiet. */
+.no-lines .hunk-row {
+  color: var(--text);
 }
 
 .hunk-state {
@@ -540,24 +1045,39 @@ kbd {
 
 .comments {
   margin: 0;
-  padding: 0.35rem 0.75rem;
+  padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--border);
   list-style: none;
 }
 
-.comment {
-  margin: 0.25rem 0;
-  padding: 0.4rem 0.6rem;
-  border-left: 3px solid var(--border);
+/* Between the lines of a diff a thread is set off from the code around it. */
+.diff-mark > .comments {
+  border-block: 1px solid var(--border);
   background: var(--surface);
 }
 
+/* One thread: a card no wider than a line of prose, with the accent at its
+   edge while it is open and a plain edge once it is resolved. */
+.comment {
+  max-width: 46rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--bg);
+}
+
+.comment + .comment {
+  margin-top: 0.5rem;
+}
+
 .comment-resolved {
+  border-left-color: var(--border-strong);
   color: var(--muted);
 }
 
 .comment p {
-  margin: 0.1rem 0;
+  margin: 0;
 }
 
 .comment-facts,
@@ -569,33 +1089,78 @@ kbd {
   font-size: 0.85rem;
 }
 
+.comment-facts code {
+  color: var(--muted);
+}
+
+.comment-state {
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
 .comment-body {
+  margin: 0.25rem 0 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.comment-reply {
-  padding-left: 1rem;
+.comment p.comment-body {
+  margin-top: 0.25rem;
 }
 
+/* An answer, under what it answers. */
+.comment p.comment-reply {
+  margin-top: 0.5rem;
+  padding: 0.4rem 0 0 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.comment p.comment-actions {
+  margin-top: 0.5rem;
+}
+
+/* While an answer is being written its box has the row to itself. */
+.comment-actions:has(.comment-form) > button {
+  display: none;
+}
+
+/* The box to write in: as wide as a line of prose, with its two buttons and
+   the keys that do the same beneath it. */
 .comment-form {
   display: flex;
+  flex: 1 1 100%;
   flex-wrap: wrap;
-  gap: 0.35rem;
-  width: 100%;
+  align-items: center;
+  gap: 0.4rem;
+  box-sizing: border-box;
+  /* A line of its own in a hunk's row, however wide the row, with no more
+     than 46rem of it written in. A limit on the box's own width would let
+     it sit beside the row's other words instead. */
+  padding-right: max(0px, calc(100% - 46rem));
 }
 
 .comment-form textarea {
   flex: 1 1 100%;
-  font: inherit;
+  min-height: 4.5rem;
+  font-size: 1rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.comment-keys {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.8rem;
 }
 
 .chapter-comments {
   max-width: 46rem;
-  margin: 0.5rem 0;
+  margin: 0.75rem 0;
 }
 
 .chapter-comments .comments {
+  margin-bottom: 0.5rem;
   padding: 0;
   border: 0;
 }
@@ -632,18 +1197,16 @@ kbd {
   border-radius: 999px;
 }
 
-.severity-error,
-.severity-warning {
+.severity-error {
   border-color: var(--removed);
+  background: var(--removed-soft);
   color: var(--removed);
 }
 
-/* --- Events ---------------------------------------------------------------- */
-
-.not-following {
-  margin: 0 0 0.75rem;
-  padding: 0.4rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--muted);
+/* A warning is not an error, and does not look like one. */
+.severity-warning {
+  border-color: var(--attention-border);
+  background: var(--attention-soft);
+  color: var(--attention);
 }
+

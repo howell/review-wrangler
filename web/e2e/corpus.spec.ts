@@ -3,7 +3,7 @@
 // For each case in fixtures/corpus.json this builds the scenario repository,
 // asks `rw diff --json` for the subject's hunks, opens the page `rw serve`
 // serves, and compares the two row by row.
-import { expect, test } from '@playwright/test'
+import { type Page, expect, test } from '@playwright/test'
 import {
   build,
   corpus,
@@ -86,3 +86,64 @@ for (const testCase of await corpus()) {
     }
   })
 }
+
+/** For each file the page drew: how far its lines run past its own right edge, and how tall its tallest line is in rows. */
+async function widths(page: Page): Promise<{ path: string; facts: string; past: number; rows: number }[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('section.file')].map((section) => {
+      const root = [...section.querySelectorAll('*')].find((element) => element.shadowRoot)?.shadowRoot
+      const code = root?.querySelector('[data-code]')
+      const heights = [...(root?.querySelectorAll('[data-line]') ?? [])].map((line) => line.getBoundingClientRect().height)
+      return {
+        path: section.querySelector('.file-path')?.textContent ?? '',
+        facts: section.querySelector('.file-facts')?.textContent ?? '',
+        past: code ? code.scrollWidth - code.clientWidth : 0,
+        rows: heights.length > 0 ? Math.round(Math.max(...heights) / Math.min(...heights)) : 0,
+      }
+    }),
+  )
+}
+
+test('a line too long for the window wraps inside its file, and one too long to highlight scrolls sideways and says so', async ({ page }) => {
+  // A window of ordinary width: every line of the long-lines fixture is wider than it.
+  await page.setViewportSize({ width: 1000, height: 3000 })
+  const subject = ['fixture-base..fixture-head']
+
+  const long = await build({ fixture: 'long-lines', repository: '' })
+  const expected = await rwDiffJson(long.directory, subject)
+  const serving = await serve(long.directory, subject)
+  try {
+    await page.goto(serving.link)
+    await expect(page.getByRole('heading', { name: 'Review Wrangler' })).toBeVisible()
+    await drawnFilesWhenComplete(page, expected)
+    const drawn = await widths(page)
+    expect(drawn.map((file) => file.path)).toEqual(['prose.md', 'table.md', 'wide.rs'])
+    for (const file of drawn) {
+      expect(file.past, `nothing of ${file.path} is past its right edge`).toBeLessThanOrEqual(1)
+      expect(file.rows, `the long line of ${file.path} is several rows`).toBeGreaterThanOrEqual(2)
+      expect(file.facts, `${file.path} is not said to scroll`).not.toContain('scroll right')
+    }
+    // Past 1,000 characters the page states the length, wrapped or not.
+    expect(drawn[0]!.facts).toContain('longest line: 1,483 characters')
+  } finally {
+    serving.stop()
+    await long.remove()
+  }
+
+  // The hostile fixture's long.js has a line of 20,016 characters. Wrapped it would be a wall; it scrolls.
+  const hostile = await build({ fixture: 'hostile', repository: '' })
+  const hostileDiff = await rwDiffJson(hostile.directory, subject)
+  const servingHostile = await serve(hostile.directory, subject)
+  try {
+    await page.goto(servingHostile.link)
+    await expect(page.getByRole('heading', { name: 'Review Wrangler' })).toBeVisible()
+    await drawnFilesWhenComplete(page, hostileDiff)
+    const file = (await widths(page)).find((each) => each.path === 'long.js')!
+    expect(file.past, 'long.js runs past its right edge').toBeGreaterThan(1000)
+    expect(file.rows, 'each of its lines is one row').toBe(1)
+    expect(file.facts).toContain('longest line: 20,016 characters, so scroll right to read it; shown without highlighting')
+  } finally {
+    servingHostile.stop()
+    await hostile.remove()
+  }
+})

@@ -5,6 +5,9 @@ import { afterEach, vi } from 'vitest'
 import { FakeSocket } from './socket.ts'
 
 vi.stubGlobal('WebSocket', FakeSocket)
+// jsdom lays nothing out, so it has nowhere to scroll to, and says so on the
+// console each time the page asks. The browser tests are where scrolling is checked.
+vi.stubGlobal('scrollTo', () => {})
 
 afterEach(() => {
   FakeSocket.asked = []

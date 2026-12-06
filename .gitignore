@@ -14,6 +14,9 @@ node_modules/
 /web/coverage/
 /web/test-results/
 /web/playwright-report/
+# What cargo-mutants found, in detail (`mise run mutants`).
+/mutants.out/
+/mutants.out.old/
 # The fuzzer's build, what it has found so far, and inputs that failed. An
 # input worth keeping becomes a conformance case.
 /fuzz/target/

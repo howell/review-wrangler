@@ -1,0 +1,16 @@
+# How cargo-mutants runs over RW (docs/bible.md, "Testing RW itself" →
+# Mutation testing). Run it with `mise run mutants`.
+
+# A mutant is caught by whichever test notices it. RW's tests are harnesses
+# that cross crates: an alteration to the diff engine is noticed by the CLI's
+# tests as often as by its own. So every mutant faces the whole suite.
+test_workspace = true
+test_tool = "nextest"
+
+# Not RW's own code (D-12), and code that only tests and tools run.
+exclude_globs = [
+  "vendor/**",
+  "fuzz/**",
+  "crates/*/tests/**",
+  "crates/*/examples/**",
+]

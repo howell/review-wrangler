@@ -1225,7 +1225,7 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 | One corpus, every surface | Each scenario repository in `fixtures/` goes through the CLI's text, its JSON, the RPC and the real page in a browser. They must agree line for line, and a fact one surface states about a file, each must state | A scenario repository; one of them is hostile on purpose | M0 |
 | Real pull requests | RW over pull requests pinned from other projects and kept in a mirror repository. Each goes through the second opinions, and a quick subset through the page in a browser. What is pinned per pull request is a digest of its hunk IDs, not its output | A line in `fixtures/real/manifest.json` | M0 |
 | Repository states | A table of awkward repository states against each kind of subject. RW must agree with git or fail with a clear message, and must leave the repository byte for byte as it found it | A row in the table | M0 |
-| Mutation testing | cargo-mutants alters the code a PR changed and reports every alteration no test noticed. It reports and does not block a merge | None | M1 |
+| Mutation testing | cargo-mutants alters the Rust code a PR changed and reports every alteration no test noticed. It reports and does not block a merge | None | M1 |
 | Fuzzing | A fuzzer feeds the parsers of input that strangers control, starting with maps, and holds RW to what it promises of any input | A seed: for maps, a conformance case | M1 |
 | Map conformance | A public set of maps in `spec/conformance/`, each with its expected verdict and the rule it breaks, checked against a repository that a script there builds. It tests RW's validator and gives other tools something to check against. What RW says about each map is pinned in a snapshot, since an agent fixes its map from those words | A valid map and a JSON Patch (RFC 6902) that breaks one rule | M1 |
 
@@ -1235,6 +1235,16 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 - **What is checked.** A real pull request comes with no expected output, so it goes through the checks that supply their own answer: the second opinions, the page agreeing with the JSON, and a time limit. Its hunk count and one digest of its hunk IDs are recorded, so a change that alters IDs reads as "IDs changed in 3 of 36 pull requests", not as thousands of changed lines.
 - **When.** A quick subset runs on every PR, on every surface. All of them, with their earlier pushes, run nightly.
 - **Later milestones** use the same pull requests: push histories for brains (M2), and GitHub's own diff and comment positions for comment placement (M3).
+
+**Mutation testing.** A test suite written by the author of the code can pass while checking little. cargo-mutants measures that from the other side: it alters the Rust code a PR changed, one alteration at a time (a function's body replaced by a default value, an operator swapped for another), and runs the tests against each. An alteration that every test survives marks a place where a bug of that shape would get through.
+
+- **What is altered.** Only lines the PR changed, in RW's own crates. Tests, examples, the fuzzer and `vendor/imara-diff` are left alone.
+- **What is run.** The whole workspace's Rust tests under nextest, against every alteration. RW's harnesses cross crates, so a test in one crate is often what notices a change in another. The browser tests and the real pull requests are not run.
+- **The report** is the summary of a job on each PR: how many alterations were noticed, the list of those that were not, and how many were not reached. cargo-mutants also marks each one that was not noticed on the line it alters. `mise run mutants` makes the same report on a developer's machine.
+- **It does not block.** The job ends well whatever the report lists, and is not a required check. It fails only when the report could not be made, for example because the tests fail before anything is altered.
+- **It stops after 45 minutes.** A large PR has more alterations than that allows, and the report says how many were left.
+
+"Posted on each PR" is read as that job's summary and marks. A comment on the PR would need a token that may write to pull requests, which a PR from a fork does not get without running the fork's code beside it.
 
 **Fuzzing.** A map can come from a stranger (D-26). So RW promises these of any bytes at all that are handed to it as a map of a change:
 
@@ -1265,6 +1275,7 @@ An input that breaks a promise is kept by the run that found it. The fix starts 
 | Golden diffs | Fixture repos, stored hunks and IDs | Identical hunk IDs on Linux and macOS, and with the oldest supported git (2.39) as well as a current one | Every PR |
 | Property tests | proptest, fast-check | The invariants below | Every PR |
 | Snapshots | insta | CLI JSON, validation errors, map changes, translated forge comment bodies | Every PR |
+| Mutation testing | cargo-mutants, over the Rust code a PR changed | Which alterations of that code no test notices | Every PR, as a report that does not block |
 | Fuzzing | cargo-fuzz and libFuzzer, on a pinned nightly compiler | No bytes handed over as a map break what RW promises of one | Nightly, for ten minutes; the conformance cases are held to the same promises every PR |
 | Fixture repos | Scripts in `fixtures/` with fixed author and date | Rebases, force-pushes, moves, renames, generated and binary files, hostile content, all reproducible | Every PR |
 | Real pull requests | Commits pinned from other projects, in a mirror repository | RW's hunks are right on changes nobody wrote for the tests | Quick subset every PR; all nightly |
@@ -1307,7 +1318,7 @@ An input that breaks a promise is kept by the run that found it. The fix starts 
 
 ### Continuous integration
 
-**Required checks:** rustfmt, clippy with warnings denied, nextest (with the quick subset of real pull requests), golden diffs (also under the oldest supported git), Vitest, Playwright against the built binary, the DCO sign-off, and a check that the generated schema and TypeScript types are up to date. The web app is built before the Rust tests run, so the server's tests see the real page. From M1 the mutation report is posted on each PR and is not required. Nightly, CI runs every real pull request, and from M1 the fuzzer. From M3, CI also runs `rw map validate` on the PR's draft map, so every RW PR must carry a valid map. That turns dogfooding into a merge requirement.
+**Required checks:** rustfmt, clippy with warnings denied, nextest (with the quick subset of real pull requests), golden diffs (also under the oldest supported git), Vitest, Playwright against the built binary, the DCO sign-off, and a check that the generated schema and TypeScript types are up to date. The web app is built before the Rust tests run, so the server's tests see the real page. From M1 the mutation report is posted on each PR, as the summary of a job that is not required. Nightly, CI runs every real pull request, and from M1 the fuzzer. From M3, CI also runs `rw map validate` on the PR's draft map, so every RW PR must carry a valid map. That turns dogfooding into a merge requirement.
 
 **RW's own environment:** the repo pins its Rust toolchain with `rust-toolchain.toml`, and Node, pnpm and the cargo test tools with mise. From M5 it also ships a devcontainer and a `.rw/env` recipe, which RW uses to test itself.
 

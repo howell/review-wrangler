@@ -40,8 +40,8 @@ To check another tool:
 3. Validate the result against the change from `spec-base` to `spec-head` in that repository.
 4. Compare with `valid`, and for an invalid map with `rule`.
 
-RW runs the cases in `crates/rw-map/tests/conformance.rs`. The same test holds the published schema to every case: the schema rejects a map exactly when the case breaks rule 1, except for three problems that the schema catches as well as a later rule (a snippet kind that is not namespaced, an empty list of authors, and `"subject": false`).
+RW runs the cases in `crates/rw-map/tests/conformance.rs`. It also holds each case to what it promises of any bytes at all that are handed to it as a map, which is what its fuzzer holds made-up input to (the Bible, Testing RW itself → Fuzzing). The same test holds the published schema to every case: the schema rejects a map exactly when the case breaks rule 1, except for three problems that the schema catches as well as a later rule (a snippet kind that is not namespaced, an empty list of authors, and `"subject": false`).
 
 ## Adding a case
 
-Add a line to `cases.json`. Each case should break one rule in one way, and say which. `mise run test` then fails until RW's words for the new case are reviewed: run `cargo insta review` and read them as an agent would.
+Add a line to `cases.json`. Each case should break one rule in one way, and say which. An input RW's fuzzer found goes under `raw/` as it is, however malformed, and its case names it as `file`. `mise run test` then fails until RW's words for the new case are reviewed: run `cargo insta review` and read them as an agent would.

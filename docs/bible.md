@@ -638,6 +638,7 @@ These are the starting contracts. Where code and this section disagree, the code
 | `skills/` | Draft-map and resolve skills | M1, M2 |
 | `spec/` | JSON Schemas, format docs, example maps | M1 |
 | `fixtures/` | Scripted fixture repositories | M0 |
+| `fuzz/` | Fuzz targets. A workspace of its own, since it needs a nightly compiler | M1 |
 | `prompts/` | Versioned prompts | M4 |
 | `evals/` | Eval cases and harness | M4 |
 | `plugins/` | Plugin template and reference plugins | M6 |
@@ -1225,7 +1226,7 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 | Real pull requests | RW over pull requests pinned from other projects and kept in a mirror repository. Each goes through the second opinions, and a quick subset through the page in a browser. What is pinned per pull request is a digest of its hunk IDs, not its output | A line in `fixtures/real/manifest.json` | M0 |
 | Repository states | A table of awkward repository states against each kind of subject. RW must agree with git or fail with a clear message, and must leave the repository byte for byte as it found it | A row in the table | M0 |
 | Mutation testing | cargo-mutants alters the code a PR changed and reports every alteration no test noticed. It reports and does not block a merge | None | M1 |
-| Fuzzing | A fuzzer feeds the parsers of input that strangers control, starting with maps | A seed from the corpus | M1 |
+| Fuzzing | A fuzzer feeds the parsers of input that strangers control, starting with maps, and holds RW to what it promises of any input | A seed: for maps, a conformance case | M1 |
 | Map conformance | A public set of maps in `spec/conformance/`, each with its expected verdict and the rule it breaks, checked against a repository that a script there builds. It tests RW's validator and gives other tools something to check against. What RW says about each map is pinned in a snapshot, since an agent fixes its map from those words | A valid map and a JSON Patch (RFC 6902) that breaks one rule | M1 |
 
 **Real pull requests.** The fixtures hold only the cases their author thought of, and RW's own changes are small. So the tests also run over real pull requests from other open-source projects, chosen for what they contain: large renames, generated files, submodules, binary assets, CRLF endings, long force-push histories, and changes that introduced a bug a later one fixed.
@@ -1234,6 +1235,23 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 - **What is checked.** A real pull request comes with no expected output, so it goes through the checks that supply their own answer: the second opinions, the page agreeing with the JSON, and a time limit. Its hunk count and one digest of its hunk IDs are recorded, so a change that alters IDs reads as "IDs changed in 3 of 36 pull requests", not as thousands of changed lines.
 - **When.** A quick subset runs on every PR, on every surface. All of them, with their earlier pushes, run nightly.
 - **Later milestones** use the same pull requests: push histories for brains (M2), and GitHub's own diff and comment positions for comment placement (M3).
+
+**Fuzzing.** A map can come from a stranger (D-26). So RW promises these of any bytes at all that are handed to it as a map of a change:
+
+- RW can check them. No map makes the checking itself fail, panic, or run for ten seconds.
+- A map RW cannot read is not valid.
+- Every problem and warning is reported at a place the document has.
+- Written out again as other text, a map has the same revision ID and is told the same things.
+- A map RW calls valid was written for that change, and places every hunk of it exactly once. The hunks are counted apart from RW's own ledger.
+
+One function holds RW to them, in the support code of `rw-map`'s tests. Two things call it:
+
+- **The conformance test**, with every case, on every PR.
+- **The fuzzer** in `fuzz/`, with input it makes up, for ten minutes each night. It is cargo-fuzz and libFuzzer, built by a pinned nightly compiler that nothing else in RW uses. `mise run fuzz` runs it on a developer's machine.
+
+The fuzzer checks its input against the change the conformance maps describe, so an input grown from one of them reaches the rules and is not turned away as a map of another change. Its seeds are the conformance cases, and its dictionary is the member names and short texts they hold. Both are written out afresh for each run, so a new case is a new seed. That is the reading taken of "a seed from the corpus": the corpus a map fuzzer has is the conformance suite.
+
+An input that breaks a promise is kept by the run that found it. The fix starts by adding that input to the conformance suite as a case, which every PR then runs. Other parsers of what strangers write get targets of their own as they arrive: what a forge answers (M3), and what a plugin returns (M6).
 
 **What these tests avoid.** Line-coverage targets. Stand-ins at seams inside RW: a page test that replaces the renderer says nothing about what is drawn. Screenshot comparisons. Regenerating a snapshot or a golden file to make a test pass. Snapshots pin contracts (hunk IDs, JSON shapes, error messages) and never decide whether a diff is right.
 
@@ -1247,6 +1265,7 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 | Golden diffs | Fixture repos, stored hunks and IDs | Identical hunk IDs on Linux and macOS, and with the oldest supported git (2.39) as well as a current one | Every PR |
 | Property tests | proptest, fast-check | The invariants below | Every PR |
 | Snapshots | insta | CLI JSON, validation errors, map changes, translated forge comment bodies | Every PR |
+| Fuzzing | cargo-fuzz and libFuzzer, on a pinned nightly compiler | No bytes handed over as a map break what RW promises of one | Nightly, for ten minutes; the conformance cases are held to the same promises every PR |
 | Fixture repos | Scripts in `fixtures/` with fixed author and date | Rebases, force-pushes, moves, renames, generated and binary files, hostile content, all reproducible | Every PR |
 | Real pull requests | Commits pinned from other projects, in a mirror repository | RW's hunks are right on changes nobody wrote for the tests | Quick subset every PR; all nightly |
 | Forges | Recorded HTTP replays; live tests against sandbox repos | Comments land on the right lines and round-trip | Replays every PR; live nightly |
@@ -1288,7 +1307,7 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 
 ### Continuous integration
 
-**Required checks:** rustfmt, clippy with warnings denied, nextest (with the quick subset of real pull requests), golden diffs (also under the oldest supported git), Vitest, Playwright against the built binary, the DCO sign-off, and a check that the generated schema and TypeScript types are up to date. The web app is built before the Rust tests run, so the server's tests see the real page. From M1 the mutation report is posted on each PR and is not required. From M3, CI also runs `rw map validate` on the PR's draft map, so every RW PR must carry a valid map. That turns dogfooding into a merge requirement.
+**Required checks:** rustfmt, clippy with warnings denied, nextest (with the quick subset of real pull requests), golden diffs (also under the oldest supported git), Vitest, Playwright against the built binary, the DCO sign-off, and a check that the generated schema and TypeScript types are up to date. The web app is built before the Rust tests run, so the server's tests see the real page. From M1 the mutation report is posted on each PR and is not required. Nightly, CI runs every real pull request, and from M1 the fuzzer. From M3, CI also runs `rw map validate` on the PR's draft map, so every RW PR must carry a valid map. That turns dogfooding into a merge requirement.
 
 **RW's own environment:** the repo pins its Rust toolchain with `rust-toolchain.toml`, and Node, pnpm and the cargo test tools with mise. From M5 it also ships a devcontainer and a `.rw/env` recipe, which RW uses to test itself.
 

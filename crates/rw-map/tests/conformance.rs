@@ -9,21 +9,17 @@ mod support;
 
 use std::collections::BTreeSet;
 
-use rw_map::{Change, GitTrees, NothingHeld, check_map, revision_of};
+use rw_map::revision_of;
 use rw_protocol::MapReport;
 use serde_json::Value;
 use support::{Case, Conformance, second_opinions, spec_dir};
 
+/// What RW says about a case. Every case is also held to what RW promises of
+/// any bytes at all, which is what the fuzzer holds its own input to.
 fn report_for(conformance: &Conformance, case: &Case) -> MapReport {
-    let change = Change { subject: &conformance.subject, files: &conformance.files };
-    let mut trees = GitTrees::new(
-        &conformance.git,
-        &conformance.subject.base.tree,
-        &conformance.subject.head.tree,
-    );
-    check_map(&conformance.text_of(case), &change, &NothingHeld, &mut trees)
-        .unwrap_or_else(|error| panic!("case {}: {error}", case.name))
-        .report
+    conformance
+        .hold(&mut conformance.trees(), &conformance.text_of(case))
+        .unwrap_or_else(|broken| panic!("case {}: {broken}", case.name))
 }
 
 #[test]
@@ -79,18 +75,6 @@ fn rw_reaches_the_verdict_each_case_records() {
                 case.name,
                 said.join("\n  ")
             ));
-        }
-        // Every problem says where it is, and that place exists in the map.
-        if let Ok(document) = serde_json::from_slice::<Value>(&conformance.text_of(case)) {
-            for problem in &report.problems {
-                // A missing member is reported at the object that lacks it.
-                if document.pointer(&problem.at).is_none() {
-                    failures.push(format!(
-                        "{}: `{}` is reported at {}, which is not a place in the map",
-                        case.name, problem.code, problem.at
-                    ));
-                }
-            }
         }
     }
     assert!(

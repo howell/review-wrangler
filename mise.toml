@@ -87,6 +87,14 @@ depends = ["corpus:fetch"]
 env = { RW_CORPUS_REQUIRED = "1", RW_CORPUS_TIER = "full" }
 run = "cargo nextest run --locked -p rw-core --test real_corpus"
 
+# Each of these needs a tool nothing else does. Its script names the version
+# and builds the tool with the pinned compiler, into target/tools/, the first
+# time it is run. mise's own cargo installs use whatever compiler the machine
+# calls stable, which may be too old to build them.
+[tasks.fuzz]
+description = "Fuzz the map reader for a minute, or for the seconds given. Installs a nightly Rust beside the pinned one"
+run = "scripts/fuzz.sh"
+
 [tasks.build]
 description = "Build the web app, then the rw binary with the app embedded"
 depends = ["web:build"]

@@ -29,6 +29,7 @@ When the Bible is ambiguous, pick the simplest reading that keeps later mileston
 | `web/` | React app, embedded in the binary at build time |
 | `fixtures/` | Scripts that build small git repositories, and their golden hunks |
 | `spec/` | The published map schema, and the map conformance suite |
+| `fuzz/` | The fuzzer of what RW does with a map. A workspace of its own |
 | `skills/` | Skills for coding agents. `rw-draft-map` teaches one to write a map |
 | `vendor/imara-diff` | RW's own copy of the diff library. Not to be edited (D-12) |
 
@@ -36,7 +37,7 @@ The full table, including crates that arrive in later milestones, is in the Bibl
 
 ## Commands
 
-Tools are pinned: Rust by `rust-toolchain.toml`; Node, pnpm, cargo-nextest and cargo-insta by `mise.toml`. Run `mise install`, `pnpm install` and `mise run e2e:install` once.
+Tools are pinned: Rust by `rust-toolchain.toml`; Node, pnpm, cargo-nextest and cargo-insta by `mise.toml`; cargo-fuzz and its nightly compiler by `scripts/fuzz.sh`. Run `mise install`, `pnpm install` and `mise run e2e:install` once.
 
 | Command | Does |
 | --- | --- |
@@ -47,6 +48,7 @@ Tools are pinned: Rust by `rust-toolchain.toml`; Node, pnpm, cargo-nextest and c
 | `mise run gen` | Regenerate the JSON Schemas, the published map schema included, and the TypeScript types |
 | `mise run build` | Build the web app, then the `rw` binary with the app embedded |
 | `mise run install` | The same, installed as `rw` |
+| `mise run fuzz` | Fuzz what RW does with a map, for a minute or for the seconds given. The first run installs a nightly compiler beside the pinned one |
 
 Snapshots of CLI output are reviewed with `cargo insta review`. To write the golden file for a new fixture, see `fixtures/README.md`.
 
@@ -59,6 +61,7 @@ The Bible's "Testing RW itself" says how RW is tested. In short: correctness res
 | A change RW must diff or display correctly | A scenario to a fixture's `build.sh`, or a new fixture and a line in `fixtures/corpus.json`. Every surface's tests then run over it: JSON, text, RPC and the page in a browser. |
 | A state a repository can be in | A row to the table in `crates/rw-cli/tests/states.rs` |
 | A map RW must accept or refuse | A case in `spec/conformance/cases.json`: a patch on a valid map, and the rule it breaks (see `spec/conformance/README.md`) |
+| An input the fuzzer broke RW with | The same: a case in `spec/conformance/cases.json` that names the input as its `file` |
 | A kind of change the fixtures lack and a real project has | A real pull request, pinned in `fixtures/real/manifest.json` (see `fixtures/README.md`) |
 | A rule that holds for any input | An invariant: state it in the Bible, then check it in `crates/rw-core/tests/invariants.rs` or `web/src/invariants.test.ts` |
 

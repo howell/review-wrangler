@@ -21,7 +21,8 @@ valid
 valid
 
 ## replaces-a-revision-not-held
-valid
+warning (replaces-not-held), at /provenance/replaces
+  RW does not hold revision m1_00000000000000000000000000000000, so it cannot show what changed since that map
 
 ## members-this-version-does-not-know
 valid
@@ -401,3 +402,5 @@ rule 7 (rw-not-an-author), at /provenance/authors/0
 rule 7 (rw-not-an-author), at /provenance/authors/0
   this map names RW as an author, and RW does not hold the revision it replaces, m1_00000000000000000000000000000000, to check that
   Fix: Only RW names itself. Remove the entry, or start from a map RW holds: `rw map log` lists them.
+warning (replaces-not-held), at /provenance/replaces
+  RW does not hold revision m1_00000000000000000000000000000000, so it cannot show what changed since that map

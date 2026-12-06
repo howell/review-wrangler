@@ -527,8 +527,10 @@ export interface MapProblem {
    */
   message: string
   /**
-   * The rule this breaks: its number, 1 to 7, in the Bible's list of what
-   * makes a map valid.
+   * The rule this breaks: its number, 1 to 8, in the Bible's list of what
+   * makes a map valid. Rules 1 to 7 need only the map and the repository.
+   * Rule 8, that a revision names the one it replaces, depends on the
+   * maps RW holds.
    */
   rule: number
 }
@@ -549,6 +551,11 @@ export interface MapReport {
    * The map's revision ID. Absent when the file could not be read as JSON.
    */
   revision?: MapRevision | null
+  /**
+   * True when `rw map draft` kept the map as a revision, which makes it
+   * the canonical map of the change. Checking alone never stores.
+   */
+  stored?: boolean
   subject: Subject
   /**
    * Whether the map is a valid map of the subject: no problems.
@@ -609,6 +616,45 @@ export interface MapWarning {
    */
   code: string
   message: string
+}
+/**
+ * One revision of a map, without its content.
+ */
+export interface MapRevisionSummary {
+  authors: MapAuthor[]
+  /**
+   * Whether this is the map RW shows for the change.
+   */
+  canonical: boolean
+  /**
+   * How many chapters it has, at levels 1 and 2 together.
+   */
+  chapters: number
+  /**
+   * When its author says it was written.
+   */
+  createdAt: string
+  /**
+   * The revision it was made from, when it names one.
+   */
+  replaces?: MapRevision | null
+  revision: MapRevision
+  /**
+   * How many hunks it leaves unmapped.
+   */
+  unmapped: number
+}
+/**
+ * The revisions of one change's map that RW holds: what `rw map log --json`
+ * prints and `map.revisions` returns.
+ */
+export interface MapRevisions {
+  /**
+   * The canonical map's history first, newest to oldest, then any other
+   * revision RW holds for the change, such as its starting map.
+   */
+  revisions: MapRevisionSummary[]
+  subject: Subject
 }
 /**
  * The change a map describes.

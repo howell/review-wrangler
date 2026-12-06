@@ -232,7 +232,7 @@ fn ledger(
 }
 
 /// A hunk in words, for someone deciding which chapter it belongs to.
-fn describe_hunk(file: &FileChange, hunk: &Hunk) -> String {
+pub fn describe_hunk(file: &FileChange, hunk: &Hunk) -> String {
     let side = file.new.as_ref().or(file.old.as_ref());
     let path =
         side.map_or_else(String::new, |side| String::from_utf8_lossy(&side.path).into_owned());

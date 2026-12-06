@@ -2,12 +2,13 @@
 
 use rw_core::{Error, Result};
 use rw_protocol::map::{Anchor, MapAuthor, Side, UnknownFields};
-use rw_protocol::{MapReport, MapRevision, Subject, SubjectKind};
+use rw_protocol::{MapReport, MapRevision, MapWarning, Subject, SubjectKind};
 
 use crate::canonical::revision_of;
 use crate::parse::{Parsed, parse_document, read_map};
 use crate::rules::{self, Change, Replaced};
 use crate::starting::starting_authors;
+use crate::store::{Store, replaces_problem};
 use crate::trees::{Fault, Trees, locate, quote_of};
 
 /// Refuses a subject that cannot have a map.
@@ -26,14 +27,29 @@ pub fn require_fixed_head(subject: &Subject) -> Result<()> {
 pub trait Held {
     /// The authors of a revision, or `None` when RW does not hold it.
     fn authors_of(&self, revision: &MapRevision) -> Result<Option<Vec<MapAuthor>>>;
+
+    /// The canonical map of the change being checked, when a person or an
+    /// agent has written one.
+    fn written_tip(&self) -> Result<Option<Tip>>;
 }
 
-/// No revisions at all.
+/// The canonical revision of a change that someone has written a map for.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tip {
+    pub revision: MapRevision,
+    pub authors: Vec<MapAuthor>,
+}
+
+/// No revisions at all: a map checked on its own, against a repository alone.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NothingHeld;
 
 impl Held for NothingHeld {
     fn authors_of(&self, _: &MapRevision) -> Result<Option<Vec<MapAuthor>>> {
+        Ok(None)
+    }
+
+    fn written_tip(&self) -> Result<Option<Tip>> {
         Ok(None)
     }
 }
@@ -60,6 +76,7 @@ pub fn check_map(
         valid: Vec::is_empty(&problems),
         subject: change.subject.clone(),
         revision,
+        stored: false,
         problems,
         warnings,
         coverage,
@@ -93,11 +110,59 @@ pub fn check_map(
             None => Replaced::NotHeld(earlier.clone()),
         },
     };
-    let found = rules::check(&map, change, &replaced, trees)?;
+    let mut found = rules::check(&map, change, &replaced, trees)?;
+
+    // Rule 8 depends on what RW holds, so it is checked here and not with
+    // the rules a map can be held to on its own.
+    let tip = held.written_tip()?;
+    found.problems.extend(replaces_problem(
+        &revision,
+        map.provenance.replaces.as_ref(),
+        tip.as_ref(),
+    ));
+    if let Replaced::NotHeld(earlier) = &replaced
+        && tip.is_none()
+    {
+        found.warnings.push(MapWarning {
+            code: "replaces-not-held".to_owned(),
+            at: "/provenance/replaces".to_owned(),
+            message: format!(
+                "RW does not hold revision {earlier}, so it cannot show what changed since that map"
+            ),
+        });
+    }
     Ok(Checked {
         report: report(Some(revision), found.problems, found.warnings, found.coverage),
         parsed: Some(Parsed { document, map }),
     })
+}
+
+/// A draft that was handed to RW to keep.
+#[derive(Debug, Clone)]
+pub struct Drafted {
+    /// What checking it found. `stored` says whether RW now holds it.
+    pub report: MapReport,
+    /// True when RW held this very map already, so nothing new was written.
+    pub already_held: bool,
+}
+
+/// Checks a draft and, if it is valid, keeps it as a new revision of the
+/// change's map, which makes it canonical (`rw map draft`).
+pub fn draft(
+    text: &[u8],
+    change: &Change<'_>,
+    store: &Store,
+    trees: &mut dyn Trees,
+) -> Result<Drafted> {
+    let held = store.held_for(change)?;
+    let mut report = check_map(text, change, &held, trees)?.report;
+    let mut already_held = false;
+    if let (true, Some(revision)) = (report.valid, &report.revision) {
+        let subject = change.subject;
+        already_held = !store.put(&subject.base.tree, &subject.head.tree, revision, text)?;
+        report.stored = true;
+    }
+    Ok(Drafted { report, already_held })
 }
 
 /// A citation of lines `first` to `last` of the file at `path`, as that side

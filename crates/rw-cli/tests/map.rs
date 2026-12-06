@@ -3,7 +3,8 @@
 //!
 //! Whether a map is valid is decided by `rw-map` and tested there, case by
 //! case. These tests cover what the commands add: reading a subject and a
-//! file, exit codes, what is printed, and leaving the repository alone.
+//! file, exit codes, what is printed, storing revisions, and leaving the rest
+//! of the repository alone.
 
 #[path = "../../rw-core/tests/support/mod.rs"]
 mod support;
@@ -62,7 +63,9 @@ fn full_map() -> Value {
 /// A map written to a file beside the repository, not inside it.
 fn map_file(built: &Built, name: &str, map: &Value) -> PathBuf {
     let path = built.root.parent().expect("the repository has a parent").join(name);
-    std::fs::write(&path, serde_json::to_vec_pretty(map).expect("JSON")).expect("writable");
+    let mut text = serde_json::to_string_pretty(map).expect("JSON");
+    text.push('\n');
+    std::fs::write(&path, text).expect("writable");
     path
 }
 
@@ -324,4 +327,179 @@ fn the_working_tree_has_no_map() {
     // A branch, a revision or HEAD has one.
     let printed = ok(rw(&built.root).args(["map", "init", "--rev", "HEAD", "--base", "spec-base"]));
     assert!(printed.contains("\"unmapped\""));
+}
+
+// --- Storing maps: rw map draft, show, log and export ------------------------
+
+/// The revisions `rw map log --json` lists, newest first.
+fn revisions(repo: &Path) -> Vec<Value> {
+    let listed: Value = serde_json::from_str(&ok(rw(repo).args(["map", "log", "--json", SUBJECT])))
+        .expect("the log is JSON");
+    listed["revisions"].as_array().expect("a list").clone()
+}
+
+/// A map goes from nothing, to a first draft, to a revision of it, and every
+/// step of the way RW says which map is the map of the change.
+#[test]
+fn the_life_of_a_map() {
+    let built = build_conformance();
+    let repo = &built.root;
+    let before = state_of(repo);
+    assert!(revisions(repo).is_empty(), "RW holds no map yet");
+
+    // Nobody has written one: RW shows its starting map, and keeps it.
+    let shown = ok(rw(repo).args(["map", "show", SUBJECT]));
+    assert!(shown.contains("This is the starting map"), "{shown}");
+    assert!(shown.contains("Unmapped: 11 hunks"), "{shown}");
+    let held = revisions(repo);
+    assert_eq!(held.len(), 1);
+    assert_eq!((&held[0]["canonical"], &held[0]["chapters"]), (&json!(true), &json!(0)));
+    let starting = held[0]["revision"].as_str().expect("an ID").to_owned();
+
+    // A first draft needs to name nothing: it replaces the starting map.
+    let first = map_file(&built, "first.json", &full_map());
+    let stored = ok(rw(repo).args(["map", "draft", SUBJECT, "--from"]).arg(&first));
+    assert!(stored.contains("Stored as revision m1_5e5494f8efe6be0ec477cd5b4a42bfae"), "{stored}");
+    let first_id = "m1_5e5494f8efe6be0ec477cd5b4a42bfae";
+
+    // What RW shows is the file, byte for byte, ready to edit and hand back.
+    let json = ok(rw(repo).args(["map", "show", "--json", SUBJECT]));
+    assert!(
+        json == std::fs::read_to_string(&first).expect("readable"),
+        "the stored map differs from the file"
+    );
+    let shown = ok(rw(repo).args(["map", "show", SUBJECT]));
+    assert!(shown.starts_with("Retry failed fetches\n"), "{shown}");
+    assert!(shown.contains("by example-agent (example-model), Ada"), "{shown}");
+    assert!(shown.contains("1.1. The call site"), "{shown}");
+    assert!(shown.contains("Unmapped: 1 hunk"), "{shown}");
+
+    // Handed over again, it is the same revision and nothing new is kept.
+    let again = ok(rw(repo).args(["map", "draft", SUBJECT, "--from"]).arg(&first));
+    assert!(again.contains("RW already holds this map"), "{again}");
+    assert_eq!(revisions(repo).len(), 2);
+
+    // An edit that does not say what it replaces is refused, and told how.
+    let mut edited = full_map();
+    edited["root"]["children"][2]["title"] = json!("Odds and ends");
+    let unnamed = map_file(&built, "edited.json", &edited);
+    let refused = fails(rw(repo).args(["map", "draft", SUBJECT, "--from"]).arg(&unnamed));
+    let said = text(&refused.stdout);
+    assert!(said.contains("rule 8 (replaces-nothing)"), "{said}");
+    assert!(said.contains(&format!("set `provenance.replaces` to \"{first_id}\"")), "{said}");
+    assert!(said.contains("Nothing was stored"), "{said}");
+    assert_eq!(revisions(repo).len(), 2, "a refused draft is not kept");
+
+    // Naming it makes the edit the map of the change.
+    edited["provenance"]["replaces"] = json!(first_id);
+    let named = map_file(&built, "edited.json", &edited);
+    let report: Value = serde_json::from_str(&ok(rw(repo)
+        .args(["map", "draft", SUBJECT, "--json", "--from"])
+        .arg(&named)))
+    .expect("the report is JSON");
+    assert_eq!((&report["valid"], &report["stored"]), (&json!(true), &json!(true)));
+    let second_id = report["revision"].as_str().expect("an ID").to_owned();
+
+    // A draft made from the first revision is now out of date.
+    let mut stale = full_map();
+    stale["root"]["title"] = json!("Another edit of the first revision");
+    stale["provenance"]["replaces"] = json!(first_id);
+    let stale = map_file(&built, "stale.json", &stale);
+    let refused = fails(rw(repo).args(["map", "draft", SUBJECT, "--from"]).arg(&stale));
+    let said = text(&refused.stdout);
+    assert!(said.contains("rule 8 (replaces-out-of-date)"), "{said}");
+    assert!(said.contains(&second_id), "it names the revision to start from: {said}");
+    // `rw map validate` says the same, and stores nothing either way.
+    let refused = fails(rw(repo).args(["map", "validate", SUBJECT, "--from"]).arg(&stale));
+    assert!(text(&refused.stdout).contains("rule 8 (replaces-out-of-date)"));
+
+    // The log: the map's history, newest first, then the starting map.
+    let held = revisions(repo);
+    let listed: Vec<(&str, bool)> = held
+        .iter()
+        .map(|revision| {
+            (revision["revision"].as_str().expect("an ID"), revision["canonical"] == true)
+        })
+        .collect();
+    assert_eq!(listed, [(second_id.as_str(), true), (first_id, false), (starting.as_str(), false)]);
+    assert_eq!(held[0]["replaces"], first_id);
+    let lines = ok(rw(repo).args(["map", "log", SUBJECT]));
+    assert_eq!(lines.lines().count(), 3);
+    assert!(lines.lines().next().expect("a line").ends_with("(the map of this change)"), "{lines}");
+    assert!(lines.lines().last().expect("a line").ends_with("(a starting map)"), "{lines}");
+
+    // Earlier revisions are kept and can be read.
+    let old = ok(rw(repo).args(["map", "show", SUBJECT, "--revision", first_id]));
+    assert!(old.contains("3. Housekeeping"), "{old}");
+    assert!(ok(rw(repo).args(["map", "show", SUBJECT])).contains("3. Odds and ends"));
+
+    // With no file named, validate checks the map RW holds.
+    let checked = ok(rw(repo).args(["map", "validate", SUBJECT]));
+    assert!(checked.starts_with(&format!("revision {second_id} is a valid map")), "{checked}");
+
+    // Starting again from scratch is flagged before the work is wasted.
+    let output = rw(repo).args(["map", "init", SUBJECT]).output().expect("rw runs");
+    assert!(
+        text(&output.stderr).contains("this change already has a map"),
+        "{}",
+        text(&output.stderr)
+    );
+
+    // Everything RW wrote is under .git/rw.
+    assert_eq!(state_of(repo), before, "storing maps changed the repository outside .git/rw");
+    let unknown =
+        fails(rw(repo).args(["map", "show", SUBJECT, "--revision", &starting.replace('1', "2")]));
+    assert!(
+        text(&unknown.stderr).contains("RW holds no revision")
+            || text(&unknown.stderr).contains("is not a map revision ID")
+    );
+}
+
+#[test]
+fn a_draft_that_breaks_a_rule_is_not_stored() {
+    let built = build_conformance();
+    let mut map = full_map();
+    map["unmapped"] = json!([]);
+    let file = map_file(&built, "broken.json", &map);
+    let output = fails(rw(&built.root).args(["map", "draft", SUBJECT, "--from"]).arg(&file));
+    let said = text(&output.stdout);
+    assert!(said.contains("rule 2 (hunk-not-placed)"), "{said}");
+    assert!(said.contains("Nothing was stored"), "{said}");
+    assert!(revisions(&built.root).is_empty());
+    // And a file that cannot be read stores nothing and says so.
+    let output =
+        fails(rw(&built.root).args(["map", "draft", SUBJECT, "--from", "no-such-map.json"]));
+    assert!(text(&output.stderr).contains("cannot read no-such-map.json"));
+}
+
+/// A map leaves this machine without the data of its private snippets, and
+/// with the same revision ID.
+#[test]
+fn export_takes_out_the_data_of_private_snippets() {
+    let built = build_conformance();
+    let repo = &built.root;
+    let file = map_file(&built, "full.json", &full_map());
+    ok(rw(repo).args(["map", "draft", SUBJECT, "--from"]).arg(&file));
+
+    let exported: Value =
+        serde_json::from_str(&ok(rw(repo).args(["map", "export", SUBJECT]))).expect("JSON");
+    let private = &exported["root"]["children"][1]["body"][1]["snippet"];
+    assert_eq!(private["visibility"], "private");
+    assert!(private.get("data").is_none(), "private data left the machine");
+    assert_eq!(private["fallback"]["text"], "LIN-123: Fetches should retry");
+    assert_eq!(private["source"]["ref"], "LIN-123");
+    let shareable = &exported["root"]["children"][0]["children"][0]["body"][1]["snippet"];
+    assert_eq!(shareable["data"]["text"], "fetch(\"https://example.com\")");
+
+    // What was exported is the same revision, and a valid map of the change.
+    let out = built.root.parent().expect("a parent").join("exported.json");
+    let output =
+        rw(repo).args(["map", "export", SUBJECT, "--output"]).arg(&out).output().expect("rw runs");
+    assert!(output.status.success() && output.stdout.is_empty());
+    let report: Value = serde_json::from_str(&ok(rw(repo)
+        .args(["map", "validate", SUBJECT, "--json", "--from"])
+        .arg(&out)))
+    .expect("JSON");
+    assert_eq!(report["valid"], true);
+    assert_eq!(report["revision"], "m1_5e5494f8efe6be0ec477cd5b4a42bfae");
 }

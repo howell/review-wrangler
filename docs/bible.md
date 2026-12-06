@@ -802,8 +802,9 @@ A map is valid only if all of these hold:
 5. Children are exactly one level below their parent, and only leaves have `covers`. The root is level 0; it is the summary and covers nothing, since a hunk sits in a leaf chapter or in `unmapped` (D-15). A level 2 node has no children. No two nodes share an `id`.
 6. A draft may not label evidence `executed` or set a claim's status; only RW's runner and claims check do that. So a draft's claims are `untested` and carry no evidence. Every snippet has a namespaced kind and a fallback, no two snippets share an `id`, and a snippet's anchor to a node or a claim names one the map has. A map shared beyond this machine carries no data from a snippet marked private.
 7. `provenance.authors` has at least one entry. A draft names RW as an author only when it edits a map RW wrote, which RW checks against the map it replaces: each `rw` entry must be one that map has. A draft that names no revision replaces the starting map. The last author of a map handed to RW is never RW, because whoever hands it over wrote or edited it.
+8. Once a person or an agent has written a map for a change, a new revision names the canonical one in `provenance.replaces` (see "Revisions" below).
 
-These rules are the same whoever wrote the map (D-35).
+These rules are the same whoever wrote the map (D-35). Rules 1 to 7 need only the map and the repository, so any tool can check them, and the conformance suite in `spec/` covers them. Rule 8 depends on the maps RW already holds.
 
 **What RW reports.** `rw map validate` and `rw map draft` list every problem they find, each with the number of the rule it breaks, a short name such as `hunk-not-placed`, the place in the map as a JSON Pointer (RFC 6901), what is wrong and, where RW can tell, what to do about it. A quote that does not match comes with the text the file has. An agent can fix a map from the report alone. When the map does not match the schema, RW reports that one problem and checks no further. When the map was written for other trees, it does not go on to list every hunk and citation, which would nearly all be wrong.
 
@@ -826,6 +827,12 @@ These rules are the same whoever wrote the map (D-35).
 **Revisions.** A change's map is a chain of revisions (D-18). Each is a complete map that passes every rule above, and `provenance.replaces` names the one it was made from: an earlier revision for the same change, or the map of an earlier head when a draft is refreshed after a push. Storing a valid map for a change that already has one adds a revision and makes it canonical.
 
 Once a person or an agent has written a map for a change, a draft must name the revision it replaces. `rw map draft` refuses a draft that names none, with an error that gives the canonical revision's ID and says to start from it. It refuses a draft that names any revision but the canonical one as out of date. So two edits cannot silently overwrite each other, and a map regenerated from scratch cannot take the place of one that was corrected by hand. RW's own starting map is the exception: a draft may replace it without naming it, so a first draft needs nothing extra. Which revision is newest is read from the `replaces` chain, never from `createdAt`. RW keeps every revision it has stored or shown.
+
+- **A first draft may name a revision too:** the map of an earlier head, when a draft is refreshed after a push. If RW does not hold that revision it stores the draft and warns that it cannot show what changed since.
+- **The canonical map** of a change is the written revision that no other written revision replaces, where written means that a person or an agent is among its authors. `rw map draft` leaves exactly one. Should files copied in by hand leave several, the one with the longest history wins, then the smallest ID, so that every machine holding the same files shows the same map.
+- **The same map handed over again** is the same revision. RW says it already holds it and stores nothing.
+- **The starting map** carries the time it was made, so RW keeps the first one it shows for a change and shows that one again, for as long as it would compute the same map. A change's starting map then has one ID.
+- **A revision is a file** named by its ID, holding the map as the bytes RW was handed. A file whose content no longer has the ID in its name, such as one edited in place, is not a revision, and RW passes over it.
 
 **Revision IDs.** A revision's ID is a hash of the map's canonical JSON form (RFC 8785): sorted keys, no spacing, one way to write each number and string. The same revision then has the same ID on every machine and keeps it when a tool or a forge reformats the file, and any edit gives a new one. The hash leaves out the data of private snippets, which is stripped when a map is shared, so an author's copy and a reviewer's copy agree. IDs carry a versioned prefix, as hunk IDs do.
 
@@ -1030,7 +1037,13 @@ Subjects, as every command that takes one reads them:
 - **`--base <rev>`** compares a branch or PR against another branch instead of the default one. The base is the merge base with it.
 - **A snapshot** (from M1), named as `rw snapshot` printed it: the working tree as it was then, against the HEAD it was taken from.
 
-Maps need a head that stays put. `rw map init`, `validate`, `draft` and `cite` therefore take a branch, a range, a pull request or a snapshot, and given the working tree they stop and say so. `rw map validate` and `rw map draft` read the map named by `--from <file>`, or standard input for `-`. `rw map cite` takes the lines to cite as its arguments, as `<file>:<line>` or `<file>:<first>-<last>`, so it takes its subject as `--subject <subject>`, and `--side base` reads the file as it was before the change. It prints one anchor to a line, as JSON.
+Maps need a head that stays put. Every `rw map` command therefore takes a branch, a range, a pull request or a snapshot, and given the working tree it stops and says so.
+
+- **`rw map validate` and `rw map draft`** read the map named by `--from <file>`, or standard input for `-`. Both print the same report and exit with 1 when the map breaks a rule. `validate` stores nothing and can be run as often as wanted; without `--from` it checks the map RW holds. `draft` stores a valid map as a new revision, which makes it canonical.
+- **`rw map cite`** takes the lines to cite as its arguments, as `<file>:<line>` or `<file>:<first>-<last>`, so it takes its subject as `--subject <subject>`, and `--side base` reads the file as it was before the change. It prints one anchor to a line, as JSON.
+- **`rw map show`** prints the canonical map as an outline: chapters, prose, citations and the hunks each leaf covers. With `--json` it prints the map itself, byte for byte as it was stored, which is the file to edit and hand back. When nobody has written a map it shows the starting map, and keeps it. `--revision <id>` shows an earlier revision.
+- **`rw map log`** lists the revisions RW holds for the change: the canonical map's history, newest first, then any other, such as the starting map.
+- **`rw map export`** prints a map as it may leave this machine: the `data` of every snippet marked private is taken out, which leaves its revision ID unchanged.
 
 | Command | Does | Milestone |
 | --- | --- | --- |
@@ -1160,6 +1173,7 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 - Nothing but forget removes an acceptance.
 - Every accepted line is either matched to a line of the new revision or reported as withdrawn, and never both.
 - A map written for other trees than the subject's is never shown as that subject's map.
+- Whatever drafts are handed over and in whatever order, RW never loses or alters a revision it stored, and a change is left with exactly one written revision that nothing replaces.
 - The starting map of any change is valid once an editor is named.
 - A map that leaves a hunk out, or places one twice, is never valid.
 - A citation `rw map cite` prints always resolves, and stops resolving when its quote, its blob or its file is changed.

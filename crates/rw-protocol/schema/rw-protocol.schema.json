@@ -758,9 +758,9 @@
           "type": "string"
         },
         "rule": {
-          "description": "The rule this breaks: its number, 1 to 7, in the Bible's list of what\nmakes a map valid.",
+          "description": "The rule this breaks: its number, 1 to 8, in the Bible's list of what\nmakes a map valid. Rules 1 to 7 need only the map and the repository.\nRule 8, that a revision names the one it replaces, depends on the\nmaps RW holds.",
           "format": "uint8",
-          "maximum": 7,
+          "maximum": 8,
           "minimum": 1,
           "type": "integer"
         }
@@ -805,6 +805,10 @@
           ],
           "description": "The map's revision ID. Absent when the file could not be read as JSON."
         },
+        "stored": {
+          "description": "True when `rw map draft` kept the map as a revision, which makes it\nthe canonical map of the change. Checking alone never stores.",
+          "type": "boolean"
+        },
         "subject": {
           "$ref": "#/$defs/Subject",
           "description": "The subject RW resolved itself and checked the map against."
@@ -833,6 +837,80 @@
       "description": "Names one revision of a map: `m1_` followed by 32 lowercase hex digits, taken from a hash of the map's canonical JSON. An edited map never keeps its ID, and a reformatted one never loses it.",
       "pattern": "^m1_[0-9a-f]{32}$",
       "type": "string"
+    },
+    "MapRevisionSummary": {
+      "description": "One revision of a map, without its content.",
+      "properties": {
+        "authors": {
+          "items": {
+            "$ref": "#/$defs/MapAuthor"
+          },
+          "type": "array"
+        },
+        "canonical": {
+          "description": "Whether this is the map RW shows for the change.",
+          "type": "boolean"
+        },
+        "chapters": {
+          "description": "How many chapters it has, at levels 1 and 2 together.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "createdAt": {
+          "description": "When its author says it was written.",
+          "type": "string"
+        },
+        "replaces": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MapRevision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The revision it was made from, when it names one."
+        },
+        "revision": {
+          "$ref": "#/$defs/MapRevision"
+        },
+        "unmapped": {
+          "description": "How many hunks it leaves unmapped.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "revision",
+        "createdAt",
+        "authors",
+        "canonical",
+        "chapters",
+        "unmapped"
+      ],
+      "type": "object"
+    },
+    "MapRevisions": {
+      "description": "The revisions of one change's map that RW holds: what `rw map log --json`\nprints and `map.revisions` returns.",
+      "properties": {
+        "revisions": {
+          "description": "The canonical map's history first, newest to oldest, then any other\nrevision RW holds for the change, such as its starting map.",
+          "items": {
+            "$ref": "#/$defs/MapRevisionSummary"
+          },
+          "type": "array"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        }
+      },
+      "required": [
+        "subject",
+        "revisions"
+      ],
+      "type": "object"
     },
     "MapSubject": {
       "additionalProperties": true,

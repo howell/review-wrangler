@@ -8,7 +8,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::map::MapRevision;
+use crate::map::{MapAuthor, MapRevision};
 use crate::subject::Subject;
 
 /// The result of checking one map against one subject.
@@ -22,6 +22,10 @@ pub struct MapReport {
     /// The map's revision ID. Absent when the file could not be read as JSON.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub revision: Option<MapRevision>,
+    /// True when `rw map draft` kept the map as a revision, which makes it
+    /// the canonical map of the change. Checking alone never stores.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub stored: bool,
     /// Why the map is not valid. Empty when it is.
     pub problems: Vec<MapProblem>,
     /// Things worth a look that do not make the map invalid.
@@ -36,9 +40,11 @@ pub struct MapReport {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MapProblem {
-    /// The rule this breaks: its number, 1 to 7, in the Bible's list of what
-    /// makes a map valid.
-    #[schemars(range(min = 1, max = 7))]
+    /// The rule this breaks: its number, 1 to 8, in the Bible's list of what
+    /// makes a map valid. Rules 1 to 7 need only the map and the repository.
+    /// Rule 8, that a revision names the one it replaces, depends on the
+    /// maps RW holds.
+    #[schemars(range(min = 1, max = 8))]
     pub rule: u8,
     /// RW's short name for this kind of problem, such as `hunk-not-covered`.
     pub code: String,
@@ -61,6 +67,40 @@ pub struct MapWarning {
     /// Where in the map, as a JSON Pointer.
     pub at: String,
     pub message: String,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// The revisions of one change's map that RW holds: what `rw map log --json`
+/// prints and `map.revisions` returns.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MapRevisions {
+    pub subject: Subject,
+    /// The canonical map's history first, newest to oldest, then any other
+    /// revision RW holds for the change, such as its starting map.
+    pub revisions: Vec<MapRevisionSummary>,
+}
+
+/// One revision of a map, without its content.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MapRevisionSummary {
+    pub revision: MapRevision,
+    /// The revision it was made from, when it names one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<MapRevision>,
+    /// When its author says it was written.
+    pub created_at: String,
+    pub authors: Vec<MapAuthor>,
+    /// Whether this is the map RW shows for the change.
+    pub canonical: bool,
+    /// How many chapters it has, at levels 1 and 2 together.
+    pub chapters: u32,
+    /// How many hunks it leaves unmapped.
+    pub unmapped: u32,
 }
 
 /// How a map accounts for a subject's hunks.

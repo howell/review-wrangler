@@ -1,19 +1,25 @@
-//! `rw map`: write, check and cite maps from the shell or an agent.
+//! `rw map`: write, check, store and read maps from the shell or an agent.
 //!
-//! See `docs/bible.md`: D-15, D-35, and Specifications → Map format v0 and CLI.
-//! A map is always checked against the subject RW resolves itself.
+//! See `docs/bible.md`: D-15, D-17, D-18, D-35, and Specifications → Map
+//! format v0 and CLI. A map is always checked against the subject RW resolves
+//! itself.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::path::Path;
 
 use rw_core::config::Layer;
-use rw_core::diff::{FileChange, diff_trees};
-use rw_map::{Change, Fault, GitTrees, NothingHeld};
-use rw_protocol::map::Side;
-use rw_protocol::{MapProblem, MapReport};
+use rw_core::diff::{FileChange, Hunk, diff_trees};
+use rw_map::rules::describe_hunk;
+use rw_map::store::{describe_authors, history, written_tip};
+use rw_map::{Change, Fault, GitTrees, Store, Stored};
+use rw_protocol::map::{BodyItem, MapNode, Risk, Side, SnippetAnchor, Trust};
+use rw_protocol::{HunkId, MapProblem, MapReport, MapRevision, MapRevisionSummary, MapRevisions};
 
-use crate::cli::{CiteSide, MapCiteArgs, MapCommand, MapInitArgs, MapValidateArgs, SubjectArgs};
+use crate::cli::{
+    CiteSide, MapCiteArgs, MapCommand, MapDraftArgs, MapExportArgs, MapInitArgs, MapLogArgs,
+    MapShowArgs, MapValidateArgs, SubjectArgs,
+};
 use crate::context::{self, Resolved};
 use crate::error::{Error, Result};
 use crate::render::visible;
@@ -23,7 +29,11 @@ pub fn run(directory: Option<&Path>, command: &MapCommand) -> Result<bool> {
     match command {
         MapCommand::Init(args) => init(directory, args).map(|()| true),
         MapCommand::Validate(args) => validate(directory, args),
+        MapCommand::Draft(args) => draft(directory, args),
         MapCommand::Cite(args) => cite(directory, args).map(|()| true),
+        MapCommand::Show(args) => show(directory, args).map(|()| true),
+        MapCommand::Log(args) => log(directory, args).map(|()| true),
+        MapCommand::Export(args) => export(directory, args).map(|()| true),
     }
 }
 
@@ -42,6 +52,45 @@ impl Mapped {
         let subject = &self.resolved.subject;
         GitTrees::new(&self.resolved.git, &subject.base.tree, &subject.head.tree)
     }
+
+    fn store(&self) -> Store {
+        Store::open(&self.resolved.git)
+    }
+
+    /// Every revision RW holds for this change.
+    fn revisions(&self) -> Result<Vec<Stored>> {
+        let subject = &self.resolved.subject;
+        Ok(self.store().of_change(&subject.base.tree, &subject.head.tree)?)
+    }
+
+    /// The map RW shows for this change: the one a person or an agent wrote,
+    /// or the starting map, which is stored when it is first shown.
+    fn canonical(&self) -> Result<Stored> {
+        let revisions = self.revisions()?;
+        match written_tip(&revisions) {
+            Some(written) => Ok(written.clone()),
+            None => Ok(self.store().starting(&self.change())?),
+        }
+    }
+
+    /// The canonical map, or the revision named on the command line.
+    fn revision(&self, named: Option<&str>) -> Result<Stored> {
+        let Some(named) = named else { return self.canonical() };
+        let id = MapRevision::new(named).map_err(|error| Error::Message(error.to_string()))?;
+        self.revisions()?.into_iter().find(|held| held.revision == id).ok_or_else(|| {
+            Error::Message(format!(
+                "RW holds no revision {id} of the map of {}. `rw map log` lists the ones it holds",
+                context::describe(&self.resolved.subject)
+            ))
+        })
+    }
+
+    /// Where each hunk of the subject is, by its ID.
+    fn hunk<'a>(&'a self, id: &HunkId) -> Option<(&'a FileChange, &'a Hunk)> {
+        self.files
+            .iter()
+            .find_map(|file| file.hunks.iter().find(|hunk| hunk.id == *id).map(|hunk| (file, hunk)))
+    }
 }
 
 fn mapped(directory: Option<&Path>, subject: &SubjectArgs) -> Result<Mapped> {
@@ -58,6 +107,13 @@ fn init(directory: Option<&Path>, args: &MapInitArgs) -> Result<()> {
     let map = rw_map::starting_map(&mapped.change(), &rw_core::time::now());
     let mut text = serde_json::to_string_pretty(&map)?;
     text.push('\n');
+    if let Some(written) = written_tip(&mapped.revisions()?) {
+        eprintln!(
+            "rw: note: this change already has a map, revision {} by {}. A draft made from the starting map will be refused; `rw map show --json` prints the map to start from.",
+            written.revision,
+            visible(&describe_authors(&written.map.provenance.authors))
+        );
+    }
     match &args.output {
         Some(path) => {
             std::fs::write(path, text)?;
@@ -78,10 +134,27 @@ fn init(directory: Option<&Path>, args: &MapInitArgs) -> Result<()> {
 }
 
 /// `rw map validate`: hold a map to every rule. Returns whether it is valid.
+///
+/// Nothing is stored and nothing is logged: this is the check to run as often
+/// as wanted before `rw map draft`.
 fn validate(directory: Option<&Path>, args: &MapValidateArgs) -> Result<bool> {
-    let (name, text) = read_map_file(&args.from)?;
+    let given = args.from.as_deref().map(read_map_file).transpose()?;
     let mapped = mapped(directory, &args.subject)?;
-    let checked = rw_map::check_map(&text, &mapped.change(), &NothingHeld, &mut mapped.trees())?;
+    let (name, text) = match given {
+        Some(given) => given,
+        None => match written_tip(&mapped.revisions()?) {
+            Some(written) => (format!("revision {}", written.revision), written.text.clone()),
+            None => {
+                return Err(Error::Message(format!(
+                    "nobody has written a map of {} yet. Check one with --from <file>; `rw map init` writes the map to start from",
+                    context::describe(&mapped.resolved.subject)
+                )));
+            }
+        },
+    };
+    let store = mapped.store();
+    let held = store.held_for(&mapped.change())?;
+    let checked = rw_map::check_map(&text, &mapped.change(), &held, &mut mapped.trees())?;
 
     let mut out = std::io::stdout().lock();
     if args.json {
@@ -92,6 +165,34 @@ fn validate(directory: Option<&Path>, args: &MapValidateArgs) -> Result<bool> {
     }
     out.flush()?;
     Ok(checked.report.valid)
+}
+
+/// `rw map draft`: check a map and, if it is valid, store it as a new
+/// revision. Returns whether it was stored.
+fn draft(directory: Option<&Path>, args: &MapDraftArgs) -> Result<bool> {
+    let (name, text) = read_map_file(&args.from)?;
+    let mapped = mapped(directory, &args.subject)?;
+    let drafted = rw_map::draft(&text, &mapped.change(), &mapped.store(), &mut mapped.trees())?;
+    let report = &drafted.report;
+
+    let mut out = std::io::stdout().lock();
+    if args.json {
+        serde_json::to_writer_pretty(&mut out, report)?;
+        out.write_all(b"\n")?;
+    } else {
+        write_report(&mut out, &name, report)?;
+        match (report.stored, drafted.already_held, &report.revision) {
+            (true, false, Some(revision)) => {
+                writeln!(out, "Stored as revision {revision}. It is now the map of this change.")?
+            }
+            (true, true, Some(revision)) => {
+                writeln!(out, "RW already holds this map, as revision {revision}.")?;
+            }
+            _ => writeln!(out, "Nothing was stored. Fix the map and run `rw map draft` again.")?,
+        }
+    }
+    out.flush()?;
+    Ok(report.stored)
 }
 
 /// Reads a map from a file, or from standard input for `-`. Returns what to
@@ -250,6 +351,254 @@ fn cannot_cite(file: &str, side: Side, first: u32, last: u32, fault: &Fault) -> 
             format!("cannot cite `{file}` at {at}")
         }
     }
+}
+
+/// `rw map show`: the map RW shows for the subject, in words or as JSON.
+fn show(directory: Option<&Path>, args: &MapShowArgs) -> Result<()> {
+    let mapped = mapped(directory, &args.subject)?;
+    let held = mapped.revision(args.revision.as_deref())?;
+    let mut out = std::io::stdout().lock();
+    if args.json {
+        // The map as it was stored, byte for byte: edit it and hand it back.
+        out.write_all(&held.text)?;
+        if !held.text.ends_with(b"\n") {
+            out.write_all(b"\n")?;
+        }
+    } else {
+        write_map(&mut out, &mapped, &held)?;
+    }
+    out.flush()?;
+    Ok(())
+}
+
+/// A map as an outline. Everything in it was written by someone else, so
+/// none of it reaches the terminal as a control character.
+fn write_map(out: &mut impl Write, mapped: &Mapped, held: &Stored) -> std::io::Result<()> {
+    let map = &held.map;
+    writeln!(out, "{}", visible(&map.root.title))?;
+    writeln!(out, "Map of {}", context::describe(&mapped.resolved.subject))?;
+    write!(
+        out,
+        "Revision {}, by {}",
+        held.revision,
+        visible(&describe_authors(&map.provenance.authors))
+    )?;
+    match &map.provenance.replaces {
+        Some(earlier) => writeln!(out, ", replacing {earlier}")?,
+        None => writeln!(out)?,
+    }
+    if !held.is_written() {
+        writeln!(
+            out,
+            "This is the starting map: RW computed it from the diff, and nobody has written one."
+        )?;
+    }
+    if !map.root.body.is_empty() {
+        writeln!(out)?;
+    }
+    write_body(out, &map.root, "  ")?;
+
+    for (index, chapter) in map.root.children.iter().enumerate() {
+        let number = (index + 1).to_string();
+        write_node(out, mapped, chapter, &number, "")?;
+        for (index, sketch) in chapter.children.iter().enumerate() {
+            write_node(out, mapped, sketch, &format!("{number}.{}", index + 1), "   ")?;
+        }
+    }
+
+    writeln!(out)?;
+    if map.unmapped.is_empty() {
+        writeln!(out, "Unmapped: nothing")?;
+    } else {
+        writeln!(out, "Unmapped: {}", count(map.unmapped.len(), "hunk"))?;
+        write_hunks(out, mapped, &map.unmapped, "  ")?;
+    }
+    Ok(())
+}
+
+fn count(number: usize, noun: &str) -> String {
+    if number == 1 { format!("1 {noun}") } else { format!("{number} {noun}s") }
+}
+
+fn write_node(
+    out: &mut impl Write,
+    mapped: &Mapped,
+    node: &MapNode,
+    number: &str,
+    indent: &str,
+) -> std::io::Result<()> {
+    let risk = match node.risk {
+        Some(Risk::Low) => " (low risk)",
+        Some(Risk::Medium) => " (medium risk)",
+        Some(Risk::High) => " (high risk)",
+        None => "",
+    };
+    writeln!(out, "\n{indent}{number}. {}{risk}", visible(&node.title))?;
+    let inner = format!("{indent}   ");
+    write_body(out, node, &inner)?;
+    for (index, anchor) in node.cites.iter().enumerate() {
+        let (first, last) = anchor.range;
+        let lines = if first == last { first.to_string() } else { format!("{first}-{last}") };
+        let side = match anchor.side {
+            Side::Base => "base",
+            Side::Head => "head",
+        };
+        writeln!(out, "{inner}[c{}] {}:{lines} at {side}", index + 1, visible(&anchor.file))?;
+    }
+    if node.children.is_empty() {
+        writeln!(out, "{inner}Covers {}", count(node.covers.len(), "hunk"))?;
+        write_hunks(out, mapped, &node.covers, &format!("{inner}  "))?;
+    }
+    Ok(())
+}
+
+/// A node's prose, and the fallback of each of its snippets.
+fn write_body(out: &mut impl Write, node: &MapNode, indent: &str) -> std::io::Result<()> {
+    for item in &node.body {
+        match item {
+            BodyItem::Prose(prose) => {
+                for line in prose.lines() {
+                    writeln!(out, "{indent}{}", visible(line))?;
+                }
+            }
+            BodyItem::Diagram(diagram) => {
+                writeln!(out, "{indent}[a diagram, in {}]", visible(&diagram.format))?;
+            }
+            BodyItem::Snippet(snippet) => {
+                let trust = match snippet.trust {
+                    Trust::Executed => "executed",
+                    Trust::Derived => "derived",
+                    Trust::Illustrative => "illustrative",
+                    Trust::Reported => "reported",
+                };
+                let about_code = snippet
+                    .anchors
+                    .iter()
+                    .filter_map(|anchor| match anchor {
+                        SnippetAnchor::Code(anchor) => Some(visible(&anchor.file)),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>();
+                let about = if about_code.is_empty() {
+                    String::new()
+                } else {
+                    format!(", on {}", about_code.join(", "))
+                };
+                writeln!(out, "{indent}[{}, {trust}{about}]", visible(&snippet.kind))?;
+                for line in snippet.fallback.text.lines() {
+                    writeln!(out, "{indent}  {}", visible(line))?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn write_hunks(
+    out: &mut impl Write,
+    mapped: &Mapped,
+    ids: &[HunkId],
+    indent: &str,
+) -> std::io::Result<()> {
+    for id in ids {
+        match mapped.hunk(id) {
+            Some((file, hunk)) => {
+                writeln!(out, "{indent}{id}  {}", visible(&describe_hunk(file, hunk)))?;
+            }
+            None => writeln!(out, "{indent}{id}  not a hunk of this subject")?,
+        }
+    }
+    Ok(())
+}
+
+/// `rw map log`: the revisions RW holds for the subject's map.
+fn log(directory: Option<&Path>, args: &MapLogArgs) -> Result<()> {
+    let mapped = mapped(directory, &args.subject)?;
+    let revisions = mapped.revisions()?;
+    let canonical = written_tip(&revisions);
+
+    // The canonical map's history, newest first, then whatever else is held.
+    let mut ordered: Vec<&Stored> =
+        canonical.map(|tip| history(tip, &revisions)).unwrap_or_default();
+    for held in &revisions {
+        if !ordered.iter().any(|listed| listed.revision == held.revision) {
+            ordered.push(held);
+        }
+    }
+    // With no written map, the starting map RW would show is the canonical one.
+    let shown = match canonical {
+        Some(tip) => Some(tip.revision.clone()),
+        None => ordered.iter().find(|held| !held.is_written()).map(|held| held.revision.clone()),
+    };
+    let summaries: Vec<MapRevisionSummary> = ordered
+        .iter()
+        .map(|held| {
+            let chapters = held.map.root.children.iter().map(|chapter| 1 + chapter.children.len());
+            MapRevisionSummary {
+                revision: held.revision.clone(),
+                replaces: held.map.provenance.replaces.clone(),
+                created_at: held.map.provenance.created_at.clone(),
+                authors: held.map.provenance.authors.clone(),
+                canonical: shown.as_ref() == Some(&held.revision),
+                chapters: chapters.sum::<usize>() as u32,
+                unmapped: held.map.unmapped.len() as u32,
+            }
+        })
+        .collect();
+
+    let mut out = std::io::stdout().lock();
+    if args.json {
+        let listed =
+            MapRevisions { subject: mapped.resolved.subject.clone(), revisions: summaries };
+        serde_json::to_writer_pretty(&mut out, &listed)?;
+        out.write_all(b"\n")?;
+    } else if summaries.is_empty() {
+        eprintln!("rw: RW holds no map of {} yet", context::describe(&mapped.resolved.subject));
+    } else {
+        for summary in &summaries {
+            let what = match (summary.canonical, summary.chapters) {
+                (true, _) => "  (the map of this change)",
+                (false, 0) => "  (a starting map)",
+                (false, _) => "",
+            };
+            writeln!(
+                out,
+                "{}  {}  {} chapters, {} unmapped  by {}{what}",
+                summary.revision,
+                visible(&summary.created_at),
+                summary.chapters,
+                summary.unmapped,
+                visible(&describe_authors(&summary.authors)),
+            )?;
+        }
+    }
+    out.flush()?;
+    Ok(())
+}
+
+/// `rw map export`: the map as it may leave this machine. The data of every
+/// snippet marked private is taken out; its fallback and its reference stay.
+fn export(directory: Option<&Path>, args: &MapExportArgs) -> Result<()> {
+    let mapped = mapped(directory, &args.subject)?;
+    let held = mapped.revision(args.revision.as_deref())?;
+    let mut shared = held.document.clone();
+    if let Some(root) = shared.get_mut("root") {
+        rw_map::canonical::strip_private_data(root);
+    }
+    let mut text = serde_json::to_string_pretty(&shared)?;
+    text.push('\n');
+    match &args.output {
+        Some(path) => {
+            std::fs::write(path, text)?;
+            eprintln!("rw: wrote revision {} to {}", held.revision, path.display());
+        }
+        None => {
+            let mut out = std::io::stdout().lock();
+            out.write_all(text.as_bytes())?;
+            out.flush()?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

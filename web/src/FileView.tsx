@@ -3,8 +3,20 @@ import { useMemo, useState } from 'react'
 import { describeHunkWithoutLines, modeFacts, statusLabel } from './describe.ts'
 import { showHidden } from './display.ts'
 import { displayPath, hasCarriageReturns, hasLines, hiddenCharacters, longestLine, lossyLines } from './patch.ts'
-import type { FileDiff } from './protocol/generated.ts'
+import type { FileDiff, HunkProgress } from './protocol/generated.ts'
 import { drawnWithoutHighlighting, toRendererDiff } from './renderer.ts'
+import { READ, describeState, stateOf } from './review.ts'
+
+/** What a file view needs to show and change what is accepted. */
+export interface Reviewing {
+  byHunk: ReadonlyMap<string, HunkProgress>
+  /** The scrutiny each hunk's place calls for, by hunk ID. */
+  calledFor: (hunk: string) => number
+  accept: (hunks: string[], scrutiny: number) => void
+  forget: (hunks: string[]) => void
+  /** True while a change is on its way to the server. */
+  busy: boolean
+}
 
 /** Files with more changed lines than this start collapsed, so the page opens quickly. */
 const LARGE_FILE_LINES = 2000
@@ -39,9 +51,11 @@ export interface FileViewProps {
   places?: ReadonlyMap<string, string>
   /** The level of the file's heading: 2 on the page of files, deeper under a chapter's own headings. */
   headingLevel?: 2 | 4
+  /** Present when the subject can be reviewed: accepting is done here, at source level. */
+  reviewing?: Reviewing
 }
 
-export function FileView({ file, places, headingLevel = 2 }: FileViewProps) {
+export function FileView({ file, places, headingLevel = 2, reviewing }: FileViewProps) {
   const Heading = `h${headingLevel}` as const
   const changedLines = file.hunks.reduce((total, hunk) => total + hunk.added + hunk.removed, 0)
   const [open, setOpen] = useState(changedLines <= LARGE_FILE_LINES)
@@ -128,6 +142,37 @@ export function FileView({ file, places, headingLevel = 2 }: FileViewProps) {
           </details>
         ) : null}
       </header>
+
+      {reviewing ? (
+        <ul className="hunk-review" aria-label={`Accept hunks of ${path.text}`}>
+          {file.hunks.map((hunk) => {
+            const progress = reviewing.byHunk.get(hunk.id)
+            const calledFor = reviewing.calledFor(hunk.id)
+            const state = stateOf(progress, calledFor)
+            return (
+              <li key={hunk.id} className={`hunk-state-${state}`}>
+                <span className="hunk-what">
+                  {hunk.lines.length > 0 ? hunkRange(hunk) : describeHunkWithoutLines(file, hunk)}
+                </span>
+                <span className="hunk-state">{describeState(progress, calledFor)}</span>
+                {state === 'accepted' || state === 'skimmed' ? (
+                  <button type="button" disabled={reviewing.busy} onClick={() => reviewing.forget([hunk.id])}>
+                    Forget
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={reviewing.busy}
+                    onClick={() => reviewing.accept([hunk.id], Math.max(READ, calledFor))}
+                  >
+                    Accept
+                  </button>
+                )}
+              </li>
+            )
+          })}
+        </ul>
+      ) : null}
 
       {/* Every hunk with no lines is stated in words, with its ID: a pure
           rename, a binary file, and a change of mode beside a file's edits. */}

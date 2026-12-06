@@ -1,10 +1,10 @@
 // The map view as the app shows it: the page for each place, moving between
 // them, and what happens to text an author should not have written.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
-import type { MapView, SubjectDiff } from './protocol/generated.ts'
+import type { BrainParams, BrainStatus, MapView, SubjectDiff } from './protocol/generated.ts'
 import { call } from './rpc.ts'
 import { HUNKS, diff, map, written } from './testing/sample.ts'
 
@@ -27,11 +27,48 @@ afterEach(() => {
   vi.mocked(call).mockReset()
 })
 
-/** Shows the app over a diff and what `map.get` answers for it. */
-async function show(answer: MapView = written, shownDiff: SubjectDiff = diff) {
-  vi.mocked(call).mockImplementation((method: string) =>
-    Promise.resolve(method === 'map.get' ? answer : shownDiff),
-  )
+/** A brain as the server keeps one: which hunks are accepted, and how closely each was read. */
+function fakeBrain(over: SubjectDiff, accepted: Record<string, number> = {}, unmatched = 0) {
+  const held = new Map(Object.entries(accepted))
+  const status = (): BrainStatus => {
+    const hunks = over.files.flatMap((file) =>
+      file.hunks.map((hunk) => {
+        const total = hunk.lines.length === 0 ? 1 : hunk.added + hunk.removed
+        const scrutiny = held.get(hunk.id)
+        return { id: hunk.id, total, accepted: scrutiny === undefined ? 0 : total, scrutiny }
+      }),
+    )
+    return {
+      subject: over.subject,
+      reviewer: 'Ada',
+      hunks,
+      accepted: hunks.reduce((sum, hunk) => sum + hunk.accepted, 0),
+      total: hunks.reduce((sum, hunk) => sum + hunk.total, 0),
+      unmatched,
+    }
+  }
+  return {
+    status,
+    accept(params: BrainParams) {
+      for (const id of params.hunks) held.set(id, Math.max(held.get(id) ?? 0, params.scrutiny ?? 2))
+      return status()
+    },
+    forget(params: BrainParams) {
+      for (const id of params.hunks) held.delete(id)
+      return status()
+    },
+  }
+}
+
+/** Shows the app over a diff, what `map.get` answers for it, and a brain. */
+async function show(answer: MapView = written, shownDiff: SubjectDiff = diff, brain = fakeBrain(shownDiff)) {
+  vi.mocked(call).mockImplementation((method: string, params: unknown) => {
+    if (method === 'map.get') return Promise.resolve(answer)
+    if (method === 'brain.status') return Promise.resolve(brain.status())
+    if (method === 'brain.accept') return Promise.resolve(brain.accept(params as BrainParams))
+    if (method === 'brain.forget') return Promise.resolve(brain.forget(params as BrainParams))
+    return Promise.resolve(shownDiff)
+  })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
     <QueryClientProvider client={client}>
@@ -252,4 +289,91 @@ test('what a map says is drawn as text, whatever it holds', async () => {
   fireEvent.click(marker)
   // A quote keeps its lines; anything else in it is a symbol.
   expect(document.querySelector('.quote')?.textContent).toBe('one\ntwo␀')
+})
+
+// --- Accepting ---------------------------------------------------------------
+
+const progress = () => screen.getByText(/^Accepted at source:/).textContent
+/** The calls made to change the brain, as `method hunks scrutiny`. */
+const changes = () =>
+  vi
+    .mocked(call)
+    .mock.calls.filter(([method]) => method === 'brain.accept' || method === 'brain.forget')
+    .map(([method, params]) => {
+      const { hunks, scrutiny } = params as BrainParams
+      return `${method} ${hunks.map((id) => id.slice(-1)).join(',')}${scrutiny === undefined ? '' : ` at ${scrutiny}`}`
+    })
+
+test('progress counts lines accepted at source, and the outline shows where they are', async () => {
+  await show(written, diff, fakeBrain(diff, { [HUNKS.fetchCall]: 2, [HUNKS.notes]: 2 }))
+  // Five hunks of three changed lines each.
+  await waitFor(() => expect(progress()).toBe('Accepted at source: 6 of 15'))
+  const counts = within(outline())
+    .getAllByRole('listitem')
+    .map((item) => item.querySelector('.accepted-count')?.textContent ?? '')
+  expect(counts).toEqual(['', '3 of 9 accepted', '3 of 6 accepted', '0 of 3 accepted', '3 of 3 accepted', '0 of 3 accepted'])
+  // Nothing is accepted from the overview: accepting is done where the source is.
+  expect(screen.queryByRole('button', { name: /^Accept/ })).toBeNull()
+})
+
+test('a hunk is accepted where its source is shown, as closely as its chapter calls for', async () => {
+  window.location.hash = '#/node/retry-call/source'
+  await show()
+  await waitFor(() => expect(progress()).toBe('Accepted at source: 0 of 15'))
+  const fetch = screen.getByRole('list', { name: 'Accept hunks of src/fetch.rs' })
+  expect(within(fetch).getByRole('listitem').textContent).toContain('not accepted')
+
+  // "Retry logic" is high risk, so accepting here is accepting with care.
+  fireEvent.click(within(fetch).getByRole('button', { name: 'Accept' }))
+  await waitFor(() => expect(progress()).toBe('Accepted at source: 3 of 15'))
+  expect(changes()).toEqual(['brain.accept 1 at 3'])
+  expect(within(fetch).getByRole('listitem').textContent).toContain('accepted, read with care')
+
+  // Everything this page shows, then forget one hunk of it.
+  fireEvent.click(screen.getByRole('button', { name: 'Accept with care all here' }))
+  await waitFor(() => expect(progress()).toBe('Accepted at source: 6 of 15'))
+  fireEvent.click(within(fetch).getByRole('button', { name: 'Forget' }))
+  await waitFor(() => expect(progress()).toBe('Accepted at source: 3 of 15'))
+  expect(changes()).toEqual(['brain.accept 1 at 3', 'brain.accept 1,3 at 3', 'brain.forget 1'])
+})
+
+test('a accepts what the source shows, and nothing anywhere else', async () => {
+  await show()
+  await waitFor(() => expect(progress()).toBe('Accepted at source: 0 of 15'))
+  press('a')
+  press('d')
+  press('a')
+  expect(changes()).toEqual([])
+
+  window.history.pushState(null, '', '#/node/docs/source')
+  fireEvent(window, new PopStateEvent('popstate'))
+  await waitFor(() => expect(heading()).toBe('Source of 2 Notes'))
+  press('a')
+  // "Notes" is low risk: read is enough.
+  await waitFor(() => expect(changes()).toEqual(['brain.accept 4 at 2']))
+  await waitFor(() => expect(progress()).toBe('Accepted at source: 3 of 15'))
+})
+
+test('what was read less closely than its chapter calls for stays accepted and is marked', async () => {
+  window.location.hash = '#/node/retry/source'
+  await show(written, diff, fakeBrain(diff, { [HUNKS.fetchCall]: 1, [HUNKS.fetchLimit]: 3 }))
+  await waitFor(() => expect(progress()).toBe('Accepted at source: 6 of 15'))
+  const states = screen
+    .getAllByRole('list', { name: 'Accept hunks of src/fetch.rs' })
+    .map((list) => within(list).getByRole('listitem').querySelector('.hunk-state')?.textContent)
+  expect(states).toEqual(['accepted, skimmed: this chapter calls for more', 'accepted, read with care'])
+})
+
+test('accepted lines that this revision no longer has are counted, not dropped', async () => {
+  await show(written, diff, fakeBrain(diff, {}, 2))
+  await waitFor(() =>
+    expect(screen.getByText(/2 lines or hunks you accepted are not in this revision/)).toBeDefined(),
+  )
+})
+
+test('a subject with no brain is never asked for one', async () => {
+  await show({ subject: diff.subject, source: 'none', reason: 'the working tree has no map' })
+  expect(screen.queryByText(/^Accepted at source:/)).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull()
+  expect(vi.mocked(call).mock.calls.map(([method]) => method).sort()).toEqual(['map.get', 'subject.hunks'])
 })

@@ -249,3 +249,55 @@ test('a map that says hostile things is drawn as text', async ({ page }) => {
     await built.remove()
   }
 })
+
+test('what is accepted on the page is what rw brain status says, and it is kept', async ({ page }) => {
+  const built = await buildConformance()
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])
+  const status = async () =>
+    JSON.parse(await rw(built.directory, ['brain', 'status', SUBJECT, '--json'])) as {
+      accepted: number
+      total: number
+      hunks: { id: string; accepted: number; total: number; scrutiny?: number }[]
+    }
+  const before = await status()
+  expect(before.accepted).toBe(0)
+  const serving = await review(built.directory, [SUBJECT])
+  const log = watch(page)
+  const progress = page.getByText(/^Accepted at source:/)
+  try {
+    await page.goto(serving.link)
+    await expect(progress).toHaveText(`Accepted at source: 0 of ${before.total}`)
+
+    // The source of "1.1 The call site": one hunk of fetch.txt, and retry.txt.
+    await page.goto(`${serving.origin}/#/node/retry-call/source`)
+    await expect(pageHeading(page)).toHaveText('Source of 1.1 The call site')
+    const fetch = page.getByRole('list', { name: 'Accept hunks of src/fetch.txt' })
+    await expect(fetch.getByRole('listitem')).toContainText('not accepted')
+    await fetch.getByRole('button', { name: 'Accept' }).click()
+    await expect(fetch.getByRole('listitem')).toContainText('accepted, read with care')
+    await expect(progress).toHaveText(`Accepted at source: 2 of ${before.total}`)
+
+    // The command line sees the same brain: that hunk, read with care, since its chapter is high risk.
+    let now = await status()
+    expect(now.accepted).toBe(2)
+    expect(now.hunks.filter((hunk) => hunk.accepted > 0).map((hunk) => hunk.scrutiny)).toEqual([3])
+
+    // `a` accepts everything this page shows; a reload shows it is kept.
+    await page.keyboard.press('a')
+    await expect(progress).toHaveText(`Accepted at source: 9 of ${before.total}`)
+    await page.reload()
+    await expect(progress).toHaveText(`Accepted at source: 9 of ${before.total}`)
+    await expect(page.getByRole('navigation', { name: 'Map outline' })).toContainText('9 of 9 accepted')
+    now = await status()
+    expect(now.accepted).toBe(9)
+
+    // Forgetting on the command line shows on the page at the next reload.
+    await rw(built.directory, ['brain', 'forget', SUBJECT, '--chapter', 'retry-call'])
+    await page.reload()
+    await expect(progress).toHaveText(`Accepted at source: 0 of ${before.total}`)
+    expect(log.problems, 'no errors on the console').toEqual([])
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})

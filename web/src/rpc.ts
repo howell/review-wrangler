@@ -1,6 +1,8 @@
 // The local protocol: JSON-RPC 2.0 over HTTP (D-08; Specifications → Local protocol).
 // The types come from the Rust definitions in crates/rw-protocol.
 import type {
+  BrainParams,
+  BrainStatus,
   MapParams,
   MapReport,
   MapRevisions,
@@ -19,6 +21,9 @@ export interface Methods {
   'map.revisions': { params: SubjectParams; result: MapRevisions }
   'map.validate': { params: MapParams; result: MapReport }
   'map.putDraft': { params: MapParams; result: MapReport }
+  'brain.status': { params: SubjectParams; result: BrainStatus }
+  'brain.accept': { params: BrainParams; result: BrainStatus }
+  'brain.forget': { params: BrainParams; result: BrainStatus }
 }
 
 /** The server answered, and the answer was an error. */

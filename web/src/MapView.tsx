@@ -2,7 +2,7 @@
 // reader is (D-19; M1 scope). Level 3 is the source itself, drawn from RW's
 // hunks by the same component the file view uses.
 import { useEffect, useRef } from 'react'
-import { FileView } from './FileView.tsx'
+import { FileView, type Reviewing } from './FileView.tsx'
 import { Body, shown } from './Prose.tsx'
 import { describeHunkWithoutLines } from './describe.ts'
 import { showHidden } from './display.ts'
@@ -22,6 +22,7 @@ import {
 import { type Level, type Position, deeper, levelOf, next, previous, toLevel, up } from './navigation.ts'
 import { displayPath } from './patch.ts'
 import type { MapAuthor, MapNode, MapView as MapAnswer, RwMap, SubjectDiff } from './protocol/generated.ts'
+import { CAREFUL, READ, SKIM, progressOf, scrutinyCalledFor } from './review.ts'
 
 const LEVELS: { level: Level; name: string }[] = [
   { level: 0, name: 'Overview' },
@@ -105,6 +106,19 @@ interface PageProps {
   entry: Entry
   position: Position
   go: (to: Position) => void
+  reviewing?: Reviewing
+}
+
+/** How much of some hunks is accepted: `9 of 14 accepted`. Nothing when the subject has no brain. */
+function Accepted({ reviewing, hunks }: { reviewing?: Reviewing; hunks: string[] }) {
+  if (!reviewing) return null
+  const { accepted, total } = progressOf(reviewing.byHunk, hunks)
+  if (total === 0) return null
+  return (
+    <span className={`accepted-count${accepted === total ? ' accepted-all' : ''}`}>
+      {accepted} of {total} accepted
+    </span>
+  )
 }
 
 /** The buttons that step out, in and across from a page. */
@@ -133,7 +147,17 @@ function Steps({ entries, position, go }: Pick<PageProps, 'entries' | 'position'
 }
 
 /** A card for a chapter, a sketch or Unmapped, which leads to its page. */
-function Card({ diff, entry, go }: { diff: SubjectDiff; entry: Entry; go: (to: Position) => void }) {
+function Card({
+  diff,
+  entry,
+  go,
+  reviewing,
+}: {
+  diff: SubjectDiff
+  entry: Entry
+  go: (to: Position) => void
+  reviewing?: Reviewing
+}) {
   const words = entry.node ? firstWords(entry.node) : 'Hunks that no chapter covers.'
   return (
     <li className="map-card">
@@ -146,11 +170,14 @@ function Card({ diff, entry, go }: { diff: SubjectDiff; entry: Entry; go: (to: P
       {entry.node?.kind === 'pattern' ? <span className="map-kind">pattern</span> : null}
       {words ? <p>{shown(words)}</p> : null}
       <Totals diff={diff} hunks={entry.hunks} />
+      <p className="map-quiet">
+        <Accepted reviewing={reviewing} hunks={entry.hunks} />
+      </p>
     </li>
   )
 }
 
-function Overview({ diff, entries, entry, go, answer, map }: PageProps & { answer: MapAnswer; map: RwMap }) {
+function Overview({ diff, entries, entry, go, answer, map, reviewing }: PageProps & { answer: MapAnswer; map: RwMap }) {
   const all = diff.files.reduce((count, file) => count + file.hunks.length, 0)
   const chapters = entries.filter((other) => other.depth === 1 && other.place.kind === 'node')
   const failing = answer.report && !answer.report.valid ? answer.report : undefined
@@ -213,7 +240,9 @@ function Overview({ diff, entries, entry, go, answer, map }: PageProps & { answe
           <ol className="map-cards">
             {entry.children.map((child) => {
               const childEntry = entryAt(entries, child)
-              return childEntry ? <Card key={placeKey(child)} diff={diff} entry={childEntry} go={go} /> : null
+              return childEntry ? (
+                <Card key={placeKey(child)} diff={diff} entry={childEntry} go={go} reviewing={reviewing} />
+              ) : null
             })}
           </ol>
         </section>
@@ -222,7 +251,7 @@ function Overview({ diff, entries, entry, go, answer, map }: PageProps & { answe
   )
 }
 
-function NodePage({ diff, entries, entry, go }: PageProps) {
+function NodePage({ diff, entries, entry, go, reviewing }: PageProps) {
   return (
     <>
       {entry.node ? (
@@ -243,7 +272,9 @@ function NodePage({ diff, entries, entry, go }: PageProps) {
           <ol className="map-cards">
             {entry.children.map((child) => {
               const childEntry = entryAt(entries, child)
-              return childEntry ? <Card key={placeKey(child)} diff={diff} entry={childEntry} go={go} /> : null
+              return childEntry ? (
+                <Card key={placeKey(child)} diff={diff} entry={childEntry} go={go} reviewing={reviewing} />
+              ) : null
             })}
           </ol>
         </section>
@@ -258,19 +289,48 @@ function NodePage({ diff, entries, entry, go }: PageProps) {
 }
 
 /** Level 3: the hunks themselves, under each leaf that holds them, in map order. */
-function Source({ diff, entries, entry }: PageProps) {
+function Source({ diff, entries, entry, reviewing }: PageProps) {
   const parts = leaves(entries, entry.place)
   if (parts.every((part) => part.hunks.length === 0)) return <p className="map-quiet">It covers no hunks.</p>
   return (
     <>
-      {parts.map((part) => (
-        <section key={placeKey(part.place)} className="map-source-part" aria-label={shown(label(part))}>
-          {parts.length > 1 ? <h3>{shown(label(part))}</h3> : null}
-          {filesHolding(diff, part.hunks).map((file) => (
-            <FileView key={file.hunks[0]!.id} file={file} headingLevel={4} />
-          ))}
-        </section>
-      ))}
+      {parts.map((part) => {
+        const calledFor = scrutinyCalledFor(entries, part)
+        return (
+          <section key={placeKey(part.place)} className="map-source-part" aria-label={shown(label(part))}>
+            {parts.length > 1 ? <h3>{shown(label(part))}</h3> : null}
+            {reviewing && part.hunks.length > 0 ? (
+              <p className="accept-bar">
+                <Accepted reviewing={reviewing} hunks={part.hunks} />
+                {(
+                  [
+                    ['Skim', SKIM],
+                    ['Accept', READ],
+                    ['Accept with care', CAREFUL],
+                  ] as const
+                ).map(([name, scrutiny]) => (
+                  <button
+                    key={name}
+                    type="button"
+                    disabled={reviewing.busy}
+                    onClick={() => reviewing.accept(part.hunks, scrutiny)}
+                  >
+                    {name}
+                    {scrutiny === Math.max(READ, calledFor) ? ' all here' : ''}
+                  </button>
+                ))}
+                <button type="button" disabled={reviewing.busy} onClick={() => reviewing.forget(part.hunks)}>
+                  Forget
+                </button>
+                {calledFor > READ ? <span className="map-quiet">This chapter is high risk: it calls for care.</span> : null}
+              </p>
+            ) : null}
+            {filesHolding(diff, part.hunks).map((file) => (
+              <FileView key={file.hunks[0]!.id} file={file} headingLevel={4} reviewing={reviewing} />
+            ))}
+          </section>
+        )
+      })}
     </>
   )
 }
@@ -282,9 +342,11 @@ export interface MapViewProps {
   entries: Entry[]
   position: Position
   go: (to: Position) => void
+  /** Present when the subject has a brain. */
+  reviewing?: Reviewing
 }
 
-export function MapView({ diff, answer, map, entries, position, go }: MapViewProps) {
+export function MapView({ diff, answer, map, entries, position, go, reviewing }: MapViewProps) {
   const entry = entryAt(entries, position.place) ?? entries[0]!
   const level = levelOf(entries, position)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -300,7 +362,7 @@ export function MapView({ diff, answer, map, entries, position, go }: MapViewPro
   }, [key])
 
   const title = entry.depth === 0 ? shown(map.root.title) : shown(label(entry))
-  const props: PageProps = { diff, entries, entry, position, go }
+  const props: PageProps = { diff, entries, entry, position, go, reviewing }
   return (
     <div className="map">
       <nav className="map-levels" aria-label="Zoom level">
@@ -320,7 +382,7 @@ export function MapView({ diff, answer, map, entries, position, go }: MapViewPro
         })}
         <span className="map-keys">
           Keys: <kbd>d</kbd> deeper, <kbd>u</kbd> up, <kbd>n</kbd> next, <kbd>p</kbd> previous, <kbd>0</kbd> to{' '}
-          <kbd>3</kbd> zoom, <kbd>f</kbd> files
+          <kbd>3</kbd> zoom, <kbd>f</kbd> files, <kbd>a</kbd> accept what the source shows
         </span>
       </nav>
 
@@ -337,6 +399,7 @@ export function MapView({ diff, answer, map, entries, position, go }: MapViewPro
                 {item.place.kind === 'unmapped' ? ` (${item.hunks.length})` : ''}
               </button>
               {item.node?.risk ? <Risk node={item.node} /> : null}
+              {item.depth > 0 ? <Accepted reviewing={reviewing} hunks={item.hunks} /> : null}
             </li>
           ))}
         </ol>

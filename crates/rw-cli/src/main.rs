@@ -5,6 +5,7 @@
 
 mod brain;
 mod cli;
+mod comments;
 mod context;
 mod doctor;
 mod error;
@@ -58,6 +59,7 @@ fn run(cli: &Cli) -> Result<ExitCode> {
             }
         }
         Command::Brain(args) => brain::run(directory, &args.command)?,
+        Command::Comments(args) => comments::run(directory, &args.command)?,
         Command::Note(args) => note::run(directory, args)?,
     }
     Ok(ExitCode::SUCCESS)

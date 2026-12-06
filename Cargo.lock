@@ -1136,6 +1136,7 @@ dependencies = [
  "insta",
  "proptest",
  "rw-brain",
+ "rw-comments",
  "rw-core",
  "rw-map",
  "rw-protocol",
@@ -1144,6 +1145,20 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "rw-comments"
+version = "0.1.0-dev"
+dependencies = [
+ "rw-brain",
+ "rw-core",
+ "rw-map",
+ "rw-protocol",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]
@@ -1198,6 +1213,7 @@ dependencies = [
  "http-body-util",
  "rust-embed",
  "rw-brain",
+ "rw-comments",
  "rw-core",
  "rw-map",
  "rw-protocol",

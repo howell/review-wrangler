@@ -314,7 +314,7 @@ fn cite(directory: Option<&Path>, args: &MapCiteArgs) -> Result<()> {
 
 /// Reads `<file>:<line>` or `<file>:<first>-<last>`. The lines come after the
 /// last colon, so a file name may hold one.
-fn parse_citation(text: &str) -> Result<(String, u32, u32)> {
+pub fn parse_citation(text: &str) -> Result<(String, u32, u32)> {
     let usage = || {
         Error::Message(format!(
             "`{text}` is not `<file>:<line>` or `<file>:<first>-<last>`, such as src/main.rs:10-14"
@@ -332,7 +332,7 @@ fn parse_citation(text: &str) -> Result<(String, u32, u32)> {
     }
 }
 
-fn cannot_cite(file: &str, side: Side, first: u32, last: u32, fault: &Fault) -> String {
+pub fn cannot_cite(file: &str, side: Side, first: u32, last: u32, fault: &Fault) -> String {
     let (at, other, flag) = match side {
         Side::Base => ("base", "head", "--side head"),
         Side::Head => ("head", "base", "--side base"),

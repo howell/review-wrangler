@@ -51,6 +51,26 @@ pub const METHOD_BRAIN_ACCEPT: &str = "brain.accept";
 /// Params: [`crate::BrainParams`]. Result: [`crate::BrainStatus`].
 pub const METHOD_BRAIN_FORGET: &str = "brain.forget";
 
+/// `comments.list`: the comments on a subject.
+/// Params: [`SubjectParams`]. Result: [`crate::Comments`].
+pub const METHOD_COMMENTS_LIST: &str = "comments.list";
+
+/// `comments.create`: write a comment about lines of code or a chapter.
+/// Params: [`crate::comment::CommentCreateParams`]. Result: [`crate::Comment`].
+pub const METHOD_COMMENTS_CREATE: &str = "comments.create";
+
+/// `comments.update`: replace a comment's body.
+/// Params: [`crate::comment::CommentTextParams`]. Result: [`crate::Comment`].
+pub const METHOD_COMMENTS_UPDATE: &str = "comments.update";
+
+/// `comments.reply`: answer a comment.
+/// Params: [`crate::comment::CommentTextParams`]. Result: [`crate::Comment`].
+pub const METHOD_COMMENTS_REPLY: &str = "comments.reply";
+
+/// `comments.resolve`: mark a comment as answered, or open it again.
+/// Params: [`crate::comment::CommentResolveParams`]. Result: [`crate::Comment`].
+pub const METHOD_COMMENTS_RESOLVE: &str = "comments.resolve";
+
 /// Standard JSON-RPC 2.0 error codes, and the one RW adds.
 pub mod error_code {
     pub const PARSE_ERROR: i32 = -32700;

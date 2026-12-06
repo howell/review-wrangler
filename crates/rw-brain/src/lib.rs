@@ -18,7 +18,7 @@ use rw_protocol::map::UnknownFields;
 use rw_protocol::{HunkId, Subject};
 
 pub use matching::carried;
-pub use store::{BrainStore, reviewer_name, subject_of};
+pub use store::{BrainStore, reviewer_name, subject_key, subject_of};
 pub use units::{Unit, units_of};
 
 /// How closely something was read (D-20).

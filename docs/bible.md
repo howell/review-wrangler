@@ -321,6 +321,7 @@ The events so far, with later milestones adding theirs:
 | `map.draft` | Every `rw map draft` and `map.putDraft`, stored or refused | The subject, whether the map was valid and stored, its revision ID, its authors, the rule and short name of each problem, and the coverage counts |
 | `review.opened` | `rw review` | The subject, whether its map was written, the starting map or none, and the map's revision ID |
 | `brain.accept`, `brain.forget` | Accepting or forgetting hunks, from the page or `rw brain` | The subject, how many hunks, the scrutiny, and how much of the subject is accepted afterwards |
+| `comment.add`, `comment.reply`, `comment.edit`, `comment.resolve`, `comment.reopen` | Writing or changing a comment, from the page or `rw comments` | The subject, the comment's ID, and whether it is about code, a chapter or a snippet, or is a reply. Never what it says |
 | `note` | `rw note` | The text, and the branch and commit it was written on |
 
 Once a week, a short look at the log picks the next week's top fix. Every bug found after merge that RW should have surfaced becomes an eval case in `evals/` and a regression fixture.
@@ -972,6 +973,17 @@ type Comment = {
 | Resolve | `resolveReviewThread` (GraphQL) | Resolve the discussion |
 | Metadata | Hidden `<!-- rw:v1 {…} -->` in the body | Same |
 
+**Local comments (M1).** Until sinks arrive, a comment lives in the repository and reaches the author's agent as exported markdown.
+
+- **One anchor.** A comment is about lines of code, a chapter or sketch of the map, or a snippet. Lines of code are anchored as a map cites them: the file, the side, the blob and the quoted lines, so the anchor says exactly what was commented on. A reply has no anchor of its own. Comments with several anchors arrive in M2.
+- **It starts out about something that is there.** RW refuses a comment whose anchor does not hold in the revision at hand. A comment on a chapter records the map revision it was written against (D-36).
+- **It is never dropped.** When its lines are no longer that file's lines, or its chapter is no longer in the map, the comment is still listed and exported, and is said to be about an earlier revision. Moving it to where the code went is re-anchoring, which arrives in M2.
+- **States.** A new comment is `pending`: written, and not yet delivered to a sink. Resolving one makes it `resolved`, and it can be opened again. The other states arrive with sinks and re-anchoring.
+- **Where it is kept.** One file to a comment, under the line of work its subject belongs to, the same one brains are kept for. Its ID is `c_` and 16 hex digits. `createdAt` is to the millisecond, so that comments list in the order they were written.
+- **A file whose name is not valid UTF-8** cannot be commented on by its lines yet, since an anchor names its file as text. Its chapter can be.
+- **`rw comments export --format md`** prints the open comments, oldest first, each under a heading that says what it is about, with the quoted lines in a code block, the comment, its replies and its ID. Resolved comments are left out unless `--all` is given.
+
+
 ### Snippets and plugins
 
 **Snippet profile.** A plugin's provider exposes an MCP tool named `rw_snippets`. RW calls it with a review context and gets back snippets in the envelope above, checked against the schemas the plugin publishes. The context holds only the fields the manifest declares, chosen from: subject and forge, branch name, PR title and body, linked references, changed paths, changed symbols, and hunk text. A provider may also expose `rw_claims` to return claims, such as a ticket's acceptance criteria.
@@ -1026,6 +1038,7 @@ The page shows a subject through its map (D-19). Where the reader is has two par
 - **Accepting** is done where the source is shown: at level 3, and in the file view. Each hunk says where it stands and has a button to accept it or forget it, and each place has buttons for all its hunks. `a` accepts everything the source page shows. A hunk is accepted at the scrutiny its place calls for, and at least as read: low risk calls for a skim, medium for a read, high for care, and a sketch with no risk of its own takes its chapter's. Skim, read and care can also be chosen outright.
 - **Progress** is shown in the header as lines accepted of lines changed, counting each hunk with no lines as one, and beside each place in the outline. It counts only source (D-20).
 - **A hunk accepted with less scrutiny than its place calls for** stays accepted and says so. One that is partly accepted, because some of its lines were carried from an earlier revision, says how many.
+- **Comments** are read where they belong: a comment on lines of code under its file, wherever that file's source is shown, and a comment on a chapter on that chapter's page. Each hunk has a button to comment on its changed lines, and each chapter one to comment on the chapter. A thread can be answered and resolved in place. The overview counts the open comments and lists the ones written about an earlier revision. A comment's words are drawn as text.
 
 ### Showing unusual characters
 
@@ -1054,6 +1067,7 @@ JSON-RPC 2.0 over HTTP, with server events over a WebSocket. The WebSocket arriv
 - The methods' params and results are defined in `crates/rw-protocol`. `subject.resolve` and `subject.hunks` take an optional `spec` and `base`; without a `spec` they answer for the subject `rw serve` was started with, resolved afresh on each call.
 - The map methods answer from the same code as `rw map`, so the page and the command line cannot disagree about which map is the map of a change. `map.get` and `map.revisions` take the same params as the subject methods. `map.get` says where the map came from: `written` by a person or an agent, RW's `starting` map, or `none` with the reason, as for the working tree, which is not an error. For a written map it also carries what checking the map against the subject finds now. `map.validate` and `map.putDraft` take a `map` as well, as the JSON document it was written as, and return the same report `rw map validate` prints; `map.putDraft` stores a valid map and is logged as `rw map draft` is. A request body is limited to 2 MiB, so a larger map is handed over with `rw map draft`.
 - `brain.status` takes the same params as the subject methods and answers with how much of the subject the reviewer has accepted, hunk by hunk. `brain.accept` and `brain.forget` take `hunks`, a list of hunk IDs, and `brain.accept` an optional `scrutiny` from 1 to 3. Each answers with the status afterwards. A hunk that is not the subject's is an error, and a subject with no brain, such as the working tree, is one too.
+- `comments.list` takes the same params as the subject methods and answers with the comments on the subject, each with whether what it is about is still there. `comments.create` takes a `body` and an `anchor`; `comments.update` and `comments.reply` take a comment's `id` and a `body`; `comments.resolve` takes an `id`, and `resolved: false` to open it again. Each answers with the comment.
 - The page asks for the diff and for the map separately. It lays a map over a diff only when both name the same two trees, so a branch that moved between the two answers shows as files until the next reload.
 
 | Method | Purpose | Milestone |
@@ -1102,6 +1116,7 @@ Maps need a head that stays put. Every `rw map` command therefore takes a branch
 - **`rw map log`** lists the revisions RW holds for the change: the canonical map's history, newest first, then any other, such as the starting map.
 - **`rw map export`** prints a map as it may leave this machine: the `data` of every snippet marked private is taken out, which leaves its revision ID unchanged.
 - **`rw brain status`** prints how much of the subject you have accepted, hunk by hunk. **`rw brain accept`** and **`rw brain forget`** take hunks by `--hunk <id>`, by `--chapter <id>` for every hunk of a chapter or sketch of the subject's map, by `--unmapped`, or `--all`. `accept` takes `--scrutiny skim`, `read` or `careful`, and reads when it is left out. Reading again more closely raises the scrutiny, and nothing lowers it. Only `forget` removes an acceptance.
+- **`rw comments add`** writes a comment about `--at <file>:<lines>`, with `--side base` for lines as they were before the change, or about `--chapter <id>`. The text is `--body`, or standard input for `--body -`. It prints the new comment's ID. **`rw comments reply`**, **`edit`** and **`resolve`** take a comment's ID; `resolve --reopen` opens it again. **`rw comments list`** and **`rw comments export`** leave out resolved comments unless `--all` is given.
 - **`rw note "<text>"`** adds a note to the local log (see Dogfooding → Measuring it).
 
 `rw review [subject]` is the command for reviewing. It resolves the subject, says which map it has (the revision and its authors, or that RW will show its starting map, or that the working tree has none), starts the server and opens the browser. `--no-open` prints the link without opening one. `rw serve` only serves.
@@ -1115,7 +1130,7 @@ Maps need a head that stays put. Every `rw map` command therefore takes a branch
 | `rw snapshot` | Record the working tree so it can be reviewed before it is committed | M1 |
 | `rw map log \| diff` | List a change's map revisions; show what changed between two maps | M1, M2 |
 | `rw brain status \| accept \| forget` | Inspect and edit a brain | M1, M2 |
-| `rw comments list \| add \| export`, `rw note` | Comments and friction notes | M1 |
+| `rw comments list \| add \| reply \| edit \| resolve \| export`, `rw note` | Comments and friction notes | M1 |
 | `rw mcp` | Serve MCP over stdio | M2 |
 | `rw map push`, `rw post` | Share a draft ref; send comments to a sink | M3 |
 | `rw synth [subject]` | Synthesize a map, with `--budget` | M4 |
@@ -1147,7 +1162,7 @@ Later milestones add keys here: the reviewer's identity (M1) and model settings 
   maps/<base-tree>-<head-tree>/<revision>.json  # every revision of a change's map that RW has stored or shown
   brains/<reviewer>/<subject>.json                # <subject> is pr-<number> or branch-<name>; any byte that is
                                                   # not a letter, a digit, ".", "_" or "-" is written as %xx
-  comments/<subject>/<id>.json
+  comments/<subject>/<id>.json                    # <subject> as for brains: a comment belongs to a line of work
   overlay/<head-sha>/            # tests RW wrote (M5)
   runs/<run-id>/                 # results and coverage (M5)
   cache/graph/<blob-sha>         # tree-sitter facts (M4)

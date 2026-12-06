@@ -301,3 +301,67 @@ test('what is accepted on the page is what rw brain status says, and it is kept'
     await built.remove()
   }
 })
+
+test('a comment written on the page is the comment rw comments export prints', async ({ page }) => {
+  const built = await buildConformance()
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])
+  const serving = await review(built.directory, [SUBJECT])
+  const log = watch(page)
+  try {
+    await page.goto(`${serving.link}`)
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+    await page.goto(`${serving.origin}/#/node/retry-call/source`)
+    await expect(pageHeading(page)).toHaveText('Source of 1.1 The call site')
+
+    // On a hunk: the comment is about its changed line.
+    const fetch = page.getByRole('list', { name: 'Accept hunks of src/fetch.txt' })
+    await fetch.getByRole('button', { name: 'Comment' }).click()
+    await fetch.getByRole('textbox', { name: 'Comment' }).fill('Why three? <b>Make it a setting.</b>')
+    await fetch.getByRole('button', { name: 'Save' }).click()
+    const thread = page.getByRole('list', { name: 'Comments on src/fetch.txt' }).getByRole('listitem')
+    await expect(thread).toContainText('src/fetch.txt:2 at head')
+    await expect(thread.locator('.comment-body')).toHaveText('Why three? <b>Make it a setting.</b>')
+    expect(await page.locator('main b').count(), 'a comment is drawn as text').toBe(0)
+
+    // On a chapter.
+    await page.keyboard.press('u')
+    await page.keyboard.press('u')
+    await expect(pageHeading(page)).toHaveText('1 Retry logic')
+    const chapter = page.getByRole('region', { name: 'Comments on this chapter' })
+    await chapter.getByRole('button', { name: 'Comment on this chapter' }).click()
+    await chapter.getByRole('textbox').fill('Say what happens when every try fails.')
+    await chapter.getByRole('button', { name: 'Save' }).click()
+    await expect(chapter).toContainText('Say what happens when every try fails.')
+
+    // The command line has both, about the same lines and the same chapter.
+    const listed = JSON.parse(await rw(built.directory, ['comments', 'list', SUBJECT, '--json'])) as {
+      comments: { comment: { body: string; anchors: Record<string, unknown>[] }; placed: boolean }[]
+    }
+    expect(listed.comments.map((each) => each.comment.body)).toEqual([
+      'Why three? <b>Make it a setting.</b>',
+      'Say what happens when every try fails.',
+    ])
+    expect(listed.comments[0]!.comment.anchors[0]).toMatchObject({
+      file: 'src/fetch.txt',
+      side: 'head',
+      range: [2, 2],
+      quote: '    let page = retry(3, || get(url))',
+    })
+    expect(listed.comments[1]!.comment.anchors[0]).toMatchObject({ node: 'retry' })
+    const exported = await rw(built.directory, ['comments', 'export', SUBJECT, '--format', 'md'])
+    expect(exported).toContain('## 1. On `src/fetch.txt`, line 2, after the change')
+    expect(exported).toContain('    let page = retry(3, || get(url))')
+    expect(exported).toContain('## 2. On the chapter `retry` of the map')
+
+    // A comment resolved on the command line shows as resolved after a reload.
+    const id = (await rw(built.directory, ['comments', 'list', SUBJECT])).split(/\s+/)[0]!
+    await rw(built.directory, ['comments', 'resolve', id, SUBJECT])
+    await page.goto(`${serving.origin}/#/node/retry-call/source`)
+    await page.reload()
+    await expect(page.getByRole('list', { name: 'Comments on src/fetch.txt' }).getByRole('listitem')).toContainText('resolved')
+    expect(log.problems, 'no errors on the console').toEqual([])
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})

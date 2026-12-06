@@ -22,12 +22,7 @@ impl BrainStore {
     }
 
     fn path(&self, reviewer: &str, subject: &BrainSubject) -> PathBuf {
-        let name = match (&subject.pr, &subject.branch) {
-            (Some(number), _) => format!("pr-{number}"),
-            (None, Some(branch)) => format!("branch-{}", file_name(branch)),
-            (None, None) => "subject".to_owned(),
-        };
-        self.root.join(file_name(reviewer)).join(format!("{name}.json"))
+        self.root.join(file_name(reviewer)).join(format!("{}.json", subject_key(subject)))
     }
 
     /// The reviewer's brain for a subject. One that was never stored is empty.
@@ -81,9 +76,19 @@ impl BrainStore {
     }
 }
 
+/// A line of work as one file or directory name: `pr-<number>`, or
+/// `branch-<name>`. Brains and comments are both kept under it.
+pub fn subject_key(subject: &BrainSubject) -> String {
+    match (&subject.pr, &subject.branch) {
+        (Some(number), _) => format!("pr-{number}"),
+        (None, Some(branch)) => format!("branch-{}", file_name(branch)),
+        (None, None) => "subject".to_owned(),
+    }
+}
+
 /// A name as a file name: letters, digits, `.`, `_` and `-` as they are, and
 /// every other byte as `%xx`. A branch such as `fix/login` is one file.
-fn file_name(name: &str) -> String {
+pub fn file_name(name: &str) -> String {
     let mut out = String::new();
     for byte in name.bytes() {
         if byte.is_ascii_alphanumeric()

@@ -1,0 +1,38 @@
+---
+source: crates/rw-cli/tests/comments.rs
+expression: "stable(&ok(rw(repo).args([\"comments\", \"export\", SUBJECT, \"--format\", \"md\"])),\n&order)"
+---
+# Review comments on spec-head (4b2939f) against its merge base 8d918a6
+
+3 comments to answer. Each says what it is about; the quoted lines are the code as it was when the comment was written.
+
+## 1. On `src/fetch.txt`, line 2, after the change
+
+```
+    let page = retry(3, || get(url))
+```
+
+**Ada:** Why three? Make it a setting.
+
+**Ada** replied: Agreed.
+Moving it to `limits`.
+
+(comment `<comment 1>`)
+
+## 2. On `docs/old.md`, lines 1 to 3, before the change
+
+```
+# Old notes
+
+No longer true.
+```
+
+**Ada:** Were these notes moved somewhere?
+
+(comment `<comment 3>`)
+
+## 3. On the chapter `retry` of the map
+
+**Ada:** Say what happens when every try fails.
+
+(comment `<comment 4>`)

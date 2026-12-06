@@ -911,6 +911,55 @@ async fn comments_are_written_answered_and_resolved_through_the_server() {
     assert!(listed.iter().all(|placed| placed["placed"] == true));
 }
 
+/// A map is as deep as its change needs (D-19), and a comment may be about a
+/// chapter or a snippet at any level of it. The map here has chapters and
+/// snippets, so a wrong ID is one among right ones.
+#[tokio::test]
+async fn a_comment_is_about_a_chapter_or_a_snippet_at_any_level_and_none_the_map_lacks() {
+    let harness = Harness::conformance();
+    let cookie = harness.sign_in().await;
+    let path = support::spec_dir().join("conformance/maps/deep.json");
+    let deep: Value =
+        serde_json::from_str(&std::fs::read_to_string(path).expect("the map")).expect("JSON");
+    let stored = harness.result(&cookie, "map.putDraft", json!({ "map": deep })).await;
+    let revision = stored["revision"].clone();
+
+    // A chapter at level 3, and a snippet in it.
+    let on_chapter = harness
+        .result(
+            &cookie,
+            "comments.create",
+            json!({ "body": "Does it ever give up?", "anchor": { "node": "call-helper" } }),
+        )
+        .await;
+    assert_eq!(on_chapter["anchors"], json!([{ "node": "call-helper", "map": revision }]));
+    let on_snippet = harness
+        .result(
+            &cookie,
+            "comments.create",
+            json!({ "body": "Three in all, or three more?", "anchor": { "snippet": "example-request" } }),
+        )
+        .await;
+    assert_eq!(on_snippet["anchors"], json!([{ "snippet": "example-request" }]));
+
+    for (anchor, said) in [
+        (json!({ "node": "no-such-chapter" }), "has no chapter with the id `no-such-chapter`"),
+        (json!({ "snippet": "no-such-snippet" }), "has no snippet with the id `no-such-snippet`"),
+        // The overview is not a chapter.
+        (json!({ "node": "root" }), "has no chapter with the id `root`"),
+    ] {
+        let response = harness
+            .rpc(&cookie, call(1, "comments.create", json!({ "body": "x", "anchor": anchor })))
+            .await
+            .json();
+        assert_eq!(response["error"]["code"], -32000, "{anchor}: {response}");
+        let message = response["error"]["message"].as_str().expect("a message");
+        assert!(message.contains(said), "{anchor}: {message}");
+    }
+    let listed = harness.result(&cookie, "comments.list", json!({})).await;
+    assert_eq!(listed["comments"].as_array().expect("a list").len(), 2);
+}
+
 #[tokio::test]
 async fn a_comment_must_be_about_something_that_is_there() {
     let harness = Harness::conformance();

@@ -145,6 +145,28 @@
                 "body": [
                   {
                     "prose": "The request is made through `retry`, three times at most [[c1]]."
+                  },
+                  {
+                    "snippet": {
+                      "id": "example-request",
+                      "kind": "rw/example",
+                      "kindVersion": 1,
+                      "provider": "rw",
+                      "anchors": [
+                        {
+                          "node": "call-request"
+                        }
+                      ],
+                      "data": {
+                        "language": "text",
+                        "text": "fetch(\"https://example.com\")"
+                      },
+                      "fallback": {
+                        "text": "Example: the request is made three times at most before fetch gives up."
+                      },
+                      "trust": "illustrative",
+                      "visibility": "shareable"
+                    }
                   }
                 ],
                 "cites": [

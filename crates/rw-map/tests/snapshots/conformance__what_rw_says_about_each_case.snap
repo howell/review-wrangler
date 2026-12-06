@@ -34,11 +34,14 @@ valid
 warning (covers-nothing), at /root/children/0/children/1/covers
   the chapter `The limit` covers no hunks
 
-## long-prose-at-level-two
+## prose-of-121-words-at-level-two
 warning (chapter-long), at /root/children/0/children/1/body
-  this chapter is at level 2 and has 128 words of prose; a chapter at level 2 or deeper reads best under about 120
+  this chapter is at level 2 and has 121 words of prose; a chapter at level 2 or deeper reads best under about 120
 
-## long-prose-at-level-one
+## prose-of-120-words-at-level-two
+valid
+
+## prose-of-121-words-at-level-one
 valid
 
 ## only-chapter-under-a-chapter

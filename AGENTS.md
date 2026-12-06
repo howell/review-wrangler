@@ -28,6 +28,7 @@ When the Bible is ambiguous, pick the simplest reading that keeps later mileston
 | `web/` | React app, embedded in the binary at build time |
 | `fixtures/` | Scripts that build small git repositories, and their golden hunks |
 | `spec/` | The published map schema, and the map conformance suite |
+| `skills/` | Skills for coding agents. `rw-draft-map` teaches one to write a map |
 | `vendor/imara-diff` | RW's own copy of the diff library. Not to be edited (D-12) |
 
 The full table, including crates that arrive in later milestones, is in the Bible under Specifications → Repository layout.
@@ -83,6 +84,17 @@ The Bible's "Testing RW itself" says how RW is tested. In short: correctness res
 - Every change reaches `main` through a pull request whose checks pass, edits to the Bible included (D-37). Never commit to `main` or push to it.
 - Don't push, create remotes or change GitHub settings without asking the maintainer.
 
-## Draft maps (from milestone M1)
+## Draft maps
 
-From gate D1, every change made by an agent needs a draft map, written with the skill in `skills/rw-draft-map/` committed on a branch, and reviewed in RW before it is merged. Neither exists yet: M0 and the first half of M1 are reviewed the ordinary way. This section will be filled in when the skill lands.
+Every change an agent makes here comes with a draft map, and the maintainer reviews it in RW before it is merged (gate D1). A person may write or edit a map too (D-35).
+
+1. **Commit the change on a branch.** A map needs a head that stays put.
+2. **Write the map** by following [`skills/rw-draft-map/SKILL.md`](skills/rw-draft-map/SKILL.md). It says how to group hunks, cite code and fix what validation reports.
+3. **Check with `rw map validate`** as often as you need. It stores nothing.
+4. **Store it with `rw map draft`, once**, when `validate` passes. Every `rw map draft` is counted: the gate asks that a draft pass after no more than two retries, with no hand edits.
+5. **Say how to open it:** `rw review <branch>`.
+6. **When comments come back** as markdown from `rw comments export`, fix the code or the map, and say what you did about each comment by its ID. New commits need a new map, which reuses the chapters that still hold.
+
+Which `rw` to use: the one built from `main` and installed with `mise run install`, so that a broken branch cannot hide its own bugs. Use the branch's own build only for a command `main` does not have yet, and say so.
+
+The counts come from RW's local log, which the maintainer keeps on in their own settings. Don't turn it on or off yourself. `node scripts/gate-d1.mjs` prints where the gate stands.

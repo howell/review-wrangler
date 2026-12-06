@@ -12,11 +12,14 @@
 //! - A number: a pull request, fetched read-only from `refs/pull/<n>/head`
 //!   together with the branch it targets. A number that is also the name of
 //!   a branch or tag is refused: `--pr` and `--rev` say which is meant.
+//! - `snapshot:<n>`: the working tree as `rw snapshot` recorded it, against
+//!   the HEAD it was taken from.
 
 use rw_protocol::{Revision, RevisionKind, Subject, SubjectKind, SubjectSpec};
 
 use crate::error::{Error, Result};
 use crate::git::Git;
+use crate::snapshot;
 
 /// Settings that steer resolution. They come from flags and config (D-10).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +76,15 @@ pub fn parse_subject_or_revision(
                 return invalid(format!(
                     "`{argument}` is a URL; pull request URLs arrive with GitHub support. Use --pr <number> for now"
                 ));
+            }
+            // A branch name cannot hold a colon, so this is never one.
+            if let Some(number) = argument.strip_prefix("snapshot:") {
+                return match number.parse() {
+                    Ok(number) => Ok(SubjectSpec::Snapshot { number }),
+                    Err(_) => invalid(format!(
+                        "`{argument}` is not a snapshot. `rw snapshot` prints a snapshot's name, such as snapshot:3"
+                    )),
+                };
             }
             if argument.bytes().all(|byte| byte.is_ascii_digit()) {
                 return match argument.parse() {
@@ -136,7 +148,47 @@ pub fn resolve(git: &Git, spec: &SubjectSpec, options: &ResolveOptions) -> Resul
                 base,
                 head: tree_revision(snapshot.tree),
                 pr: None,
+                snapshot: None,
                 notes: snapshot.notes,
+            })
+        }
+
+        SubjectSpec::Snapshot { number } => {
+            if let Some(base) = &options.base {
+                return Err(Error::InvalidSubject(format!(
+                    "a snapshot is always compared against the HEAD it was taken from, so --base {base} does not apply"
+                )));
+            }
+            let commit = git
+                .commit(&snapshot::ref_of(*number))?
+                .ok_or(Error::NoSuchSnapshot { number: *number })?;
+            let base = match git.parents_of(&commit)?.into_iter().next() {
+                Some(parent) => commit_revision(git, parent, None)?,
+                // Taken in a repository with no commits: everything is new.
+                None => tree_revision(git.empty_tree()?),
+            };
+            let head = commit_revision(git, commit, Some(snapshot::name(*number)))?;
+
+            let mut notes = snapshot::notes_of(git, &head.id)?;
+            // A snapshot does not follow later edits. Say when there are some,
+            // so that nobody takes it for the working tree as it is now. If
+            // the working tree cannot be read just now, the snapshot is still
+            // what it was, and there is nothing to add.
+            if git.work_tree().is_some()
+                && let Ok(now) = git.snapshot_work_tree()
+                && now.tree != head.tree
+            {
+                notes.push(format!(
+                    "The working tree has changed since snapshot {number} was taken. This is the snapshot, not the working tree as it is now. `rw snapshot` records it again."
+                ));
+            }
+            Ok(Subject {
+                kind: SubjectKind::Snapshot,
+                base,
+                head,
+                pr: None,
+                snapshot: Some(*number),
+                notes,
             })
         }
 
@@ -152,6 +204,7 @@ pub fn resolve(git: &Git, spec: &SubjectSpec, options: &ResolveOptions) -> Resul
                 base: commit_revision(git, base, None)?,
                 head: commit_revision(git, head, Some(name.clone()))?,
                 pr: None,
+                snapshot: None,
                 notes: note.into_iter().collect(),
             })
         }
@@ -170,6 +223,7 @@ pub fn resolve(git: &Git, spec: &SubjectSpec, options: &ResolveOptions) -> Resul
                 base: commit_revision(git, merge, None)?,
                 head: commit_revision(git, end, Some(head.clone()))?,
                 pr: None,
+                snapshot: None,
                 notes: Vec::new(),
             })
         }
@@ -209,6 +263,7 @@ pub fn resolve(git: &Git, spec: &SubjectSpec, options: &ResolveOptions) -> Resul
                 base: commit_revision(git, base, None)?,
                 head: commit_revision(git, head, Some(name))?,
                 pr: Some(*number),
+                snapshot: None,
                 notes: Vec::new(),
             })
         }
@@ -374,6 +429,20 @@ mod tests {
         assert_eq!(named("feature"), SubjectSpec::Branch { name: "feature".into() });
         // It names one revision: dots are part of the name, not a range.
         assert_eq!(named("v1.0..v1.1"), SubjectSpec::Branch { name: "v1.0..v1.1".into() });
+    }
+
+    #[test]
+    fn a_snapshot_is_named_as_rw_snapshot_prints_it() {
+        assert_eq!(parsed("snapshot:3"), SubjectSpec::Snapshot { number: 3 });
+        let message = |argument: &str| {
+            parse_subject(Some(argument), None).expect_err("not a snapshot").to_string()
+        };
+        assert!(message("snapshot:").contains("snapshot:3"));
+        assert!(message("snapshot:three").contains("is not a snapshot"));
+        assert!(message("snapshot:1..2").contains("is not a snapshot"));
+        // Named outright with --rev, it is a revision like any other name.
+        let named = parse_subject_or_revision(None, None, Some("snapshot")).expect("valid");
+        assert_eq!(named, SubjectSpec::Branch { name: "snapshot".into() });
     }
 
     #[test]

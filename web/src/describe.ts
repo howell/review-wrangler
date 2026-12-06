@@ -17,6 +17,10 @@ export function describeSubject(subject: Subject): string {
       return `${headName} (${short(head.id)}) against its merge base ${short(base.id)}`
     case 'pr':
       return `Pull request ${subject.pr ?? '?'} (${short(head.id)}) against its merge base ${short(base.id)}`
+    case 'snapshot':
+      return base.kind === 'commit'
+        ? `Snapshot ${subject.snapshot ?? '?'} of the working tree (${short(head.id)}) against the HEAD it was taken from (${short(base.id)})`
+        : `Snapshot ${subject.snapshot ?? '?'} of the working tree (${short(head.id)}), taken before the first commit`
   }
 }
 

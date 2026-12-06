@@ -16,6 +16,7 @@ What works today:
 | `rw hunks [subject]` | Lists the subject's hunks and their IDs. `--json` prints them without their lines. |
 | `rw serve [subject]` | Starts a server on 127.0.0.1 and prints a one-time link that shows the diff in your browser. |
 | `rw doctor` | Checks the setup `rw` depends on. `--bundle <file>` writes the report to a file; nothing is sent anywhere. |
+| `rw snapshot` | Records the working tree as a commit under `refs/rw/`, without touching your index, HEAD or branches, and prints its name. A map needs a head that stays put, so this is how uncommitted work gets one. |
 | `rw map init <subject>` | Writes the starting map of a change: valid, with every hunk listed as unmapped, for a person or an agent to edit. |
 | `rw map validate <subject> --from <file>` | Checks a map against the change: its format, that every hunk is placed exactly once, and that every citation quotes the file as it is. `--json` prints the report for a program. |
 | `rw map cite --subject <subject> <file>:<lines>` | Prints a citation of those lines, with the blob ID and the quote filled in. |
@@ -32,6 +33,7 @@ A subject is what you are reviewing:
 | `main..feature` | `feature` against its merge base with `main` |
 | `feature` | That branch against its merge base with the default branch |
 | `42` or `--pr 42` | Pull request 42, fetched read-only from the remote |
+| `snapshot:3` | The working tree as `rw snapshot` recorded it, against the HEAD it was taken from |
 
 `--base <rev>` compares against another branch instead of the default one.
 

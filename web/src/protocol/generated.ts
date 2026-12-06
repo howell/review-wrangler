@@ -140,7 +140,7 @@ export type RevisionKind = 'commit' | 'tree'
 /**
  * Which form of subject this is.
  */
-export type SubjectKind = 'worktree' | 'branch' | 'range' | 'pr'
+export type SubjectKind = 'worktree' | 'branch' | 'range' | 'pr' | 'snapshot'
 /**
  * A request ID, echoed in the response.
  */
@@ -174,6 +174,13 @@ export type SubjectSpec =
       kind: 'pr'
       /**
        * The pull request number.
+       */
+      number: number
+    }
+  | {
+      kind: 'snapshot'
+      /**
+       * The snapshot's number, as `rw snapshot` printed it.
        */
       number: number
     }
@@ -584,6 +591,10 @@ export interface Subject {
    * The pull request number, when the subject is one.
    */
   pr?: number | null
+  /**
+   * The snapshot's number, when the subject is one.
+   */
+  snapshot?: number | null
 }
 /**
  * One side of a subject.

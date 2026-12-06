@@ -7,6 +7,7 @@ pub mod diff;
 pub mod error;
 pub mod git;
 pub mod log;
+pub mod snapshot;
 pub mod subject;
 pub mod time;
 

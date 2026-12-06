@@ -52,7 +52,7 @@ These terms have one meaning throughout RW's code, docs and UI.
 
 | Term | Meaning |
 | --- | --- |
-| Subject | What is being reviewed: a PR or MR, a branch against its base, a commit range, or the working tree against HEAD. |
+| Subject | What is being reviewed: a PR or MR, a branch against its base, a commit range, the working tree against HEAD, or a snapshot of the working tree. |
 | Base / head | The two revisions a subject compares. For a PR, base is the merge base with the target branch, not the target's tip. |
 | Hunk | A block of changed lines in one file, merged with any other block within 6 unchanged lines of it, as produced by RW's pinned diff settings. A file change with no changed lines, such as a pure rename, has one hunk with no lines. A change of file mode is a hunk of its own. |
 | Hunk ID | A content hash that names a hunk. The same change gives the same ID on any machine, so maps and ledgers can refer to it. |
@@ -1042,7 +1042,16 @@ Subjects, as every command that takes one reads them:
 - **A number that is also a name.** A bare number means a pull request. When a branch or a tag has exactly that name, RW stops and names both spellings: `--pr N` for the pull request, `--rev <name>` for the branch or tag. It never picks one silently.
 - **`--rev <name>`** names a branch or any other revision outright, and reviews it as a branch name is reviewed. It is the way to name one made only of digits, including a short commit ID.
 - **`--base <rev>`** compares a branch or PR against another branch instead of the default one. The base is the merge base with it.
-- **A snapshot** (from M1), named as `rw snapshot` printed it: the working tree as it was then, against the HEAD it was taken from.
+- **A snapshot** (from M1), named as `rw snapshot` printed it, such as `snapshot:3`: the working tree as it was then, against the HEAD it was taken from. A branch name cannot hold a colon, so the name is never a branch. `--base` does not apply to it.
+
+**Snapshots.** `rw snapshot` records the working tree as a commit under `refs/rw/snapshots/<n>` and prints its name. The index, HEAD, the user's branches and the working tree are untouched.
+
+- **What it holds** is what the working-tree subject shows: tracked files as they are on disk, plus untracked files that are not ignored. Its parent is the HEAD it was taken from, and that is its base; in a repository with no commits it has no parent, and the base is the empty tree.
+- **The commit is RW's own.** It carries RW's name and no signature, so taking one never depends on the user's git identity or key.
+- **Numbers** count up from 1 and are never reused. Taking a snapshot twice with nothing changed gives the same one: when the newest snapshot already holds this working tree on this HEAD, RW names it and makes nothing new.
+- **It does not follow later edits.** When the working tree differs from the snapshot, the subject carries a note saying so, which every surface shows. The snapshot stays what it was.
+- **What could not be recorded**, such as a directory holding a repository with no commits, is written into the snapshot's commit message and shown as a note whenever the snapshot is.
+- **A map written for a snapshot** is filed under its two trees (D-18). When the same work is committed on the same HEAD, the commit has the same trees, and the map is already its map.
 
 Maps need a head that stays put. Every `rw map` command therefore takes a branch, a range, a pull request or a snapshot, and given the working tree it stops and says so.
 
@@ -1170,7 +1179,7 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 - A file whose mode changes has exactly one hunk that says so, with both modes, after its other hunks. No other file has one.
 - The page shows each line of each hunk once, in order, with the line numbers the JSON gives.
 - The CLI's text output never passes a control character from a file or a file name through to the terminal.
-- No `rw` command that reads a repository changes its index, refs, config or working tree.
+- No `rw` command that reads a repository changes its index, refs, config or working tree. `rw snapshot` adds one ref under `refs/rw/` and changes nothing else.
 
 **Brains and maps:**
 

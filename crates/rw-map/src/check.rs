@@ -14,12 +14,14 @@ use crate::trees::{Fault, Trees, locate, quote_of};
 /// Refuses a subject that cannot have a map.
 ///
 /// A map, an acceptance and a comment each need a head that stays put, so
-/// they work on commits. The plain working-tree subject changes under them
-/// and keeps its diff with no map.
+/// they work on commits and on snapshots. The plain working-tree subject
+/// changes under them and keeps its diff with no map.
 pub fn require_fixed_head(subject: &Subject) -> Result<()> {
     match subject.kind {
         SubjectKind::Worktree => Err(Error::WorkTreeHasNoMap),
-        SubjectKind::Branch | SubjectKind::Range | SubjectKind::Pr => Ok(()),
+        SubjectKind::Branch | SubjectKind::Range | SubjectKind::Pr | SubjectKind::Snapshot => {
+            Ok(())
+        }
     }
 }
 

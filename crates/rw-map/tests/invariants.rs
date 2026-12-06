@@ -50,6 +50,7 @@ impl Generated {
             base: revision("base"),
             head: revision("head"),
             pr: None,
+            snapshot: None,
             notes: Vec::new(),
         };
         Self { base, head, subject, files }

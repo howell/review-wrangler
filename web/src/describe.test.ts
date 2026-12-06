@@ -20,6 +20,18 @@ test('describes each kind of subject', () => {
 
   const pr: Subject = { kind: 'pr', pr: 7, base: commit('3bea1cb0000'), head: commit('87073e00000', 'refs/rw/pr/7/head') }
   expect(describeSubject(pr)).toBe('Pull request 7 (87073e0) against its merge base 3bea1cb')
+
+  const snapshot: Subject = {
+    kind: 'snapshot',
+    snapshot: 3,
+    base: commit('4cca5290000'),
+    head: commit('9d1e2f30000', 'snapshot:3'),
+  }
+  expect(describeSubject(snapshot)).toBe(
+    'Snapshot 3 of the working tree (9d1e2f3) against the HEAD it was taken from (4cca529)',
+  )
+  const first: Subject = { ...snapshot, base: { id: '4b825dc', kind: 'tree', tree: '4b825dc' } }
+  expect(describeSubject(first)).toBe('Snapshot 3 of the working tree (9d1e2f3), taken before the first commit')
 })
 
 test('says why a file has no lines to show', () => {

@@ -340,6 +340,89 @@ const STATES: &[State] = &[
         subject: &["7"],
         expect: Expect::Paths(&["app.txt"]),
     },
+    State {
+        name: "a snapshot of a working tree with edited, new and ignored files",
+        fixture: None,
+        arrange: |repo| {
+            write(repo, ".gitignore", "*.log\n");
+            write(repo, "src/s.txt", "s, edited\n");
+            write(repo, "new.txt", "new\n");
+            write(repo, "build.log", "ignored\n");
+            snapshot(repo);
+            true
+        },
+        subject: &["snapshot:1"],
+        // What `git add --all` would stage: the ignored file is not part of it.
+        expect: Expect::Paths(&[".gitignore", "new.txt", "src/s.txt"]),
+    },
+    State {
+        name: "a snapshot, after the working tree has moved on",
+        fixture: None,
+        arrange: |repo| {
+            write(repo, "src/s.txt", "s, as recorded\n");
+            snapshot(repo);
+            write(repo, "src/s.txt", "s, edited again\n");
+            write(repo, "later.txt", "written after the snapshot\n");
+            true
+        },
+        subject: &["snapshot:1"],
+        // The snapshot stays what it was, and RW says the tree has changed.
+        expect: Expect::PathsAndNote(
+            &["src/s.txt"],
+            "The working tree has changed since snapshot 1 was taken",
+        ),
+    },
+    State {
+        name: "a snapshot, after its work was committed and the branch moved on",
+        fixture: None,
+        arrange: |repo| {
+            write(repo, "src/s.txt", "s, edited\n");
+            snapshot(repo);
+            git(repo, &["add", "--all"]);
+            git(repo, &["commit", "--quiet", "-m", "the work"]);
+            write(repo, "docs/d.txt", "d, edited later\n");
+            git(repo, &["add", "--all"]);
+            git(repo, &["commit", "--quiet", "-m", "more work"]);
+            true
+        },
+        subject: &["snapshot:1"],
+        // Still against the HEAD it was taken from, not today's.
+        expect: Expect::PathsAndNote(&["src/s.txt"], "has changed since snapshot 1"),
+    },
+    State {
+        name: "the second of two snapshots",
+        fixture: None,
+        arrange: |repo| {
+            write(repo, "src/s.txt", "s, first\n");
+            snapshot(repo);
+            write(repo, "docs/d.txt", "d, second\n");
+            snapshot(repo);
+            true
+        },
+        subject: &["snapshot:2"],
+        expect: Expect::Paths(&["docs/d.txt", "src/s.txt"]),
+    },
+    State {
+        name: "a snapshot that was never taken",
+        fixture: None,
+        arrange: |repo| {
+            write(repo, "src/s.txt", "s, edited\n");
+            true
+        },
+        subject: &["snapshot:9"],
+        expect: Expect::Fails("there is no snapshot 9"),
+    },
+    State {
+        name: "a snapshot, with --base",
+        fixture: None,
+        arrange: |repo| {
+            write(repo, "src/s.txt", "s, edited\n");
+            snapshot(repo);
+            true
+        },
+        subject: &["snapshot:1", "--base", "main"],
+        expect: Expect::Fails("a snapshot is always compared against the HEAD it was taken from"),
+    },
 ];
 
 #[test]
@@ -519,6 +602,16 @@ fn base(repo: &Path) {
     write(repo, "docs/d.txt", "d\n");
     git(repo, &["add", "--all"]);
     git(repo, &["commit", "--quiet", "-m", "base"]);
+}
+
+/// Runs `rw snapshot`, which must succeed.
+fn snapshot(repo: &Path) {
+    let output = rw(repo).arg("snapshot").output().expect("rw runs");
+    assert!(
+        output.status.success(),
+        "rw snapshot failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 }
 
 fn write(repo: &Path, path: &str, content: &str) {

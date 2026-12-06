@@ -221,6 +221,31 @@ kbd {
   font-size: 0.8rem;
 }
 
+.map-trail ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.map-trail li + li::before {
+  content: '›';
+  margin: 0 0.4rem;
+}
+
+.map-trail button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
 .map-outline {
   grid-area: outline;
   align-self: start;
@@ -232,12 +257,15 @@ kbd {
   list-style: none;
 }
 
+/* A row is its title, and beneath it the place's risk and what is accepted of
+   it. The labels do not wrap, so on one line with the title they took most of
+   the outline's width and left a long title a few letters to a line. */
 .map-outline li {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.15rem;
+  gap: 0 0.5rem;
+  margin-bottom: 0.35rem;
 }
 
 .map-outline li.depth-2 {
@@ -246,12 +274,18 @@ kbd {
 }
 
 .map-outline button {
-  flex: 1;
+  /* The whole width of the row, whatever comes after it. */
+  flex: 1 1 100%;
   padding: 0.3rem 0.5rem;
   border-color: transparent;
   background: none;
   text-align: left;
   overflow-wrap: anywhere;
+}
+
+/* Under the title's first letter: the button's padding and its border. */
+.map-outline button + * {
+  margin-left: calc(0.5rem + 1px);
 }
 
 .map-outline button[aria-current='true'] {
@@ -390,9 +424,12 @@ kbd {
   white-space: pre-wrap;
 }
 
+/* As many cards side by side as fit at 26rem each, so that a summary has
+   about fifty letters to a line or more. Where the page is narrower than
+   that, a card has the page's width and no more. */
 .map-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(26rem, 100%), 1fr));
   gap: 0.75rem;
   margin: 0;
   padding: 0;

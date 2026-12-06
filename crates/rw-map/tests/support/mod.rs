@@ -299,6 +299,25 @@ pub struct SecondOpinion {
 /// Asks the second implementation, which shares no code with RW, for the
 /// canonical JSON and the revision ID of each value.
 pub fn second_opinions(values: &[Value]) -> Vec<SecondOpinion> {
+    second_opinions_of(serde_json::to_vec(values).expect("JSON values serialize"))
+}
+
+/// The same, of JSON documents as they are written. The second
+/// implementation then reads each number itself, where a value RW already
+/// holds would hand it RW's reading of the number.
+pub fn second_opinions_of_texts(texts: &[Vec<u8>]) -> Vec<SecondOpinion> {
+    let mut input = vec![b'['];
+    for (index, text) in texts.iter().enumerate() {
+        if index > 0 {
+            input.push(b',');
+        }
+        input.extend_from_slice(text);
+    }
+    input.push(b']');
+    second_opinions_of(input)
+}
+
+fn second_opinions_of(input: Vec<u8>) -> Vec<SecondOpinion> {
     let script = spec_dir().join("../scripts/map-revision.mjs");
     let mut child = Command::new("node")
         .arg(&script)
@@ -309,7 +328,6 @@ pub fn second_opinions(values: &[Value]) -> Vec<SecondOpinion> {
         .unwrap_or_else(|error| {
             panic!("cannot run node (it is pinned in mise.toml; run tests through `mise run test`): {error}")
         });
-    let input = serde_json::to_vec(values).expect("JSON values serialize");
     let mut stdin = child.stdin.take().expect("stdin was piped");
     // Node reads while this writes, so a large input cannot fill the pipe.
     let writer = std::thread::spawn(move || stdin.write_all(&input));

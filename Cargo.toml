@@ -42,7 +42,12 @@ ryu-js = "1.0.4"
 sha2 = "0.11.3"
 schemars = "1.2.3"
 serde = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+# `float_roundtrip`: a number is read as the double nearest to what is
+# written, which is how ECMAScript reads it. A map's revision ID depends on it
+# (Specifications → Map format v0, "Revision IDs"). Without the feature
+# serde_json reads some numbers one step off, and a test-only dependency used
+# to turn it on for test builds alone, so the tests could not see that.
+serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 serde_path_to_error = "0.1.20"
 tempfile = "3.27.0"
 thiserror = "2.0.21"

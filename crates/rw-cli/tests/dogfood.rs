@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
-use support::{build_conformance, spec_dir};
+use support::{build_conformance, git, spec_dir};
 
 const SUBJECT: &str = "spec-base..spec-head";
 
@@ -158,10 +158,47 @@ fn the_skills_steps_give_a_map_that_passes_first_time() {
     assert!(stored.contains("Coverage: 11 hunks, 11 in chapters, 0 unmapped"), "{stored}");
 }
 
+/// Runs the gate script on a log and returns what it prints.
+fn gate_of(log: &Path) -> String {
+    let script = repository_root().join("scripts/gate-d1.mjs");
+    ok(Command::new("node").arg(script).arg(log))
+}
+
 /// Runs the gate script on a repository's log and returns what it prints.
 fn gate(repo: &Path) -> String {
-    let script = repository_root().join("scripts/gate-d1.mjs");
-    ok(Command::new("node").arg(script).arg(repo.join(".git/rw/log.jsonl")))
+    gate_of(&repo.join(".git/rw/log.jsonl"))
+}
+
+/// Starts `rw review` on a subject and stops it once it has said where it
+/// listens. By then it has logged that the review was opened.
+fn open_review(repo: &Path, subject: &str) {
+    let mut review = rw(repo)
+        .args(["review", "--no-open", subject])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("rw starts");
+    let mut link = String::new();
+    BufReader::new(review.stdout.take().expect("piped"))
+        .read_line(&mut link)
+        .expect("rw prints its link");
+    let _ = review.kill();
+    let _ = review.wait();
+}
+
+/// The starting map of a subject with an agent named as its author, which is
+/// the least an agent can hand to `rw map draft` and have stored.
+fn starting_map_by_an_agent(repo: &Path, subject: &str, name: &str) -> (PathBuf, Value) {
+    let file = repo.parent().expect("a parent").join(name);
+    ok(rw(repo).args(["map", "init", subject, "--output"]).arg(&file));
+    let mut map: Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).expect("the map")).expect("JSON");
+    map["provenance"]["authors"]
+        .as_array_mut()
+        .expect("a list")
+        .push(json!({ "kind": "agent", "model": "example-model", "name": "example-agent" }));
+    std::fs::write(&file, map.to_string()).expect("writable");
+    (file, map)
 }
 
 /// One change taken through the D1 loop: a draft that fails, a draft that
@@ -204,18 +241,7 @@ fn the_gate_script_counts_drafts_and_reviews_from_the_log() {
     assert!(said.contains("draft passed within 2 retries, no hand edits: 1"), "{said}");
 
     // The review: opened, then everything accepted.
-    let mut review = rw(repo)
-        .args(["review", "--no-open", SUBJECT])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("rw starts");
-    let mut link = String::new();
-    BufReader::new(review.stdout.take().expect("piped"))
-        .read_line(&mut link)
-        .expect("rw prints its link");
-    let _ = review.kill();
-    let _ = review.wait();
+    open_review(repo, SUBJECT);
     ok(rw(repo).args(["brain", "accept", SUBJECT, "--all"]));
     ok(rw(repo).args(["note", "the report did not name the file"]));
 
@@ -237,6 +263,90 @@ fn the_gate_script_counts_drafts_and_reviews_from_the_log() {
     let said = gate(repo);
     assert!(said.contains("draft passed after 1 retry, edited by hand"), "{said}");
     assert!(said.contains("draft passed within 2 retries, no hand edits: 0"), "{said}");
+}
+
+/// A branch that is drafted again after more commits, or folded into
+/// another, leaves a draft behind that nobody was asked to review as it
+/// stood. The script lists it and does not count it. A change stacked on
+/// another, and a change somebody opened, are counted as before.
+#[test]
+fn the_gate_script_leaves_out_a_draft_replaced_before_anyone_opened_it() {
+    let built = build_conformance();
+    let repo = &built.root;
+    let scratch = repo.parent().expect("a parent");
+
+    // The first change: a draft that is refused, since it accounts for no
+    // hunk, and then one that is stored. Nobody opens it.
+    let (first, map) = starting_map_by_an_agent(repo, SUBJECT, "first.json");
+    let mut broken = map;
+    broken["unmapped"] = json!([]);
+    let bad = scratch.join("bad.json");
+    std::fs::write(&bad, broken.to_string()).expect("writable");
+    assert!(
+        !rw(repo)
+            .args(["map", "draft", SUBJECT, "--from"])
+            .arg(&bad)
+            .output()
+            .expect("rw runs")
+            .status
+            .success()
+    );
+    ok(rw(repo).args(["map", "draft", SUBJECT, "--from"]).arg(&first));
+
+    // One more commit on top of it.
+    git(repo, &["checkout", "-q", "-b", "more", "spec-head"]);
+    std::fs::write(repo.join("more.txt"), "one more line\n").expect("writable");
+    git(repo, &["add", "more.txt"]);
+    git(repo, &["commit", "-q", "-m", "One more commit"]);
+    let more = git(repo, &["rev-parse", "--short=7", "more"]);
+
+    // A change stacked on the first starts where the first ends. It does not
+    // replace it.
+    let stacked = "spec-head..more";
+    let (file, _) = starting_map_by_an_agent(repo, stacked, "stacked.json");
+    ok(rw(repo).args(["map", "draft", stacked, "--from"]).arg(&file));
+    let said = gate(repo);
+    assert!(!said.contains("replaced by"), "{said}");
+    assert!(said.contains("Of the last 2 changes with a draft map:"), "{said}");
+    // Somebody opens the stacked change.
+    open_review(repo, stacked);
+
+    // The first change again, with the new commit: it holds every commit of
+    // the first, and of the stacked one.
+    let whole = "spec-base..more";
+    let (file, _) = starting_map_by_an_agent(repo, whole, "whole.json");
+    ok(rw(repo).args(["map", "draft", whole, "--from"]).arg(&file));
+    let said = gate(repo);
+    // The first is listed, and not counted.
+    assert!(
+        said.contains(&format!(
+            "spec-head (4b2939f)  replaced by more ({more}) before it was opened: not counted"
+        )),
+        "{said}"
+    );
+    // The stacked one was opened, so it is counted though the whole holds it.
+    assert!(
+        said.contains(&format!("more ({more})  draft passed first time  opened, nothing accepted")),
+        "{said}"
+    );
+    // The try the first change's draft took is counted with what replaced it.
+    assert!(
+        said.contains(&format!(
+            "more ({more})  draft passed after 1 retry  not opened in rw review"
+        )),
+        "{said}"
+    );
+    assert!(said.contains("Of the last 2 changes with a draft map:"), "{said}");
+    assert!(said.contains("draft passed within 2 retries, no hand edits: 2"), "{said}");
+
+    // A log copied away from its repository: git has no answer, so nothing
+    // is taken to be replaced.
+    let copy = scratch.join("copied/rw/log.jsonl");
+    std::fs::create_dir_all(copy.parent().expect("a parent")).expect("writable");
+    std::fs::copy(repo.join(".git/rw/log.jsonl"), &copy).expect("copied");
+    let said = gate_of(&copy);
+    assert!(!said.contains("replaced by"), "{said}");
+    assert!(said.contains("Of the last 3 changes with a draft map:"), "{said}");
 }
 
 #[test]

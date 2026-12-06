@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use rw_map::revision_of;
 use rw_protocol::MapReport;
 use serde_json::Value;
-use support::{Case, Conformance, second_opinions, spec_dir};
+use support::{Case, Conformance, second_opinions_of_texts, spec_dir};
 
 /// What RW says about a case. Every case is also held to what RW promises of
 /// any bytes at all, which is what the fuzzer holds its own input to.
@@ -256,14 +256,21 @@ impl Tap for Value {}
 #[test]
 fn a_second_implementation_computes_the_same_revision_ids() {
     let conformance = Conformance::build();
-    let documents: Vec<Value> = conformance
+    // Each case that RW reads as JSON, with the text it was read from. The
+    // second implementation is handed the text, so that it reads each number
+    // itself: one case holds a number that a careless reader gets wrong.
+    let (texts, documents): (Vec<Vec<u8>>, Vec<Value>) = conformance
         .suite
         .cases
         .iter()
-        .filter_map(|case| serde_json::from_slice(&conformance.text_of(case)).ok())
-        .collect();
+        .map(|case| conformance.text_of(case))
+        .filter_map(|text| {
+            let document = rw_map::parse::parse_document(&text).ok()?;
+            Some((text, document))
+        })
+        .unzip();
     assert!(documents.len() >= 70);
-    let theirs = second_opinions(&documents);
+    let theirs = second_opinions_of_texts(&texts);
     assert_eq!(theirs.len(), documents.len());
     for (document, theirs) in documents.iter().zip(&theirs) {
         assert_eq!(rw_map::canonical_json(document), theirs.canonical);

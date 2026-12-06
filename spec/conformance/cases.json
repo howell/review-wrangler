@@ -40,6 +40,7 @@
     {"name": "title-null", "map": "full", "patch": [{"op": "replace", "path": "/root/title", "value": null}], "valid": false, "rule": 1, "code": "format"},
     {"name": "line-number-negative", "map": "full", "patch": [{"op": "replace", "path": "/root/cites/0/range", "value": [-2, 2]}], "valid": false, "rule": 1, "code": "format"},
     {"name": "map-not-an-object", "file": "raw/a-list.json", "valid": false, "rule": 1, "code": "format"},
+    {"name": "number-that-needs-care", "file": "raw/number-that-needs-care.json", "valid": true, "note": "The starting map with one member the format does not define, whose value is RFC 8785's own sample: 333333333.33333329 is read as the double 333333333.3333333. A reader that is one step off gives the map another revision ID. The case is a file because a patch could not carry the number as written."},
     {"name": "map-of-another-change", "map": "full", "patch": [{"op": "copy", "from": "/subject/baseTree", "path": "/subject/headTree"}], "valid": false, "rule": 2, "code": "other-change"},
     {"name": "hunk-left-out-of-unmapped", "map": "full", "patch": [{"op": "remove", "path": "/unmapped/0"}], "valid": false, "rule": 2, "code": "hunk-not-placed"},
     {"name": "hunk-left-out-of-a-chapter", "map": "full", "patch": [{"op": "remove", "path": "/root/children/2/covers/0"}], "valid": false, "rule": 2, "code": "hunk-not-placed"},

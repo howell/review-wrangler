@@ -5,7 +5,7 @@ import fc from 'fast-check'
 import { expect, test } from 'vitest'
 import { showHidden, splitTerminator } from './display.ts'
 import { filesHolding, leaves, outline, parseProse, placeOfEachHunk } from './mapModel.ts'
-import { type Position, deeper, fromHash, next, previous, toHash, up } from './navigation.ts'
+import { type Position, deeper, fromHash, next, previous, toHash, trail, up } from './navigation.ts'
 import type { DiffLine, FileDiff, MapNode, RwMap, SubjectDiff } from './protocol/generated.ts'
 import { toRendererDiff } from './renderer.ts'
 
@@ -254,6 +254,27 @@ test('from any place: deeper then up comes back, and the address bar round-trips
         const to = move(entries, position)
         expect(entries.some((other) => JSON.stringify(other.place) === JSON.stringify(to.place))).toBe(true)
       }
+    }),
+  )
+})
+
+test('from any place: the breadcrumbs are the places up passes through, the other way round', () => {
+  fc.assert(
+    fc.property(mappedChange, fc.boolean(), fc.nat(), ({ map }, source, pick) => {
+      const entries = outline(map)
+      const entry = entries[pick % entries.length]!
+      const position: Position = { place: entry.place, source }
+      // Up, again and again, until it leads nowhere new.
+      const climbed: Position[] = [position]
+      for (;;) {
+        const from = climbed[climbed.length - 1]!
+        const to = up(entries, from)
+        if (JSON.stringify(to) === JSON.stringify(from)) break
+        climbed.push(to)
+      }
+      expect(trail(entries, position)).toEqual(climbed.reverse())
+      // It starts at the overview and ends where the reader is.
+      expect(trail(entries, position)[0]).toEqual({ place: entries[0]!.place, source: false })
     }),
   )
 })

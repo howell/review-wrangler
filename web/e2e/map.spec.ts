@@ -3,7 +3,8 @@
 // The map and the change are the ones of the map conformance suite. What the
 // page must draw for each chapter is worked out here from two files RW did
 // not draw: the map as it was written, and `rw diff --json`.
-import { readFile } from 'node:fs/promises'
+import { spawnSync } from 'node:child_process'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type Page, expect, test } from '@playwright/test'
 import {
@@ -154,6 +155,13 @@ test('the keyboard, the zoom levels and the Back button move through the map', a
     await expect(pageHeading(page)).toHaveText('1.2 The limit')
     await page.getByRole('button', { name: '3 Source' }).click()
     await expect(pageHeading(page)).toHaveText('Source of 1.2 The limit')
+    // The breadcrumbs say the way down to here, and each but the last leads back.
+    const crumbs = page.getByRole('navigation', { name: 'Breadcrumbs' })
+    await expect(crumbs.getByRole('listitem')).toHaveText(['Overview', '1 Retry logic', '1.2 The limit', 'Source'])
+    await crumbs.getByRole('button', { name: '1 Retry logic' }).click()
+    await expect(pageHeading(page)).toHaveText('1 Retry logic')
+    await page.goBack()
+    await expect(pageHeading(page)).toHaveText('Source of 1.2 The limit')
     await page.keyboard.press('n')
     await expect(pageHeading(page)).toHaveText('Source of 2 Files moved and removed')
     await page.goBack()
@@ -223,7 +231,6 @@ test('a map that says hostile things is drawn as text', async ({ page }) => {
   hostile.data = { html: '<img src=x onerror="document.title=\'owned\'">' }
   hostile.fallback = { text: '<a href="javascript:alert(1)">click</a>', url: 'javascript:alert(1)' }
   const file = join(built.directory, '..', 'hostile.json')
-  const { writeFile } = await import('node:fs/promises')
   await writeFile(file, JSON.stringify(map))
   await rw(built.directory, ['map', 'draft', SUBJECT, '--from', file])
   const serving = await review(built.directory, [SUBJECT])
@@ -246,6 +253,85 @@ test('a map that says hostile things is drawn as text', async ({ page }) => {
     expect(log.problems, 'no errors, no blocked content, no dialogs').toEqual([])
     const elsewhere = log.requests.filter((url) => !url.startsWith(serving.origin))
     expect(elsewhere, 'no request leaves the local server').toEqual([])
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
+test('a title in the outline has the whole width of its row, with its labels beneath', async ({ page }) => {
+  const built = await buildConformance()
+  const map = JSON.parse(await readFile(FULL, 'utf8'))
+  // Titles as long as real maps have: a few short of the length that draws a warning.
+  const long = (about: string) => `${about}: a title of the length a real map has, most of eighty letters`
+  for (const chapter of map.root.children) {
+    chapter.title = long(chapter.title)
+    for (const sketch of chapter.children) {
+      sketch.title = long(sketch.title)
+      sketch.risk = 'medium'
+    }
+  }
+  const file = join(built.directory, '..', 'long-titles.json')
+  await writeFile(file, JSON.stringify(map))
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', file])
+  const serving = await review(built.directory, [SUBJECT])
+  try {
+    await page.goto(serving.link)
+    const outline = page.getByRole('navigation', { name: 'Map outline' })
+    await expect(outline).toContainText('0 of 2 accepted')
+    const rows = await outline.getByRole('listitem').evaluateAll((items) =>
+      items.map((item) => {
+        const style = getComputedStyle(item)
+        const inside = item.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        const [title, ...labels] = [...item.children].map((part) => part.getBoundingClientRect())
+        return {
+          text: item.textContent,
+          // How much of the row's width the title is left with.
+          share: title!.width / inside,
+          // How far each label starts beneath the title's last line.
+          beneath: labels.map((label) => label.top - title!.bottom),
+        }
+      }),
+    )
+    // Risk and what is accepted, on the two sketches of the first chapter.
+    expect(rows.filter((row) => row.beneath.length === 2).length, 'rows with both labels').toBeGreaterThanOrEqual(2)
+    for (const row of rows) {
+      expect(row.share, `the title of "${row.text}" has its row's width`).toBeGreaterThan(0.99)
+      for (const gap of row.beneath) expect(gap, `a label of "${row.text}" is beneath its title`).toBeGreaterThanOrEqual(-1)
+    }
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
+test('a card is wide enough for its summary to be read, and no wider than a narrow page', async ({ page }) => {
+  const built = await buildConformance()
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])
+  const serving = await review(built.directory, [SUBJECT])
+  try {
+    await page.goto(serving.link)
+    const cards = page.getByRole('region', { name: 'Chapters' }).getByRole('listitem')
+    // Three chapters and Unmapped.
+    await expect(cards).toHaveCount(4)
+    const measure = () =>
+      cards.evaluateAll((items) => {
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+        return items.map((item) => {
+          const card = item.getBoundingClientRect()
+          const list = item.parentElement!.getBoundingClientRect()
+          return { text: item.textContent, rems: card.width / rem, pastTheList: card.right - list.right }
+        })
+      })
+    // The suite's window has room for two cards of 26rem beside the outline.
+    for (const card of await measure()) expect(card.rems, `the width of "${card.text}"`).toBeGreaterThanOrEqual(26)
+
+    // A window narrower than one card: the card is as wide as its list, and does not run past it.
+    await page.setViewportSize({ width: 320, height: 800 })
+    for (const card of await measure()) {
+      expect(card.rems, `the width of "${card.text}"`).toBeLessThan(26)
+      expect(card.pastTheList, `"${card.text}" stays inside its list`).toBeLessThanOrEqual(0.5)
+    }
   } finally {
     serving.stop()
     await built.remove()
@@ -416,6 +502,38 @@ test('each of RW\'s snippet kinds has its view, and any other kind its fallback'
     expect(log.problems, 'no errors on the console').toEqual([])
   } finally {
     serving.stop()
+    await built.remove()
+  }
+})
+
+// No page in this one, and it is here for what `rw` it runs. A map's revision
+// ID depends on how a number is read from text. The Rust tests are built with
+// a test-only dependency that makes serde_json read numbers exactly, whether
+// or not RW asks for that itself, so they cannot tell. These tests run the
+// `rw` that is built as it is shipped.
+test('the built rw gives a map that holds an awkward number the ID a second implementation gives it', async () => {
+  const built = await buildConformance()
+  try {
+    const file = join(REPO, 'spec/conformance/raw/number-that-needs-care.json')
+    const text = await readFile(file, 'utf8')
+    // RFC 8785's own sample, as it is written, not as a parser would write it back.
+    expect(text).toContain('333333333.33333329')
+    const report = JSON.parse(await rw(built.directory, ['map', 'validate', SUBJECT, '--from', file, '--json'])) as {
+      valid: boolean
+      revision: string
+    }
+    expect(report.valid).toBe(true)
+
+    // scripts/map-revision.mjs shares no code with RW. It is handed the text.
+    const second = spawnSync(process.execPath, [join(REPO, 'scripts/map-revision.mjs')], {
+      input: `[${text}]`,
+      encoding: 'utf8',
+    })
+    expect(second.status, second.stderr).toBe(0)
+    const [theirs] = JSON.parse(second.stdout) as { canonical: string; revision: string }[]
+    expect(theirs.canonical).toContain('"x-number-that-needs-care":333333333.3333333}')
+    expect(report.revision).toBe(theirs.revision)
+  } finally {
     await built.remove()
   }
 })

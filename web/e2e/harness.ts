@@ -268,6 +268,10 @@ export async function drawnFiles(page: Page): Promise<DrawnFile[]> {
 
 /** Waits until the page has drawn as many rows as the JSON has lines, then reads it. */
 export async function drawnFilesWhenComplete(page: Page, expected: SubjectDiff): Promise<DrawnFile[]> {
+  // The sign-in link answers with a page that moves on to the app by itself.
+  // A read that starts before that move is cut off by it, so wait for the
+  // app's own heading, which the sign-in page does not have.
+  await page.getByRole('heading', { name: 'Review Wrangler', exact: true }).waitFor()
   const want = expected.files.reduce((total, file) => total + expectedRows(file).length, 0)
   const deadline = Date.now() + 20_000
   for (;;) {

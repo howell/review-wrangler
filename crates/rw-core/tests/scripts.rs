@@ -141,3 +141,85 @@ fn the_corpus_download_never_fetches_into_the_repository_around_it() {
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains(absent));
 }
+
+/// A `git` that fails its first `fetch` as GitHub once made it fail, and is
+/// the real one from then on. Returns the directory to put first on `PATH`.
+fn git_that_fails_its_first_fetch(root: &Path) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let real = Command::new("sh").args(["-c", "command -v git"]).output().expect("sh runs");
+    let real = String::from_utf8(real.stdout).expect("a path").trim().to_owned();
+    assert!(!real.is_empty(), "git is on PATH");
+    let bin = root.join("bin");
+    std::fs::create_dir_all(&bin).expect("creatable");
+    let script = format!(
+        "#!/usr/bin/env bash\n\
+         for word in \"$@\"; do\n\
+         \x20 if [ \"$word\" = fetch ] && [ ! -e '{mark}' ]; then\n\
+         \x20   : > '{mark}'\n\
+         \x20   echo \"fatal: could not read Username for 'https://github.com': terminal prompts disabled\" >&2\n\
+         \x20   exit 128\n\
+         \x20 fi\n\
+         done\n\
+         exec '{real}' \"$@\"\n",
+        mark = root.join("failed-once").display(),
+    );
+    let git = bin.join("git");
+    std::fs::write(&git, script).expect("writable");
+    std::fs::set_permissions(&git, std::fs::Permissions::from_mode(0o755)).expect("settable");
+    bin
+}
+
+#[test]
+fn the_corpus_download_is_tried_again_when_it_fails_for_a_moment() {
+    let scratch = tempfile::tempdir().expect("a temporary directory");
+    let root = scratch.path();
+    let source = root.join("source");
+    std::fs::create_dir_all(&source).expect("creatable");
+    git(&source, &["init", "--quiet", "--initial-branch=main"]);
+    commit(&source, "a.txt", "one", false);
+    git(&source, &["tag", "project/1/head"]);
+    let pinned = git(&source, &["rev-parse", "HEAD"]);
+    let manifest = |mirror: &Path| {
+        let path = root.join("manifest.json");
+        let text = format!(
+            "{{\n  \"mirror\": \"{}\",\n  \"cases\": [{{ \"head\": \"{pinned}\" }}]\n}}\n",
+            mirror.display()
+        );
+        std::fs::write(&path, text).expect("writable");
+        path
+    };
+    let fetch = |manifest: &Path, corpus: &Path, path: Option<&Path>| {
+        let script = support::fixtures_dir().join("../scripts/corpus-fetch.sh");
+        let mut command = Command::new("bash");
+        command.arg(script).current_dir(root);
+        support::without_git_environment(&mut command)
+            .env("RW_CORPUS_MANIFEST", manifest)
+            .env("RW_CORPUS_DIR", corpus)
+            .env("RW_CORPUS_RETRY_WAIT", "0");
+        if let Some(first) = path {
+            let rest = std::env::var_os("PATH").expect("a PATH");
+            let mut all = vec![first.to_path_buf()];
+            all.extend(std::env::split_paths(&rest));
+            command.env("PATH", std::env::join_paths(all).expect("joinable"));
+        }
+        command.output().expect("bash runs")
+    };
+
+    // The first try fails, the second is answered, and the corpus is whole.
+    let bin = git_that_fails_its_first_fetch(root);
+    let corpus = root.join("corpus.git");
+    let output = fetch(&manifest(&source), &corpus, Some(&bin));
+    let said = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert!(output.status.success(), "{said}");
+    assert!(root.join("failed-once").exists(), "the first try was the one that failed");
+    assert_eq!(said.matches("Trying again").count(), 1, "{said}");
+    let corpus_arg = format!("--git-dir={}", corpus.display());
+    assert_eq!(git(root, &[&corpus_arg, "tag"]), "project/1/head");
+
+    // A mirror that is never there is given up on, and the script says so.
+    let output = fetch(&manifest(&root.join("no-such-mirror")), &root.join("other.git"), None);
+    let said = String::from_utf8_lossy(&output.stderr).into_owned();
+    assert_eq!(output.status.code(), Some(1), "{said}");
+    assert_eq!(said.matches("Trying again").count(), 2, "{said}");
+    assert!(said.contains("in 3 tries"), "{said}");
+}

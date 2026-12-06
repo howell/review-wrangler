@@ -1,5 +1,8 @@
 //! Shared by rw-map's test crates: the conformance repository, its cases, and
 //! the second opinion on revision IDs.
+//!
+//! The fuzzer in `fuzz/` is built from this file too, so that it and the
+//! conformance test hold RW to one thing (see [`Conformance::hold`]).
 
 #![allow(dead_code)] // each test crate uses a different part
 
@@ -10,12 +13,19 @@ use std::process::{Command, Stdio};
 use rw_core::Git;
 use rw_core::diff::{FileChange, diff_trees};
 use rw_core::subject::{ResolveOptions, resolve};
-use rw_protocol::{Subject, SubjectSpec};
+use rw_map::parse::parse_document;
+use rw_map::{Change, GitTrees, NothingHeld, Trees, check_map};
+use rw_protocol::{HunkId, MapReport, Subject, SubjectSpec};
 use serde_json::Value;
 
-/// The `spec/` directory at the top of the repository.
+/// The `spec/` directory at the top of the repository. It is looked for
+/// upward, since the fuzzer's manifest is nearer the top than a crate's.
 pub fn spec_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec")
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .map(|above| above.join("spec"))
+        .find(|spec| spec.join("conformance").is_dir())
+        .expect("spec/conformance is in a directory above this one")
 }
 
 /// Removes every `GIT_…` variable the tests were started with from a command.
@@ -90,6 +100,106 @@ impl Conformance {
             resolve(&git, &spec, &ResolveOptions::default()).expect("the subject resolves");
         let files = diff_trees(&git, &subject.base.tree, &subject.head.tree).expect("it diffs");
         Self { root, git, subject, files, suite, _scratch: scratch }
+    }
+
+    pub fn change(&self) -> Change<'_> {
+        Change { subject: &self.subject, files: &self.files }
+    }
+
+    pub fn trees(&self) -> GitTrees<'_> {
+        GitTrees::new(&self.git, &self.subject.base.tree, &self.subject.head.tree)
+    }
+
+    /// Holds RW to what it promises of any bytes at all that are handed to it
+    /// as a map of this change. A map can come from a stranger (D-26), so
+    /// these hold whatever the bytes are:
+    ///
+    /// - RW can check it. No map makes the checking itself fail.
+    /// - A map RW cannot read is not valid.
+    /// - Every problem and warning is reported at a place the document has.
+    /// - Written out again as other text, the map has the same revision ID
+    ///   and is told the same things.
+    /// - A map RW calls valid was written for this change, and places every
+    ///   hunk of it exactly once.
+    ///
+    /// The fuzzer calls this with what it makes up, and the conformance test
+    /// with every case. `Err` says which promise was broken.
+    pub fn hold(&self, trees: &mut dyn Trees, text: &[u8]) -> Result<MapReport, String> {
+        let change = self.change();
+        let checked = check_map(text, &change, &NothingHeld, trees)
+            .map_err(|error| format!("RW could not check the map: {error}"))?;
+        let report = checked.report;
+
+        let document = match &checked.parsed {
+            Some(parsed) => Some(parsed.document.clone()),
+            None if report.valid => {
+                return Err("RW could not read the map, and called it valid".to_owned());
+            }
+            // JSON, but not a map: its problems still say where they are.
+            None => parse_document(text).ok(),
+        };
+        if let Some(document) = &document {
+            let places = report
+                .problems
+                .iter()
+                .map(|problem| (&problem.code, &problem.at))
+                .chain(report.warnings.iter().map(|warning| (&warning.code, &warning.at)));
+            for (code, at) in places {
+                if document.pointer(at).is_none() {
+                    return Err(format!(
+                        "`{code}` is reported at {at}, which is not a place in the map"
+                    ));
+                }
+            }
+        }
+        let Some(parsed) = checked.parsed else { return Ok(report) };
+
+        let again = serde_json::to_vec(&parsed.document).expect("a JSON value serializes");
+        let second = check_map(&again, &change, &NothingHeld, trees)
+            .map_err(|error| format!("RW could not check the map written out again: {error}"))?
+            .report;
+        if second.revision != report.revision {
+            return Err(format!(
+                "written out again, the map's revision ID is {:?} and was {:?}",
+                second.revision, report.revision
+            ));
+        }
+        if (second.valid, &second.problems, &second.warnings, &second.coverage)
+            != (report.valid, &report.problems, &report.warnings, &report.coverage)
+        {
+            return Err(format!(
+                "written out again, the map is told other things: {:?} and {:?}, where it was {:?} and {:?}",
+                second.problems, second.warnings, report.problems, report.warnings
+            ));
+        }
+
+        if report.valid {
+            let subject = &parsed.map.subject;
+            if subject.base_tree != self.subject.base.tree
+                || subject.head_tree != self.subject.head.tree
+            {
+                return Err("RW called a map of another change valid".to_owned());
+            }
+            // Counted here on its own, not by asking RW's ledger.
+            let mut placed: Vec<&HunkId> = parsed.map.unmapped.iter().collect();
+            let mut nodes = vec![&parsed.map.root];
+            while let Some(node) = nodes.pop() {
+                placed.extend(&node.covers);
+                nodes.extend(&node.children);
+            }
+            placed.sort();
+            let mut hunks: Vec<&HunkId> =
+                self.files.iter().flat_map(|file| &file.hunks).map(|hunk| &hunk.id).collect();
+            hunks.sort();
+            if placed != hunks {
+                return Err(format!(
+                    "RW called a map valid that places {} hunks where the change has {}, or places one twice",
+                    placed.len(),
+                    hunks.len()
+                ));
+            }
+        }
+        Ok(report)
     }
 
     /// The bytes of a case's map: its base map with the patch applied, or its file.

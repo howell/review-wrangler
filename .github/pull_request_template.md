@@ -9,7 +9,8 @@
 
 ## Review
 
-<!-- Both boxes apply from dogfood gate D1. Before that, leave them unchecked. -->
+<!-- A change made by an agent comes with a draft map (skills/rw-draft-map/), stored with `rw map draft`,
+     and is reviewed with `rw review <branch>` before it is merged. See AGENTS.md, "Draft maps". -->
 
 - [ ] Map attached
 - [ ] Reviewed in RW

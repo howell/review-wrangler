@@ -276,7 +276,7 @@ RW's first users are individual developers reviewing their own coding agents' ch
 
 - From M4, `.rw/config.toml` with model settings. The reviewer's identity and the choice to keep a log are each person's own, and live in their own config file (D-10).
 - `.rw/goals.md`, a short statement of what RW is for. It becomes a source of claims from M4.
-- Sections in `AGENTS.md` and `CLAUDE.md` that require a draft map for every change and point at the draft-map skill.
+- A section in `AGENTS.md`, which `CLAUDE.md` imports, that requires a draft map for every change an agent makes and points at the draft-map skill in `skills/rw-draft-map/`.
 - A PR template with two checkboxes: "Map attached" and "Reviewed in RW".
 - A `dogfood` label for issues that come from using RW on itself, and an issue template with an Acceptance criteria section, so RW's own issues feed claims from M4.
 
@@ -323,6 +323,8 @@ The events so far, with later milestones adding theirs:
 | `brain.accept`, `brain.forget` | Accepting or forgetting hunks, from the page or `rw brain` | The subject, how many hunks, the scrutiny, and how much of the subject is accepted afterwards |
 | `comment.add`, `comment.reply`, `comment.edit`, `comment.resolve`, `comment.reopen` | Writing or changing a comment, from the page or `rw comments` | The subject, the comment's ID, and whether it is about code, a chapter or a snippet, or is a reply. Never what it says |
 | `note` | `rw note` | The text, and the branch and commit it was written on |
+
+`scripts/gate-d1.mjs` reads the log and prints where gate D1 stands: for each change that had a draft, how many tries its draft took, whether a person edited it, and whether it was reviewed. A change counts as reviewed in RW when `rw review` was opened on it and every changed line was accepted.
 
 Once a week, a short look at the log picks the next week's top fix. Every bug found after merge that RW should have surfaced becomes an eval case in `evals/` and a regression fixture.
 

@@ -6,7 +6,7 @@ RW is not an AI reviewer. It doesn't hunt for bugs. It organizes, explains and r
 
 ## Status
 
-Early development. Milestone M0 (Foundations) is built: one `rw` binary, diffs RW computes itself, and hunk IDs that come out the same on every machine. Milestone M1 (maps written by the agent or person who made the change) is under way: the map format, its checks, stored revisions, the map view, review state and comments are in. Snippet views, live updates and the skill that teaches an agent to write a map are still to come. The plan is in [the RW Bible](docs/bible.md).
+Early development. Milestone M0 (Foundations) is built: one `rw` binary, diffs RW computes itself, and hunk IDs that come out the same on every machine. Milestone M1 (maps written by the agent or person who made the change) is under way: the map format, its checks, stored revisions, the map view, review state and comments are in. A coding agent learns to write a map from [`skills/rw-draft-map/`](skills/rw-draft-map/SKILL.md). Snippet views and live updates are still to come. The plan is in [the RW Bible](docs/bible.md).
 
 What works today:
 

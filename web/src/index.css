@@ -493,6 +493,11 @@ html {
   gap: 0.25rem;
 }
 
+/* Apart from the levels: the source is not one of them. */
+.map-source-switch {
+  margin-left: 0.5rem;
+}
+
 .map-keys {
   margin-left: 0.75rem;
   color: var(--muted);
@@ -565,9 +570,38 @@ kbd {
   margin-bottom: 0.35rem;
 }
 
+/* Each chapter is set in a step further than the chapter that holds it, as
+   deep as the map goes (D-19). A map is at most eight levels deep. */
+.map-outline li:not(.depth-0, .depth-1) {
+  font-size: 0.9rem;
+}
+
 .map-outline li.depth-2 {
   padding-left: 1.25rem;
-  font-size: 0.9rem;
+}
+
+.map-outline li.depth-3 {
+  padding-left: 2.25rem;
+}
+
+.map-outline li.depth-4 {
+  padding-left: 3.25rem;
+}
+
+.map-outline li.depth-5 {
+  padding-left: 4.25rem;
+}
+
+.map-outline li.depth-6 {
+  padding-left: 5.25rem;
+}
+
+.map-outline li.depth-7 {
+  padding-left: 6.25rem;
+}
+
+.map-outline li.depth-8 {
+  padding-left: 7.25rem;
 }
 
 .map-outline button {

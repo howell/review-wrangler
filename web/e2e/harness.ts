@@ -5,7 +5,7 @@
 // second look at what the page shows, so what the page is expected to show is
 // worked out here from `rw diff --json` alone.
 import { execFile, spawn } from 'node:child_process'
-import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
@@ -299,4 +299,25 @@ export function watch(page: Page): PageLog {
   page.on('pageerror', (error) => log.problems.push(`uncaught: ${error.message}`))
   page.on('request', (request) => log.requests.push(request.url()))
   return log
+}
+
+/**
+ * A map of a whole change as the overview alone (D-19): the root covers
+ * every hunk and cites a line, and no chapter is under it. It is made from
+ * the starting map and a citation RW printed, and written beside the
+ * repository. For the conformance repository.
+ */
+export async function overviewAlone(directory: string, subject: string): Promise<string> {
+  const starting = join(directory, '..', 'starting.json')
+  await rw(directory, ['map', 'init', subject, '--output', starting])
+  const map = JSON.parse(await readFile(starting, 'utf8'))
+  map.root.title = 'Retry failed fetches'
+  map.root.covers = map.unmapped
+  map.unmapped = []
+  map.root.cites = [JSON.parse(await rw(directory, ['map', 'cite', '--subject', subject, 'src/retry.txt:1-3']))]
+  map.root.body = [{ prose: 'A fetch is tried until it answers [[c1]].' }]
+  map.provenance.authors.push({ kind: 'person', name: 'Ada' })
+  const file = join(directory, '..', 'alone.json')
+  await writeFile(file, JSON.stringify(map))
+  return file
 }

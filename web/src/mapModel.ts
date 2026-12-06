@@ -12,8 +12,8 @@ export interface Entry {
   /** `1`, `1.2`; empty for the overview and for Unmapped. */
   number: string
   title: string
-  /** 0 for the overview, 1 for a chapter and for Unmapped, 2 for a sketch. */
-  depth: 0 | 1 | 2
+  /** How deep it is: 0 for the overview, and one more than its parent's for a chapter. Unmapped is at 1. */
+  depth: number
   /** The entry above it in the map. Undefined for the overview. */
   parent?: Place
   /** The entries under it, in order. */
@@ -22,6 +22,12 @@ export interface Entry {
   node?: MapNode
   /** The hunks this entry accounts for, through its leaves, in map order. */
   hunks: string[]
+  /**
+   * The hunks it covers itself: a leaf's, and Unmapped's. None for a place
+   * that holds chapters. They differ from `hunks` only for the overview of a
+   * map that is the overview alone, which counts the unmapped hunks as well.
+   */
+  own: string[]
 }
 
 export const ROOT_TITLE = 'Overview'
@@ -38,43 +44,31 @@ export function placeKey(place: Place): string {
 }
 
 /**
- * The outline: the overview, each chapter with its sketches under it, then
- * Unmapped when any hunk is. Only the three levels the format has are read;
- * a valid map has no others.
+ * The outline: the overview, then every chapter with the chapters it holds
+ * under it, as deep as the map goes (D-19), then Unmapped when any hunk is.
+ * Each chapter is numbered within the one that holds it: `1`, `1.2`, `1.2.1`.
  */
 export function outline(map: RwMap): Entry[] {
   const entries: Entry[] = []
-  const root: Place = { kind: 'node', id: map.root.id }
-  const rootEntry: Entry = { place: root, number: '', title: map.root.title, depth: 0, children: [], node: map.root, hunks: [] }
-  entries.push(rootEntry)
-
-  map.root.children.forEach((chapter, chapterIndex) => {
-    const place: Place = { kind: 'node', id: chapter.id }
-    const number = `${chapterIndex + 1}`
-    const entry: Entry = { place, number, title: chapter.title, depth: 1, parent: root, children: [], node: chapter, hunks: [] }
+  /** Adds a node and everything under it, a node before the nodes it holds. */
+  const add = (node: MapNode, number: string, depth: number, parent?: Place): Entry => {
+    const place: Place = { kind: 'node', id: node.id }
+    // Only a leaf covers hunks. What a node with children says it covers is not shown as its own.
+    const own = node.children.length === 0 ? [...node.covers] : []
+    const entry: Entry = { place, number, title: node.title, depth, parent, children: [], node, hunks: [...own], own }
     entries.push(entry)
-    rootEntry.children.push(place)
-    entry.hunks.push(...chapter.covers)
-    chapter.children.forEach((sketch, sketchIndex) => {
-      const sketchPlace: Place = { kind: 'node', id: sketch.id }
-      entries.push({
-        place: sketchPlace,
-        number: `${number}.${sketchIndex + 1}`,
-        title: sketch.title,
-        depth: 2,
-        parent: place,
-        children: [],
-        node: sketch,
-        hunks: [...sketch.covers],
-      })
-      entry.children.push(sketchPlace)
-      entry.hunks.push(...sketch.covers)
+    node.children.forEach((child, index) => {
+      const under = add(child, number === '' ? `${index + 1}` : `${number}.${index + 1}`, depth + 1, place)
+      entry.children.push(under.place)
+      entry.hunks.push(...under.hunks)
     })
-    rootEntry.hunks.push(...entry.hunks)
-  })
+    return entry
+  }
+  const rootEntry = add(map.root, '', 0)
 
   if (map.unmapped.length > 0) {
-    entries.push({ place: UNMAPPED, number: '', title: UNMAPPED_TITLE, depth: 1, parent: root, children: [], hunks: [...map.unmapped] })
+    const unmapped = [...map.unmapped]
+    entries.push({ place: UNMAPPED, number: '', title: UNMAPPED_TITLE, depth: 1, parent: rootEntry.place, children: [], hunks: unmapped, own: unmapped })
     rootEntry.children.push(UNMAPPED)
     rootEntry.hunks.push(...map.unmapped)
   }
@@ -85,14 +79,23 @@ export function entryAt(entries: Entry[], place: Place): Entry | undefined {
   return entries.find((entry) => samePlace(entry.place, place))
 }
 
-/** The entries with hunks of their own: leaf chapters, sketches and Unmapped. */
+/**
+ * Whether an entry is a leaf: a place that holds hunks and no chapters. The
+ * overview is one only when it covers hunks itself, which it does when the
+ * map is the overview alone.
+ */
+export function isLeaf(entry: Entry): boolean {
+  return entry.depth === 0 ? entry.own.length > 0 : entry.children.length === 0
+}
+
+/** The leaves, in map order: every chapter that holds no chapters, at any depth, and Unmapped. */
 export function leaves(entries: Entry[], under?: Place): Entry[] {
   const within = (entry: Entry): boolean => {
     if (under === undefined || samePlace(entry.place, under)) return true
     const parent = entry.parent && entryAt(entries, entry.parent)
     return parent !== undefined && within(parent)
   }
-  return entries.filter((entry) => entry.depth > 0 && entry.children.length === 0 && within(entry))
+  return entries.filter((entry) => isLeaf(entry) && within(entry))
 }
 
 /** A hunk with the file it belongs to. */
@@ -142,7 +145,7 @@ export function totalsOf(diff: SubjectDiff, ids: readonly string[]): Totals {
 /** For each hunk the map places, the entry that holds it: `1.2 The limit`, or `Unmapped`. */
 export function placeOfEachHunk(entries: Entry[]): Map<string, Entry> {
   const found = new Map<string, Entry>()
-  for (const entry of leaves(entries)) for (const id of entry.hunks) if (!found.has(id)) found.set(id, entry)
+  for (const entry of leaves(entries)) for (const id of entry.own) if (!found.has(id)) found.set(id, entry)
   return found
 }
 

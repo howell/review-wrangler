@@ -11,12 +11,14 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { AxeBuilder } from '@axe-core/playwright'
 import { type Page, expect, test } from '@playwright/test'
-import { REPO, build, buildConformance, drawnFilesWhenComplete, review, rw, rwDiffJson, serve } from './harness.ts'
+import { REPO, build, buildConformance, drawnFilesWhenComplete, overviewAlone, review, rw, rwDiffJson, serve } from './harness.ts'
 
 const SUBJECT = 'spec-base..spec-head'
 const FULL = join(REPO, 'spec/conformance/maps/full.json')
 /** A map that holds each of RW's snippet kinds, one RW has no view for, a diagram and a claim. */
 const SNIPPETS = join(REPO, 'spec/conformance/maps/snippets.json')
+/** The same change mapped a level deeper: a chapter at level 2 holds two at level 3 (D-19). */
+const DEEP = join(REPO, 'spec/conformance/maps/deep.json')
 
 /** WCAG 2.2 at level AA is these sets of axe's rules together. */
 const WCAG_22_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
@@ -176,6 +178,54 @@ test('axe finds nothing wrong with a map at the overview, a chapter and a sketch
     serving.stop()
     await built.remove()
   }
+})
+
+test('axe finds nothing wrong with a map three levels deep, or with one that is the overview alone', async ({ page }) => {
+  await page.setViewportSize(WINDOW)
+  const found: string[] = []
+
+  const deep = await buildConformance()
+  await rw(deep.directory, ['map', 'draft', SUBJECT, '--from', DEEP])
+  const serving = await review(deep.directory, [SUBJECT])
+  try {
+    await page.goto(serving.link)
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+    await expect(page.getByRole('navigation', { name: 'Zoom level' }).getByRole('button')).toHaveCount(5)
+    await scan(page, 'the overview of a map three levels deep', found)
+    // A chapter at level 2 that holds chapters, with a level this place has nothing at.
+    await page.goto(`${serving.origin}/#/node/retry-call`)
+    await expect(pageHeading(page)).toHaveText('1.1 The call site')
+    await scan(page, 'a chapter at level 2 that holds chapters', found)
+    await page.keyboard.press('d')
+    await expect(pageHeading(page)).toHaveText('1.1.1 The request')
+    await scan(page, 'a chapter at level 3', found)
+    await page.goto(`${serving.origin}/#/node/retry-call/source`)
+    await expect(pageHeading(page)).toHaveText('Source of 1.1 The call site')
+    await expect(page.locator('section.file [data-line]').first()).toBeVisible()
+    await scan(page, 'the source of a chapter that holds chapters', found)
+  } finally {
+    serving.stop()
+    await deep.remove()
+  }
+
+  const alone = await buildConformance()
+  await rw(alone.directory, ['map', 'draft', SUBJECT, '--from', await overviewAlone(alone.directory, SUBJECT)])
+  const servingAlone = await review(alone.directory, [SUBJECT])
+  try {
+    await page.goto(servingAlone.link)
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+    await expect(page.getByRole('list', { name: 'Hunks' }).getByRole('listitem')).toHaveCount(11)
+    await scan(page, 'an overview that covers the hunks itself', found)
+    await page.keyboard.press('s')
+    await expect(pageHeading(page)).toHaveText('Source of Retry failed fetches')
+    await expect(page.locator('section.file [data-line]').first()).toBeVisible()
+    await scan(page, 'the source of an overview that covers the hunks itself', found)
+  } finally {
+    servingAlone.stop()
+    await alone.remove()
+  }
+
+  expect(found, 'what axe found').toEqual([])
 })
 
 test('axe finds nothing wrong with source, accepting and comments, the files, and a lost connection', async ({ page }) => {

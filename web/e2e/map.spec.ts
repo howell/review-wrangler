@@ -14,6 +14,7 @@ import {
   buildConformance,
   drawnFilesWhenComplete,
   expectedRows,
+  overviewAlone,
   review,
   rw,
   rwDiffJson,
@@ -23,6 +24,8 @@ import {
 
 const SUBJECT = 'spec-base..spec-head'
 const FULL = join(REPO, 'spec/conformance/maps/full.json')
+/** The same change mapped a level deeper: a chapter at level 2 holds two at level 3 (D-19). */
+const DEEP = join(REPO, 'spec/conformance/maps/deep.json')
 
 /** The parts of a map these tests read, written out here and not imported from the app. */
 interface Node {
@@ -43,24 +46,55 @@ interface Leaf {
   hunks: string[]
 }
 
+/** Every leaf of a map, at whatever level it is, in map order: a chapter that holds no chapters, and Unmapped. */
 function leavesOf(map: WrittenMap): Leaf[] {
   const leaves: Leaf[] = []
-  map.root.children.forEach((chapter, index) => {
-    const number = `${index + 1}`
-    if (chapter.children.length === 0) {
-      leaves.push({ hash: `#/node/${encodeURIComponent(chapter.id)}/source`, heading: `${number} ${chapter.title}`, hunks: chapter.covers })
-    }
-    chapter.children.forEach((sketch, sketchIndex) => {
-      leaves.push({
-        hash: `#/node/${encodeURIComponent(sketch.id)}/source`,
-        heading: `${number}.${sketchIndex + 1} ${sketch.title}`,
-        hunks: sketch.covers,
-      })
-    })
-  })
+  const source = (node: Node) => `#/node/${encodeURIComponent(node.id)}/source`
+  const visit = (node: Node, number: string) => {
+    if (node.children.length === 0) leaves.push({ hash: source(node), heading: `${number} ${node.title}`, hunks: node.covers })
+    node.children.forEach((child, index) => visit(child, `${number}.${index + 1}`))
+  }
+  // A map that is the overview alone: the root is the leaf, under the map's own title.
+  if (map.root.covers.length > 0) leaves.push({ hash: source(map.root), heading: map.root.title, hunks: map.root.covers })
+  map.root.children.forEach((chapter, index) => visit(chapter, `${index + 1}`))
   if (map.unmapped.length > 0) leaves.push({ hash: '#/unmapped/source', heading: 'Unmapped', hunks: map.unmapped })
   return leaves
 }
+
+/** The maps the page must draw, of every shape the format allows. */
+const DRAWN: { name: string; file: (directory: string) => Promise<string>; byline: string; outline: string[]; coverage: string }[] = [
+  {
+    name: 'two levels of chapters',
+    file: async () => FULL,
+    byline: 'Map by example-agent (example-model), Ada',
+    outline: ['Overview', '1 Retry logic', '1.1 The call site', '1.2 The limit', '2 Files moved and removed', '3 Housekeeping', 'Unmapped (1)'],
+    coverage: '11 hunks: 10 in 3 chapters, 1 unmapped.',
+  },
+  {
+    name: 'three levels of chapters',
+    file: async () => DEEP,
+    byline: 'Map by example-agent (example-model), Ada',
+    outline: [
+      'Overview',
+      '1 Retry logic',
+      '1.1 The call site',
+      '1.1.1 The request',
+      '1.1.2 The helper',
+      '1.2 The limit',
+      '2 Files moved and removed',
+      '3 Housekeeping',
+      'Unmapped (1)',
+    ],
+    coverage: '11 hunks: 10 in 3 chapters, 1 unmapped.',
+  },
+  {
+    name: 'the overview alone',
+    file: (directory) => overviewAlone(directory, SUBJECT),
+    byline: 'Map by RW, Ada',
+    outline: ['Overview'],
+    coverage: '11 hunks: 11 in the overview, 0 unmapped.',
+  },
+]
 
 /** The diff cut down to some hunks, in the diff's own order. */
 function holding(diff: SubjectDiff, hunks: string[]): SubjectDiff {
@@ -72,28 +106,22 @@ function holding(diff: SubjectDiff, hunks: string[]): SubjectDiff {
 
 const pageHeading = (page: Page) => page.locator('#map-page-heading')
 
-test('the map view draws each chapter\'s hunks, every hunk once', async ({ page }) => {
+for (const shape of DRAWN) {
+test(`the map view draws each leaf's hunks, every hunk once: ${shape.name}`, async ({ page }) => {
   const built = await buildConformance()
-  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])
+  const written = await shape.file(built.directory)
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', written])
   const diff = await rwDiffJson(built.directory, [SUBJECT])
-  const map = JSON.parse(await readFile(FULL, 'utf8')) as WrittenMap
+  const map = JSON.parse(await readFile(written, 'utf8')) as WrittenMap
   const serving = await review(built.directory, [SUBJECT])
   const log = watch(page)
   try {
     await page.goto(serving.link)
     // A map somebody wrote opens as a map, at its overview.
     await expect(pageHeading(page)).toHaveText('Retry failed fetches')
-    await expect(page.getByText('Map by example-agent (example-model), Ada')).toBeVisible()
-    await expect(page.getByRole('navigation', { name: 'Map outline' }).getByRole('button')).toHaveText([
-      'Overview',
-      '1 Retry logic',
-      '1.1 The call site',
-      '1.2 The limit',
-      '2 Files moved and removed',
-      '3 Housekeeping',
-      'Unmapped (1)',
-    ])
-    await expect(page.getByText('11 hunks: 10 in 3 chapters, 1 unmapped.')).toBeVisible()
+    await expect(page.getByText(shape.byline)).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Map outline' }).getByRole('button')).toHaveText(shape.outline)
+    await expect(page.getByText(shape.coverage)).toBeVisible()
 
     const seen: string[] = []
     for (const leaf of leavesOf(map)) {
@@ -128,6 +156,7 @@ test('the map view draws each chapter\'s hunks, every hunk once', async ({ page 
     await built.remove()
   }
 })
+}
 
 test('the keyboard, the zoom levels and the Back button move through the map', async ({ page }) => {
   const built = await buildConformance()
@@ -153,7 +182,7 @@ test('the keyboard, the zoom levels and the Back button move through the map', a
 
     await page.keyboard.press('n')
     await expect(pageHeading(page)).toHaveText('1.2 The limit')
-    await page.getByRole('button', { name: '3 Source' }).click()
+    await page.getByRole('button', { name: 'Source', exact: true }).click()
     await expect(pageHeading(page)).toHaveText('Source of 1.2 The limit')
     // The breadcrumbs say the way down to here, and each but the last leads back.
     const crumbs = page.getByRole('navigation', { name: 'Breadcrumbs' })
@@ -259,18 +288,17 @@ test('a map that says hostile things is drawn as text', async ({ page }) => {
   }
 })
 
-test('a title in the outline has the whole width of its row, with its labels beneath', async ({ page }) => {
+test('a title in the outline has the whole width of its row, with its labels beneath, at every level', async ({ page }) => {
   const built = await buildConformance()
-  const map = JSON.parse(await readFile(FULL, 'utf8'))
+  const map = JSON.parse(await readFile(DEEP, 'utf8'))
   // Titles as long as real maps have: a few short of the length that draws a warning.
   const long = (about: string) => `${about}: a title of the length a real map has, most of eighty letters`
-  for (const chapter of map.root.children) {
-    chapter.title = long(chapter.title)
-    for (const sketch of chapter.children) {
-      sketch.title = long(sketch.title)
-      sketch.risk = 'medium'
-    }
+  const lengthen = (node: { title: string; level: number; risk?: string; children: never[] }) => {
+    node.title = long(node.title)
+    if (node.level > 1) node.risk = 'medium'
+    node.children.forEach(lengthen)
   }
+  map.root.children.forEach(lengthen)
   const file = join(built.directory, '..', 'long-titles.json')
   await writeFile(file, JSON.stringify(map))
   await rw(built.directory, ['map', 'draft', SUBJECT, '--from', file])
@@ -286,6 +314,8 @@ test('a title in the outline has the whole width of its row, with its labels ben
         const [title, ...labels] = [...item.children].map((part) => part.getBoundingClientRect())
         return {
           text: item.textContent,
+          depth: Number(item.className.replace('depth-', '')),
+          indent: parseFloat(style.paddingLeft),
           // How much of the row's width the title is left with.
           share: title!.width / inside,
           // How far each label starts beneath the title's last line.
@@ -293,12 +323,86 @@ test('a title in the outline has the whole width of its row, with its labels ben
         }
       }),
     )
-    // Risk and what is accepted, on the two sketches of the first chapter.
-    expect(rows.filter((row) => row.beneath.length === 2).length, 'rows with both labels').toBeGreaterThanOrEqual(2)
+    // Risk and what is accepted, on the four chapters below level 1.
+    expect(rows.filter((row) => row.beneath.length === 2).length, 'rows with both labels').toBeGreaterThanOrEqual(4)
+    // Each level is set in a step further than the one above it.
+    expect([...new Set(rows.map((row) => row.depth))].sort()).toEqual([0, 1, 2, 3])
+    const indentAt = (depth: number) => rows.find((row) => row.depth === depth)!.indent
+    expect(indentAt(2), 'level 2 is set in from level 1').toBeGreaterThan(indentAt(1))
+    expect(indentAt(3), 'level 3 is set in from level 2').toBeGreaterThan(indentAt(2))
+    for (const row of rows) expect(row.indent, `"${row.text}" is set in as its level is`).toBe(indentAt(row.depth))
     for (const row of rows) {
       expect(row.share, `the title of "${row.text}" has its row's width`).toBeGreaterThan(0.99)
       for (const gap of row.beneath) expect(gap, `a label of "${row.text}" is beneath its title`).toBeGreaterThanOrEqual(-1)
     }
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
+test('in a map three levels deep, a digit leads to its level, s to the source, and a chapter takes the risk above it', async ({ page }) => {
+  const built = await buildConformance()
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', DEEP])
+  const serving = await review(built.directory, [SUBJECT])
+  try {
+    await page.goto(serving.link)
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+    // One button for each level the map has, and one for the source, which is not a level.
+    const levels = page.getByRole('navigation', { name: 'Zoom level' })
+    await expect(levels.getByRole('button')).toHaveText(['0 Overview', 'Level 1', 'Level 2', 'Level 3', 'Source'])
+    const pressed = () => levels.getByRole('button', { pressed: true })
+    await expect(pressed()).toHaveText(['0 Overview'])
+
+    // A digit below where the reader is: the first chapter at each step down.
+    await page.keyboard.press('3')
+    await expect(pageHeading(page)).toHaveText('1.1.1 The request')
+    await expect(pressed()).toHaveText(['Level 3'])
+    await page.keyboard.press('n')
+    await expect(pageHeading(page)).toHaveText('1.1.2 The helper')
+    // The source of where the reader is, and its words again.
+    await page.keyboard.press('s')
+    await expect(pageHeading(page)).toHaveText('Source of 1.1.2 The helper')
+    await expect(pressed()).toHaveText(['Level 3', 'Source'])
+    await expect(page.getByRole('navigation', { name: 'Breadcrumbs' }).getByRole('listitem')).toHaveText([
+      'Overview',
+      '1 Retry logic',
+      '1.1 The call site',
+      '1.1.2 The helper',
+      'Source',
+    ])
+    await expect(page.locator('section.file')).toHaveCount(1)
+    await expect(page.locator('section.file .file-path')).toHaveText('src/retry.txt')
+    // Neither this chapter nor the one that holds it has a risk of its own. "Retry logic", two levels up, is high risk.
+    const part = page.getByRole('region', { name: '1.1.2 The helper' })
+    await part.getByRole('button', { name: 'Accept with care all here' }).click()
+    const outline = page.getByRole('navigation', { name: 'Map outline' })
+    await expect(outline.getByRole('listitem').filter({ hasText: '1.1.2 The helper' })).toContainText('7 of 7 accepted')
+    // What is accepted of a chapter is what is accepted of every chapter under it.
+    await expect(outline.getByRole('listitem').filter({ hasText: /^1\.1 The call site/ })).toContainText('7 of 9 accepted')
+    await page.keyboard.press('s')
+    await expect(pageHeading(page)).toHaveText('1.1.2 The helper')
+
+    // A digit above where the reader is: the chapter at that level that holds it.
+    await page.keyboard.press('2')
+    await expect(pageHeading(page)).toHaveText('1.1 The call site')
+    await expect(page.getByRole('region', { name: 'Chapters' }).getByRole('listitem')).toHaveCount(2)
+    await page.keyboard.press('1')
+    await expect(pageHeading(page)).toHaveText('1 Retry logic')
+    // A level this place has nothing at: its button says so, and the key does nothing.
+    await page.goto(`${serving.origin}/#/node/files`)
+    await expect(pageHeading(page)).toHaveText('2 Files moved and removed')
+    await expect(levels.getByRole('button', { name: 'Level 2' })).toBeDisabled()
+    await page.keyboard.press('2')
+    await expect(pageHeading(page)).toHaveText('2 Files moved and removed')
+    await levels.getByRole('button', { name: '0 Overview' }).click()
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+    await levels.getByRole('button', { name: 'Level 2' }).click()
+    await expect(pageHeading(page)).toHaveText('1.1 The call site')
+    // The source of a chapter that holds chapters: each leaf under it, beneath its heading.
+    await levels.getByRole('button', { name: 'Source', exact: true }).click()
+    await expect(pageHeading(page)).toHaveText('Source of 1.1 The call site')
+    await expect(page.locator('.map-source-part h3')).toHaveText(['1.1.1 The request', '1.1.2 The helper'])
   } finally {
     serving.stop()
     await built.remove()

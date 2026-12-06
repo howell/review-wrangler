@@ -4,7 +4,7 @@
 // page must draw for each chapter is worked out here from two files RW did
 // not draw: the map as it was written, and `rw diff --json`.
 import { spawnSync } from 'node:child_process'
-import { readFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type Page, expect, test } from '@playwright/test'
 import {
@@ -231,7 +231,6 @@ test('a map that says hostile things is drawn as text', async ({ page }) => {
   hostile.data = { html: '<img src=x onerror="document.title=\'owned\'">' }
   hostile.fallback = { text: '<a href="javascript:alert(1)">click</a>', url: 'javascript:alert(1)' }
   const file = join(built.directory, '..', 'hostile.json')
-  const { writeFile } = await import('node:fs/promises')
   await writeFile(file, JSON.stringify(map))
   await rw(built.directory, ['map', 'draft', SUBJECT, '--from', file])
   const serving = await review(built.directory, [SUBJECT])
@@ -254,6 +253,52 @@ test('a map that says hostile things is drawn as text', async ({ page }) => {
     expect(log.problems, 'no errors, no blocked content, no dialogs').toEqual([])
     const elsewhere = log.requests.filter((url) => !url.startsWith(serving.origin))
     expect(elsewhere, 'no request leaves the local server').toEqual([])
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
+test('a title in the outline has the whole width of its row, with its labels beneath', async ({ page }) => {
+  const built = await buildConformance()
+  const map = JSON.parse(await readFile(FULL, 'utf8'))
+  // Titles as long as real maps have: a few short of the length that draws a warning.
+  const long = (about: string) => `${about}: a title of the length a real map has, most of eighty letters`
+  for (const chapter of map.root.children) {
+    chapter.title = long(chapter.title)
+    for (const sketch of chapter.children) {
+      sketch.title = long(sketch.title)
+      sketch.risk = 'medium'
+    }
+  }
+  const file = join(built.directory, '..', 'long-titles.json')
+  await writeFile(file, JSON.stringify(map))
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', file])
+  const serving = await review(built.directory, [SUBJECT])
+  try {
+    await page.goto(serving.link)
+    const outline = page.getByRole('navigation', { name: 'Map outline' })
+    await expect(outline).toContainText('0 of 2 accepted')
+    const rows = await outline.getByRole('listitem').evaluateAll((items) =>
+      items.map((item) => {
+        const style = getComputedStyle(item)
+        const inside = item.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+        const [title, ...labels] = [...item.children].map((part) => part.getBoundingClientRect())
+        return {
+          text: item.textContent,
+          // How much of the row's width the title is left with.
+          share: title!.width / inside,
+          // How far each label starts beneath the title's last line.
+          beneath: labels.map((label) => label.top - title!.bottom),
+        }
+      }),
+    )
+    // Risk and what is accepted, on the two sketches of the first chapter.
+    expect(rows.filter((row) => row.beneath.length === 2).length, 'rows with both labels').toBeGreaterThanOrEqual(2)
+    for (const row of rows) {
+      expect(row.share, `the title of "${row.text}" has its row's width`).toBeGreaterThan(0.99)
+      for (const gap of row.beneath) expect(gap, `a label of "${row.text}" is beneath its title`).toBeGreaterThanOrEqual(-1)
+    }
   } finally {
     serving.stop()
     await built.remove()

@@ -378,6 +378,80 @@ rule 6 (anchor-to-nothing), at /root/children/1/body/1/snippet/anchors/0/claim
 rule 6 (anchor-to-nothing), at /root/children/1/body/1/snippet/anchors/1/subject
   an anchor to the whole subject is `{"subject": true}`
 
+## snippet-of-each-of-rws-kinds
+valid
+
+## context-snippet-without-data
+valid
+
+## snippet-of-a-kind-rw-does-not-know
+valid
+
+## diff-snippet-of-an-unknown-hunk
+rule 6 (snippet-not-its-kind), at /root/children/0/children/0/body/2/snippet/data/hunk
+  `h1_00000000000000000000000000000000` is not a hunk of this subject. `rw hunks` lists them
+  Fix: The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.
+
+## diff-snippet-without-data
+rule 6 (snippet-not-its-kind), at /root/children/0/children/0/body/2/snippet
+  a `rw/diff` snippet needs `data`
+  Fix: The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.
+
+## diff-snippet-with-a-member-the-kind-does-not-have
+rule 6 (snippet-not-its-kind), at /root/children/0/children/0/body/2/snippet/data
+  the data is not what a `rw/diff` snippet holds: unknown field `lines`, expected `hunk`
+  Fix: The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.
+
+## example-snippet-labelled-derived
+rule 6 (snippet-not-its-kind), at /root/children/0/children/0/body/1/snippet/trust
+  a `rw/example` snippet is `illustrative`, not `derived`
+  Fix: The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.
+
+## example-snippet-with-no-text
+rule 6 (snippet-not-its-kind), at /root/children/0/children/0/body/1/snippet/data/text
+  the example is empty
+  Fix: The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.
+
+## finding-snippet-labelled-illustrative
+rule 6 (snippet-not-its-kind), at /root/children/0/children/1/body/2/snippet/trust
+  a `rw/finding` snippet is `reported`, not `illustrative`
+  Fix: The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.
+
+## finding-snippet-without-its-tool
+rule 6 (snippet-not-its-kind), at /root/children/0/children/1/body/2/snippet/data
+  the data is not what a `rw/finding` snippet holds: missing field `tool`
+  Fix: The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.
+
+## finding-snippet-with-an-unknown-severity
+rule 6 (snippet-not-its-kind), at /root/children/0/children/1/body/2/snippet/data
+  the data is not what a `rw/finding` snippet holds: unknown variant `fatal`, expected one of `note`, `warning`, `error`
+  Fix: The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.
+
+## test-snippet-anchored-to-no-code
+rule 6 (snippet-not-its-kind), at /root/children/0/children/1/body/1/snippet/anchors
+  a `rw/test` snippet is about a test in the repository, so it needs an anchor to lines of code. `rw map cite` prints one
+  Fix: The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.
+
+## context-snippet-anchored-to-no-code
+rule 6 (snippet-not-its-kind), at /root/children/0/children/0/body/3/snippet/anchors
+  a `rw/context` snippet is the code its anchors quote, so it needs an anchor to lines of code. `rw map cite` prints one
+  Fix: The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.
+
+## snippet-of-a-kind-rw-does-not-have
+rule 6 (snippet-not-its-kind), at /root/children/0/children/0/body/1/snippet/kind
+  RW has no kind `rw/screenshot`. Its kinds are rw/diff, rw/context, rw/test, rw/example, rw/finding
+  Fix: The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.
+
+## snippet-of-a-version-rw-does-not-know
+rule 6 (snippet-not-its-kind), at /root/children/0/children/0/body/1/snippet/kindVersion
+  this RW knows version 1 of `rw/example`, not version 2
+  Fix: The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.
+
+## rw-snippet-from-another-provider
+rule 6 (snippet-not-its-kind), at /root/children/0/children/0/body/1/snippet/provider
+  a `rw/example` snippet's provider is `rw`, not `acme`
+  Fix: The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.
+
 ## no-authors
 rule 7 (no-authors), at /provenance/authors
   this map lists no author

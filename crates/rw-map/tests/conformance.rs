@@ -178,6 +178,97 @@ fn the_published_schema_agrees_with_rw_about_the_format() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// Every snippet of one of RW's kinds, in every case, as a JSON value with
+/// the kind's name.
+fn rw_snippets_in(document: &Value) -> Vec<&Value> {
+    fn visit<'a>(node: &'a Value, found: &mut Vec<&'a Value>) {
+        for item in node["body"].as_array().into_iter().flatten() {
+            let snippet = &item["snippet"];
+            if snippet["kind"].as_str().is_some_and(|kind| kind.starts_with("rw/")) {
+                found.push(snippet);
+            }
+        }
+        for child in node["children"].as_array().into_iter().flatten() {
+            visit(child, found);
+        }
+    }
+    let mut found = Vec::new();
+    visit(&document["root"], &mut found);
+    found
+}
+
+/// The schema published for each of RW's snippet kinds accepts a snippet's
+/// data exactly when the kind's provider reads it. Another tool that checks
+/// data against `spec/snippets/` then reaches RW's verdict on its shape.
+#[test]
+fn the_published_snippet_schemas_agree_with_the_providers() {
+    let conformance = Conformance::build();
+    let mut checked = 0;
+    let mut failures = Vec::new();
+    for case in &conformance.suite.cases {
+        let Ok(document) = serde_json::from_slice::<Value>(&conformance.text_of(case)) else {
+            continue;
+        };
+        for snippet in rw_snippets_in(&document) {
+            let kind = snippet["kind"].as_str().expect("a kind");
+            let (Some(provider), Some(version)) =
+                (rw_snippets::provider_of(kind), snippet["kindVersion"].as_u64())
+            else {
+                continue;
+            };
+            let file = format!("snippets/{}-v{version}.schema.json", kind.replace('/', "-"));
+            let Ok(text) = std::fs::read_to_string(spec_dir().join(&file)) else { continue };
+            let schema: Value = serde_json::from_str(&text).expect("a schema is JSON");
+            assert_eq!(
+                schema,
+                provider.data_schema().clone().tap(|published| {
+                    published["title"] = schema["title"].clone();
+                }),
+                "{file} is the provider's own schema"
+            );
+            let validator = jsonschema::validator_for(&schema).expect("a JSON Schema");
+            // `rw/context` may leave its data out. Every other kind needs it.
+            let by_schema = match snippet.get("data") {
+                Some(data) => validator.is_valid(data),
+                None => kind == "rw/context",
+            };
+            let Ok(typed) = serde_json::from_value::<rw_protocol::map::Snippet>(snippet.clone())
+            else {
+                continue;
+            };
+            let hunks = conformance
+                .files
+                .iter()
+                .flat_map(|file| file.hunks.iter().map(|hunk| hunk.id.clone()))
+                .collect();
+            let faults = rw_snippets::check(&typed, &rw_snippets::Context { hunks: &hunks });
+            let by_provider = !faults.iter().any(|fault| {
+                fault.message.starts_with("the data is not what")
+                    || fault.message.ends_with("needs `data`")
+            });
+            checked += 1;
+            if by_schema != by_provider {
+                failures.push(format!(
+                    "{}: {kind} data {}: the schema says {by_schema}, the provider says {by_provider}",
+                    case.name,
+                    snippet.get("data").map_or_else(|| "(none)".to_owned(), Value::to_string)
+                ));
+            }
+        }
+    }
+    assert!(checked > 100, "snippets were checked: {checked}");
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// A value changed in place and handed back, for building one in an expression.
+trait Tap: Sized {
+    fn tap(mut self, change: impl FnOnce(&mut Self)) -> Self {
+        change(&mut self);
+        self
+    }
+}
+impl Tap for Value {}
+
 #[test]
 fn a_second_implementation_computes_the_same_revision_ids() {
     let conformance = Conformance::build();

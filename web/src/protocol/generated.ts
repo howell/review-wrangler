@@ -162,6 +162,10 @@ export type LineKind = 'context' | 'removed' | 'added'
  */
 export type FileStatus = ('added' | 'deleted') | 'modified' | 'renamed' | 'copied'
 /**
+ * How serious a tool says its finding is.
+ */
+export type FindingSeverity = 'note' | 'warning' | 'error'
+/**
  * The version of the rule that turns a hunk into an ID. Every map records it.
  */
 export type HunkFormat = 'h1'
@@ -661,6 +665,25 @@ export interface PlacedComment {
   placed: boolean
 }
 /**
+ * `rw/context`, version 1: code worth seeing beside the change, which the
+ * change may not touch. The code is the snippet's own anchors: each names
+ * lines of a file and quotes them, and RW checks the quote as it checks a
+ * citation.
+ */
+export interface ContextData {
+  /**
+   * Why this code is worth seeing, in a sentence.
+   */
+  note?: string | null
+}
+/**
+ * `rw/diff`, version 1: one hunk of the change, shown in place. The lines
+ * are RW's own, taken from the hunk; the snippet only says which hunk.
+ */
+export interface DiffData {
+  hunk: HunkId
+}
+/**
  * One line of a hunk.
  */
 export interface DiffLine {
@@ -682,6 +705,24 @@ export interface DiffLine {
    * file does not end in a newline.
    */
   text: string
+}
+/**
+ * `rw/example`, version 1: an example of use or behaviour, written by the
+ * map's author and not run.
+ */
+export interface ExampleData {
+  /**
+   * The language of `text`, such as `rust` or `text`.
+   */
+  language?: string | null
+  /**
+   * The example itself, as text.
+   */
+  text: string
+  /**
+   * What it shows, in a few words.
+   */
+  title?: string | null
 }
 /**
  * One changed file and its hunks.
@@ -787,6 +828,25 @@ export interface ModeChange {
   old: string
 }
 /**
+ * `rw/finding`, version 1: something another tool said about the code, such
+ * as a linter or an AI reviewer. RW reports it and does not vouch for it (D-01).
+ */
+export interface FindingData {
+  /**
+   * What it said.
+   */
+  message: string
+  /**
+   * The tool's own name for the rule, when it has one.
+   */
+  rule?: string | null
+  severity?: FindingSeverity | null
+  /**
+   * The tool that said it.
+   */
+  tool: string
+}
+/**
  * A hunk without its lines.
  */
 export interface HunkSummary {
@@ -813,6 +873,20 @@ export interface HunkSummary {
    * True when the file is too large to diff line by line.
    */
   tooLarge?: boolean
+}
+/**
+ * One snippet of a map with where it is: what `snippets.list` returns.
+ */
+export interface ListedSnippet {
+  /**
+   * Whether the kind is one RW knows. If not, it is shown as its fallback.
+   */
+  known: boolean
+  /**
+   * The `id` of the node whose body holds it.
+   */
+  node: string
+  snippet: Snippet
 }
 /**
  * How a map accounts for a subject's hunks.
@@ -1151,6 +1225,31 @@ export interface RpcResponse {
   result?: unknown
 }
 /**
+ * The snippets of the map RW shows for a subject, in map order.
+ */
+export interface Snippets {
+  snippets: ListedSnippet[]
+  subject: Subject
+}
+/**
+ * Params of `snippets.list`: a subject, and perhaps one node of its map.
+ */
+export interface SnippetsParams {
+  /**
+   * As in [`SubjectParams`].
+   */
+  base?: string | null
+  /**
+   * The `id` of a node. Only its snippets and those of the nodes under it
+   * are listed. When absent, the whole map's.
+   */
+  node?: string | null
+  /**
+   * As in [`SubjectParams`].
+   */
+  spec?: SubjectSpec | null
+}
+/**
  * A subject with its full diff: what `rw diff --json` prints and `subject.hunks` returns.
  */
 export interface SubjectDiff {
@@ -1189,4 +1288,19 @@ export interface SubjectParams {
    * The subject to look up. When absent, the subject `rw serve` was started with.
    */
   spec?: SubjectSpec | null
+}
+/**
+ * `rw/test`, version 1: a test that bears on the chapter. Its source is the
+ * snippet's anchors. Until RW runs tests (M5) it says only that the test
+ * exists, never that it passes.
+ */
+export interface TestData {
+  /**
+   * The command that runs it, as text. RW does not run it.
+   */
+  command?: string | null
+  /**
+   * The test's name, as its runner knows it.
+   */
+  name: string
 }

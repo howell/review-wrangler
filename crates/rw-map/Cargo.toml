@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 rw-core.workspace = true
 rw-protocol.workspace = true
+rw-snippets.workspace = true
 
 ryu-js.workspace = true
 serde.workspace = true

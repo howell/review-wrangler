@@ -145,10 +145,10 @@ test('the keyboard, the zoom levels and the Back button move through the map', a
     // The prose cites its lines: the marker opens the quote, which is the file's text.
     await page.getByRole('button', { name: 'Citation 1: src/fetch.txt:1–3 at head' }).click()
     await expect(page.locator('.quote').first()).toHaveText('fn fetch(url) {\n    let page = retry(3, || get(url))\n    return page')
-    // A snippet RW has no view for shows its fallback, and how far to trust it.
+    // A snippet says how far to trust it. An example is its author's text, not run.
     const snippet = page.getByRole('complementary', { name: 'Snippet: rw/example' })
     await expect(snippet).toContainText('Illustrative, not run')
-    await expect(snippet).toContainText('now makes up to three requests')
+    await expect(snippet.locator('pre')).toHaveText('fetch("https://example.com")')
 
     await page.keyboard.press('n')
     await expect(pageHeading(page)).toHaveText('1.2 The limit')
@@ -216,10 +216,12 @@ test('a map that says hostile things is drawn as text', async ({ page }) => {
   map.root.title = `Fine${override}<img src=x onerror="document.title='owned'">`
   map.root.body = [{ prose: `<script>document.title='owned'</script> ${escape}[2J [[c1]]` }]
   map.root.children[0].title = '</h2><iframe src="https://example.com"></iframe>'
-  map.root.children[0].children[0].body[1].snippet.fallback = {
-    text: '<a href="javascript:alert(1)">click</a>',
-    url: 'javascript:alert(1)',
-  }
+  // A kind RW has no view for is shown as its fallback text.
+  const hostile = map.root.children[0].children[0].body[1].snippet
+  hostile.kind = 'acme/widget'
+  hostile.provider = 'acme'
+  hostile.data = { html: '<img src=x onerror="document.title=\'owned\'">' }
+  hostile.fallback = { text: '<a href="javascript:alert(1)">click</a>', url: 'javascript:alert(1)' }
   const file = join(built.directory, '..', 'hostile.json')
   const { writeFile } = await import('node:fs/promises')
   await writeFile(file, JSON.stringify(map))
@@ -234,7 +236,7 @@ test('a map that says hostile things is drawn as text', async ({ page }) => {
     await page.keyboard.press('d')
     await expect(pageHeading(page)).toHaveText('1 </h2><iframe src="https://example.com"></iframe>')
     await page.keyboard.press('d')
-    const snippet = page.getByRole('complementary', { name: 'Snippet: rw/example' })
+    const snippet = page.getByRole('complementary', { name: 'Snippet: acme/widget' })
     await expect(snippet).toContainText('<a href="javascript:alert(1)">click</a>')
     // An address that is not a web address is not made into a link.
     expect(await snippet.getByRole('link').count()).toBe(0)
@@ -359,6 +361,57 @@ test('a comment written on the page is the comment rw comments export prints', a
     await page.goto(`${serving.origin}/#/node/retry-call/source`)
     await page.reload()
     await expect(page.getByRole('list', { name: 'Comments on src/fetch.txt' }).getByRole('listitem')).toContainText('resolved')
+    expect(log.problems, 'no errors on the console').toEqual([])
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
+test('each of RW\'s snippet kinds has its view, and any other kind its fallback', async ({ page }) => {
+  const built = await buildConformance()
+  const snippets = join(REPO, 'spec/conformance/maps/snippets.json')
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', snippets])
+  const diff = await rwDiffJson(built.directory, [SUBJECT])
+  const serving = await review(built.directory, [SUBJECT])
+  const log = watch(page)
+  try {
+    await page.goto(serving.link)
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+    await page.goto(`${serving.origin}/#/node/retry-call`)
+    await expect(pageHeading(page)).toHaveText('1.1 The call site')
+
+    // rw/diff: the hunk it names, drawn from RW's hunks, row for row.
+    const diffSnippet = page.getByRole('complementary', { name: 'Snippet: rw/diff' })
+    await expect(diffSnippet).toContainText('Derived, not run')
+    const map = JSON.parse(await readFile(snippets, 'utf8'))
+    const hunk = map.root.children[0].children[0].body[2].snippet.data.hunk as string
+    const expected = { subject: diff.subject, files: diff.files.map((file) => ({ ...file, hunks: file.hunks.filter((each) => each.id === hunk) })).filter((file) => file.hunks.length > 0) }
+    const drawn = await drawnFilesWhenComplete(page, expected)
+    expect(drawn.length).toBe(1)
+    expect(drawn[0]!.rows).toEqual(expectedRows(expected.files[0]!))
+
+    // rw/context and rw/example: the text itself.
+    const context = page.getByRole('complementary', { name: 'Snippet: rw/context' })
+    await expect(context).toContainText('The loop the call now runs in.')
+    await expect(context.locator('pre')).toHaveText('    loop {\n        if let Ok(value) = action() {\n            return value\n        }\n    }')
+    const example = page.getByRole('complementary', { name: 'Snippet: rw/example' })
+    await expect(example).toContainText('Illustrative, not run')
+    await expect(example.locator('pre')).toHaveText('fetch("https://example.com")')
+
+    // rw/test and rw/finding, on the next sketch.
+    await page.keyboard.press('n')
+    await expect(pageHeading(page)).toHaveText('1.2 The limit')
+    await expect(page.getByRole('complementary', { name: 'Snippet: rw/test' })).toContainText('Test limit_is_three. RW has not run it.')
+    const finding = page.getByRole('complementary', { name: 'Snippet: rw/finding' })
+    await expect(finding).toContainText('Reported by another system')
+    await expect(finding).toContainText('The limit is a bare number.')
+
+    // A kind RW has no view for: its fallback, and nothing of its data.
+    await page.goto(`${serving.origin}/#/node/files`)
+    const other = page.getByRole('complementary', { name: 'Snippet: linear/issue' })
+    await expect(other).toContainText('LIN-123: Fetches should retry')
+    await expect(other).toContainText('RW has no view for this kind')
     expect(log.problems, 'no errors on the console').toEqual([])
   } finally {
     serving.stop()

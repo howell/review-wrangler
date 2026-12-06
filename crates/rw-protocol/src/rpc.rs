@@ -71,6 +71,11 @@ pub const METHOD_COMMENTS_REPLY: &str = "comments.reply";
 /// Params: [`crate::comment::CommentResolveParams`]. Result: [`crate::Comment`].
 pub const METHOD_COMMENTS_RESOLVE: &str = "comments.resolve";
 
+/// `snippets.list`: the snippets of the map RW shows for a subject, or of
+/// one chapter of it, each with the node that holds it and whether RW knows
+/// its kind. Params: [`SnippetsParams`]. Result: [`crate::snippets::Snippets`].
+pub const METHOD_SNIPPETS_LIST: &str = "snippets.list";
+
 /// Standard JSON-RPC 2.0 error codes, and the one RW adds.
 pub mod error_code {
     pub const PARSE_ERROR: i32 = -32700;
@@ -155,6 +160,22 @@ pub struct SubjectParams {
     /// The base is the merge base with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
+}
+
+/// Params of `snippets.list`: a subject, and perhaps one node of its map.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SnippetsParams {
+    /// As in [`SubjectParams`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spec: Option<SubjectSpec>,
+    /// As in [`SubjectParams`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    /// The `id` of a node. Only its snippets and those of the nodes under it
+    /// are listed. When absent, the whole map's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
 }
 
 /// Params of `map.validate` and `map.putDraft`: a subject, and a map to hold

@@ -83,7 +83,7 @@ pub fn check(
     }
     markers(&nodes, &mut findings.problems);
     shape(&nodes, &mut findings.problems);
-    snippets_and_claims(map, &nodes, &mut findings.problems);
+    snippets_and_claims(map, &nodes, change, &mut findings.problems);
     authors(map, replaced, &mut findings.problems);
     guidance(&nodes, &mut findings.warnings);
 
@@ -534,9 +534,22 @@ pub fn is_namespaced_kind(kind: &str) -> bool {
 
 /// Rule 6: a draft may not label evidence `executed` or set a claim's status;
 /// every snippet has a namespaced kind and a fallback. A snippet's own ID is
-/// unique and its anchors name things the map has.
-fn snippets_and_claims(map: &RwMap, nodes: &[Visit<'_>], problems: &mut Vec<MapProblem>) {
+/// unique and its anchors name things the map has. A snippet of one of RW's
+/// own kinds is what that kind is: its provider checks its data, its trust
+/// label and what it is anchored to (D-32).
+fn snippets_and_claims(
+    map: &RwMap,
+    nodes: &[Visit<'_>],
+    change: &Change<'_>,
+    problems: &mut Vec<MapProblem>,
+) {
     let node_ids: HashSet<&str> = nodes.iter().map(|visit| visit.node.id.as_str()).collect();
+    let hunks: HashSet<HunkId> = change
+        .files
+        .iter()
+        .flat_map(|file| file.hunks.iter().map(|hunk| hunk.id.clone()))
+        .collect();
+    let context = rw_snippets::Context { hunks: &hunks };
     let mut snippet_ids: HashMap<&str, String> = HashMap::new();
     for visit in nodes {
         for (item, snippet) in snippets_of(visit.node) {
@@ -567,6 +580,19 @@ fn snippets_and_claims(map: &RwMap, nodes: &[Visit<'_>], problems: &mut Vec<MapP
                     "a draft cannot label a snippet `executed`",
                     "Only RW's runner gives that label, to what it ran itself. Say `illustrative` for something written and not run, `derived` for something computed without running, or `reported` for something another system said.",
                 ));
+            }
+            // Only for a kind that is well formed: a kind that is not has
+            // been reported already, and has no provider to ask.
+            if is_namespaced_kind(&snippet.kind) {
+                for fault in rw_snippets::check(snippet, &context) {
+                    problems.push(problem(
+                        6,
+                        "snippet-not-its-kind",
+                        format!("{at}{}", fault.at),
+                        fault.message,
+                        "The shape of each of RW's kinds is in spec/snippets/. A snippet of a kind under another namespace is not checked by RW, and is shown as its fallback text.",
+                    ));
+                }
             }
             if let Some(first) = snippet_ids.insert(&snippet.id, at.clone()) {
                 problems.push(problem(

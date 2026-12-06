@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`rw/test`, version 1: a test that bears on the chapter. Its source is the\nsnippet's anchors. Until RW runs tests (M5) it says only that the test\nexists, never that it passes.",
+  "properties": {
+    "command": {
+      "description": "The command that runs it, as text. RW does not run it.",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "name": {
+      "description": "The test's name, as its runner knows it.",
+      "type": "string"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "The data of a rw/test snippet, version 1",
+  "type": "object"
+}

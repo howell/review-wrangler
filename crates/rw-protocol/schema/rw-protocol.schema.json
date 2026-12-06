@@ -691,6 +691,20 @@
       ],
       "type": "object"
     },
+    "ContextData": {
+      "additionalProperties": false,
+      "description": "`rw/context`, version 1: code worth seeing beside the change, which the\nchange may not touch. The code is the snippet's own anchors: each names\nlines of a file and quotes them, and RW checks the quote as it checks a\ncitation.",
+      "properties": {
+        "note": {
+          "description": "Why this code is worth seeing, in a sentence.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Diagram": {
       "additionalProperties": true,
       "description": "A diagram, as source text in a named language. Until RW draws diagrams it\nshows the source.",
@@ -706,6 +720,20 @@
       "required": [
         "format",
         "source"
+      ],
+      "type": "object"
+    },
+    "DiffData": {
+      "additionalProperties": false,
+      "description": "`rw/diff`, version 1: one hunk of the change, shown in place. The lines\nare RW's own, taken from the hunk; the snippet only says which hunk.",
+      "properties": {
+        "hunk": {
+          "$ref": "#/$defs/HunkId",
+          "description": "A hunk of the subject."
+        }
+      },
+      "required": [
+        "hunk"
       ],
       "type": "object"
     },
@@ -782,6 +810,34 @@
         "head",
         "covers",
         "env"
+      ],
+      "type": "object"
+    },
+    "ExampleData": {
+      "additionalProperties": false,
+      "description": "`rw/example`, version 1: an example of use or behaviour, written by the\nmap's author and not run.",
+      "properties": {
+        "language": {
+          "description": "The language of `text`, such as `rust` or `text`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "The example itself, as text.",
+          "type": "string"
+        },
+        "title": {
+          "description": "What it shows, in a few words.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "text"
       ],
       "type": "object"
     },
@@ -915,6 +971,51 @@
           "type": "string"
         }
       ]
+    },
+    "FindingData": {
+      "additionalProperties": false,
+      "description": "`rw/finding`, version 1: something another tool said about the code, such\nas a linter or an AI reviewer. RW reports it and does not vouch for it (D-01).",
+      "properties": {
+        "message": {
+          "description": "What it said.",
+          "type": "string"
+        },
+        "rule": {
+          "description": "The tool's own name for the rule, when it has one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/FindingSeverity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tool": {
+          "description": "The tool that said it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "message"
+      ],
+      "type": "object"
+    },
+    "FindingSeverity": {
+      "description": "How serious a tool says its finding is.",
+      "enum": [
+        "note",
+        "warning",
+        "error"
+      ],
+      "type": "string"
     },
     "ForgeComment": {
       "description": "A comment's place on a forge.",
@@ -1180,6 +1281,28 @@
         "added"
       ],
       "type": "string"
+    },
+    "ListedSnippet": {
+      "description": "One snippet of a map with where it is: what `snippets.list` returns.",
+      "properties": {
+        "known": {
+          "description": "Whether the kind is one RW knows. If not, it is shown as its fallback.",
+          "type": "boolean"
+        },
+        "node": {
+          "description": "The `id` of the node whose body holds it.",
+          "type": "string"
+        },
+        "snippet": {
+          "$ref": "#/$defs/Snippet"
+        }
+      },
+      "required": [
+        "node",
+        "snippet",
+        "known"
+      ],
+      "type": "object"
     },
     "MapAuthor": {
       "description": "One author of a map: a person, a coding agent, or RW itself (D-35).\n\nThe format and the checks are the same whoever wrote a map. Only RW names\nitself as an author.",
@@ -2210,6 +2333,57 @@
       },
       "type": "object"
     },
+    "Snippets": {
+      "description": "The snippets of the map RW shows for a subject, in map order.",
+      "properties": {
+        "snippets": {
+          "items": {
+            "$ref": "#/$defs/ListedSnippet"
+          },
+          "type": "array"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        }
+      },
+      "required": [
+        "subject",
+        "snippets"
+      ],
+      "type": "object"
+    },
+    "SnippetsParams": {
+      "additionalProperties": false,
+      "description": "Params of `snippets.list`: a subject, and perhaps one node of its map.",
+      "properties": {
+        "base": {
+          "description": "As in [`SubjectParams`].",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "node": {
+          "description": "The `id` of a node. Only its snippets and those of the nodes under it\nare listed. When absent, the whole map's.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "spec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubjectSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "As in [`SubjectParams`]."
+        }
+      },
+      "type": "object"
+    },
     "Subject": {
       "description": "A subject resolved to the two revisions it compares.",
       "properties": {
@@ -2447,6 +2621,27 @@
         "rw"
       ],
       "type": "string"
+    },
+    "TestData": {
+      "additionalProperties": false,
+      "description": "`rw/test`, version 1: a test that bears on the chapter. Its source is the\nsnippet's anchors. Until RW runs tests (M5) it says only that the test\nexists, never that it passes.",
+      "properties": {
+        "command": {
+          "description": "The command that runs it, as text. RW does not run it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "The test's name, as its runner knows it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
     },
     "Trust": {
       "description": "How evidence was obtained.",

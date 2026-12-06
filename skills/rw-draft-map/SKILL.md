@@ -86,10 +86,34 @@ The starting map already has `format`, `hunkFormat`, `subject`, `provenance` and
 - **`id`** is a short name you choose, unique in the map, such as `retry`. Keep the same IDs when you revise a map.
 - **`level`** is 1 for a chapter under `root` and 2 for a sketch under a chapter.
 - **`kind`** is `chapter`, or `pattern` for one edit repeated in many places.
-- **`body`** is a list. Each item is `{ "prose": "…" }`. That is all most maps need.
+- **`body`** is a list. Each item is `{ "prose": "…" }`. That is all most maps need. A snippet can go there too (see "Snippets").
 - **`claims`** may list statements about behaviour for RW to check later, each as `{ "text": "…", "source": "map", "evidence": [], "status": "untested" }`.
 
 The full format is `spec/map-v0.schema.json` in the Review Wrangler repository, and `spec/conformance/maps/full.json` there is a map that uses every part of it.
+
+## Snippets
+
+A snippet puts one piece of evidence or context beside the prose. Use one when showing is clearer than telling, and not otherwise. Each is an item of `body`, `{ "snippet": { … } }`, with these members:
+
+```json
+{ "id": "the-call", "kind": "rw/diff", "kindVersion": 1, "provider": "rw",
+  "anchors": [{ "node": "retry" }],
+  "data": { "hunk": "h1_…" },
+  "fallback": { "text": "src/fetch.rs: the request now goes through retry." },
+  "trust": "derived", "visibility": "shareable" }
+```
+
+| `kind` | Shows | `data` | `trust` | `anchors` |
+| --- | --- | --- | --- | --- |
+| `rw/diff` | One hunk of your change, in place | `{ "hunk": "<a hunk ID>" }` | `derived` | The node it is in, as above |
+| `rw/context` | Unchanged code the change relies on | `{ "note": "<why it matters>" }` | `derived` | A citation from `rw map cite`: its lines are the code shown |
+| `rw/test` | A test that covers this part | `{ "name": "<the test>", "command": "<how to run it>" }` | `derived` | A citation of the test's lines |
+| `rw/example` | An example you wrote | `{ "text": "<the example>", "title": "<what it shows>" }` | `illustrative` | The node it is in |
+| `rw/finding` | What another tool reported | `{ "tool": "<the tool>", "message": "<what it said>" }` | `reported` | A citation of the lines it is about |
+
+- **`fallback.text`** is the snippet in one plain sentence. It is what a terminal and an exported comment show.
+- **Never write `"trust": "executed"`.** Only RW gives that label, to what it ran itself. An `rw/test` snippet says a test exists, not that it passes.
+- **`id`** is unique among the map's snippets.
 
 ## Authors
 

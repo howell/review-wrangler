@@ -740,7 +740,7 @@ type MapNode = {
   level: 0 | 1 | 2;            // level 3 is the source itself, never authored
   kind: "summary" | "chapter" | "pattern" | "snippet";
   title: string;
-  body: Array<Prose | Diagram | Snippet>;
+  body: BodyItem[];
   cites: Anchor[];             // prose refers to these as [[c1]], [[c2]], ...
   covers: HunkId[];            // leaves only
   seeAlso?: HunkId[];          // cross-references, not coverage
@@ -748,8 +748,15 @@ type MapNode = {
   children: MapNode[];
 };
 
-// Names one revision of a map (D-18): a hash of the map's canonical JSON, so an
-// edited map never keeps its ID and a reformatted one never loses it.
+// One item of a node's body: an object with exactly one of these members.
+type BodyItem =
+  | { prose: string }                                   // text; see "Prose" below
+  | { diagram: { format: string; source: string } }     // source text in a named language, such as mermaid
+  | { snippet: Snippet };
+
+// Names one revision of a map (D-18): "m1_" and 32 hex digits, from a hash of the
+// map's canonical JSON, so an edited map never keeps its ID and a reformatted one
+// never loses it. See "Revision IDs" below.
 type MapRevision = string;
 
 // Who wrote a map (D-35). In a draft this is the author's own statement.
@@ -759,7 +766,8 @@ type Author =
   | { kind: "rw"; model?: string; promptHash?: string };   // RW itself; no model means computed from the diff
 
 type Anchor = { file: string; side: "base" | "head"; blobSha: string;
-                range: [startLine: number, endLine: number]; quote: string };
+                range: [startLine: number, endLine: number];   // 1-based, inclusive
+                quote: string };                               // the text of those lines; see rule 3
 
 // Snippets are an open envelope (D-32). Built-in kinds are rw/diff, rw/context,
 // rw/test, rw/example and rw/finding; plugins add their own, e.g. linear/issue.

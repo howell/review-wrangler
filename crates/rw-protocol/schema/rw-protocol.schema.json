@@ -1,15 +1,19 @@
 {
   "$defs": {
     "Anchor": {
-      "description": "A link to lines of code. It resolves when the blob exists on its side, the\nrange lies inside the file, and the quote equals those lines.",
+      "additionalProperties": true,
+      "description": "A link to lines of code. It resolves when `file` is a path in its side's\ntree, the blob at that path is `blobSha`, the range lies inside the file,\nand the quote equals those lines.",
       "properties": {
         "blobSha": {
+          "description": "The ID of the blob at that path.",
           "type": "string"
         },
         "file": {
+          "description": "The file's path in its side's tree, with `/` separators.",
           "type": "string"
         },
         "quote": {
+          "description": "The text of those lines as the file has them, each with its line\nending. The last line's ending may be left off, and `rw map cite`\nleaves it off.",
           "type": "string"
         },
         "range": {
@@ -44,11 +48,11 @@
       "type": "object"
     },
     "BodyItem": {
-      "description": "One item in a node's body: an object with exactly one of these keys.\n\nDraft: the Bible names `Prose` and `Diagram` without defining them, so these\nshapes are placeholders for M1 to settle.",
+      "description": "One item in a node's body: an object with exactly one of these keys.",
       "oneOf": [
         {
           "additionalProperties": false,
-          "description": "Markdown. `[[cN]]` markers refer to the node's `cites`.",
+          "description": "Text. A marker `[[cN]]` refers to the Nth of the node's `cites`,\ncounting from 1. A blank line separates paragraphs, and text between\nbackticks is code. Nothing in it is ever read as HTML.",
           "properties": {
             "prose": {
               "type": "string"
@@ -135,7 +139,7 @@
     },
     "Diagram": {
       "additionalProperties": true,
-      "description": "A diagram, as source text in a named format.",
+      "description": "A diagram, as source text in a named language. Until RW draws diagrams it\nshows the source.",
       "properties": {
         "format": {
           "description": "The diagram language, such as `mermaid`.",
@@ -228,6 +232,7 @@
       "type": "object"
     },
     "Fallback": {
+      "additionalProperties": true,
       "description": "The plain-text version every snippet carries.",
       "properties": {
         "text": {
@@ -614,6 +619,35 @@
         }
       ]
     },
+    "MapCoverage": {
+      "description": "How a map accounts for a subject's hunks.",
+      "properties": {
+        "covered": {
+          "description": "How many of them a chapter covers.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hunks": {
+          "description": "How many hunks the subject has.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unmapped": {
+          "description": "How many of them the map lists as unmapped.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "hunks",
+        "covered",
+        "unmapped"
+      ],
+      "type": "object"
+    },
     "MapFormat": {
       "description": "The map format version.",
       "enum": [
@@ -701,6 +735,105 @@
       ],
       "type": "object"
     },
+    "MapProblem": {
+      "description": "One reason a map is not valid.",
+      "properties": {
+        "at": {
+          "description": "Where in the map, as a JSON Pointer (RFC 6901) such as\n`/root/children/1/cites/0/quote`. Empty for the map as a whole.",
+          "type": "string"
+        },
+        "code": {
+          "description": "RW's short name for this kind of problem, such as `hunk-not-covered`.",
+          "type": "string"
+        },
+        "fix": {
+          "description": "What to do about it, when RW can tell.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "description": "What is wrong, in words.",
+          "type": "string"
+        },
+        "rule": {
+          "description": "The rule this breaks: its number, 1 to 7, in the Bible's list of what\nmakes a map valid.",
+          "format": "uint8",
+          "maximum": 7,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rule",
+        "code",
+        "at",
+        "message"
+      ],
+      "type": "object"
+    },
+    "MapReport": {
+      "description": "The result of checking one map against one subject.",
+      "properties": {
+        "coverage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MapCoverage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "How the map accounts for the subject's hunks. Absent when the map\ncould not be read, or was written for another change."
+        },
+        "problems": {
+          "description": "Why the map is not valid. Empty when it is.",
+          "items": {
+            "$ref": "#/$defs/MapProblem"
+          },
+          "type": "array"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MapRevision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The map's revision ID. Absent when the file could not be read as JSON."
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject",
+          "description": "The subject RW resolved itself and checked the map against."
+        },
+        "valid": {
+          "description": "Whether the map is a valid map of the subject: no problems.",
+          "type": "boolean"
+        },
+        "warnings": {
+          "description": "Things worth a look that do not make the map invalid.",
+          "items": {
+            "$ref": "#/$defs/MapWarning"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "valid",
+        "subject",
+        "problems",
+        "warnings"
+      ],
+      "type": "object"
+    },
+    "MapRevision": {
+      "description": "Names one revision of a map: `m1_` followed by 32 lowercase hex digits, taken from a hash of the map's canonical JSON. An edited map never keeps its ID, and a reformatted one never loses it.",
+      "pattern": "^m1_[0-9a-f]{32}$",
+      "type": "string"
+    },
     "MapSubject": {
       "additionalProperties": true,
       "description": "The change a map describes.\n\nA map belongs to a pair of trees (D-18): hunk IDs depend on nothing else, so\nRW checks a map against the two trees and files it under them. The\nrevisions are kept for the record.",
@@ -741,6 +874,28 @@
         "headTree",
         "base",
         "head"
+      ],
+      "type": "object"
+    },
+    "MapWarning": {
+      "description": "Something worth a look that does not make a map invalid.",
+      "properties": {
+        "at": {
+          "description": "Where in the map, as a JSON Pointer.",
+          "type": "string"
+        },
+        "code": {
+          "description": "RW's short name for this kind of warning, such as `title-long`.",
+          "type": "string"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "at",
+        "message"
       ],
       "type": "object"
     },
@@ -797,11 +952,15 @@
           "type": "string"
         },
         "replaces": {
-          "description": "The revision this map was made from (D-18): an earlier revision for the\nsame head, or the map of an earlier head. Absent for a first map.\n\nDraft: a revision's ID is a hash of the map's canonical JSON (RFC 8785),\nand M1 pins its exact encoding.",
-          "type": [
-            "string",
-            "null"
-          ]
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MapRevision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The revision this map was made from (D-18): an earlier revision for the\nsame change, or the map of an earlier head. Absent for a first map."
         },
         "rwVersion": {
           "type": "string"
@@ -1080,6 +1239,7 @@
           "$ref": "#/$defs/Anchor"
         },
         {
+          "additionalProperties": true,
           "properties": {
             "node": {
               "description": "A map node's `id`.",
@@ -1092,9 +1252,10 @@
           "type": "object"
         },
         {
+          "additionalProperties": true,
           "properties": {
             "claim": {
-              "description": "An index into the map's `claims`.",
+              "description": "An index into the map's `claims`, counting from 0.",
               "format": "uint32",
               "minimum": 0,
               "type": "integer"
@@ -1106,6 +1267,7 @@
           "type": "object"
         },
         {
+          "additionalProperties": true,
           "properties": {
             "subject": {
               "const": true,
@@ -1122,6 +1284,7 @@
       "description": "What a snippet attaches to: lines of code, a map node, a claim, or the whole subject."
     },
     "SnippetSource": {
+      "additionalProperties": true,
       "description": "Where a snippet's data came from.",
       "properties": {
         "fetchedAt": {

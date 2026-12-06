@@ -10,6 +10,7 @@
 
 pub mod diff;
 pub mod map;
+pub mod report;
 pub mod rpc;
 pub mod schema;
 pub mod subject;
@@ -18,4 +19,6 @@ pub use diff::{
     DiffLine, FileDiff, FileStatus, HUNK_FORMAT, Hunk, HunkFormat, HunkId, HunkSummary,
     InvalidHunkId, LineKind, ModeChange, SubjectDiff, SubjectHunks,
 };
+pub use map::{MapRevision, REVISION_FORMAT, RwMap};
+pub use report::{MapCoverage, MapProblem, MapReport, MapWarning};
 pub use subject::{Revision, RevisionKind, Subject, SubjectKind, SubjectSpec};

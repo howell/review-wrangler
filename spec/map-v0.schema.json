@@ -1,0 +1,745 @@
+{
+  "$defs": {
+    "Anchor": {
+      "additionalProperties": true,
+      "description": "A link to lines of code. It resolves when `file` is a path in its side's\ntree, the blob at that path is `blobSha`, the range lies inside the file,\nand the quote equals those lines.",
+      "properties": {
+        "blobSha": {
+          "description": "The ID of the blob at that path.",
+          "type": "string"
+        },
+        "file": {
+          "description": "The file's path in its side's tree, with `/` separators.",
+          "type": "string"
+        },
+        "quote": {
+          "description": "The text of those lines as the file has them, each with its line\nending. The last line's ending may be left off, and `rw map cite`\nleaves it off.",
+          "type": "string"
+        },
+        "range": {
+          "description": "The first and last line, 1-based and inclusive.",
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "type": "array"
+        },
+        "side": {
+          "$ref": "#/$defs/Side"
+        }
+      },
+      "required": [
+        "file",
+        "side",
+        "blobSha",
+        "range",
+        "quote"
+      ],
+      "type": "object"
+    },
+    "BodyItem": {
+      "description": "One item in a node's body: an object with exactly one of these keys.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Text. A marker `[[cN]]` refers to the Nth of the node's `cites`,\ncounting from 1. A blank line separates paragraphs, and text between\nbackticks is code. Nothing in it is ever read as HTML.",
+          "properties": {
+            "prose": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "prose"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "diagram": {
+              "$ref": "#/$defs/Diagram"
+            }
+          },
+          "required": [
+            "diagram"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "snippet": {
+              "$ref": "#/$defs/Snippet"
+            }
+          },
+          "required": [
+            "snippet"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Claim": {
+      "additionalProperties": true,
+      "description": "A statement about behavior that RW tries to support with evidence.",
+      "properties": {
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "type": "array"
+        },
+        "source": {
+          "$ref": "#/$defs/ClaimSource"
+        },
+        "status": {
+          "$ref": "#/$defs/ClaimStatus"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "source",
+        "evidence",
+        "status"
+      ],
+      "type": "object"
+    },
+    "ClaimSource": {
+      "description": "Where a claim was taken from.",
+      "enum": [
+        "pr",
+        "issue",
+        "map",
+        "goals",
+        "plugin"
+      ],
+      "type": "string"
+    },
+    "ClaimStatus": {
+      "description": "Whether the evidence bears a claim out. Only RW's claims check sets this.",
+      "enum": [
+        "supported",
+        "contradicted",
+        "untested"
+      ],
+      "type": "string"
+    },
+    "Diagram": {
+      "additionalProperties": true,
+      "description": "A diagram, as source text in a named language. Until RW draws diagrams it\nshows the source.",
+      "properties": {
+        "format": {
+          "description": "The diagram language, such as `mermaid`.",
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "source"
+      ],
+      "type": "object"
+    },
+    "Evidence": {
+      "additionalProperties": true,
+      "description": "A test result tied to a claim, recorded on both base and head.",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "covers": {
+          "items": {
+            "$ref": "#/$defs/HunkId"
+          },
+          "type": "array"
+        },
+        "env": {
+          "description": "The hash of the recipe the test ran in.",
+          "type": "string"
+        },
+        "head": {
+          "$ref": "#/$defs/Outcome"
+        },
+        "test": {
+          "type": "string"
+        },
+        "written": {
+          "$ref": "#/$defs/TestAuthor"
+        }
+      },
+      "required": [
+        "test",
+        "written",
+        "base",
+        "head",
+        "covers",
+        "env"
+      ],
+      "type": "object"
+    },
+    "Fallback": {
+      "additionalProperties": true,
+      "description": "The plain-text version every snippet carries.",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "HunkFormat": {
+      "description": "The version of the rule that turns a hunk into an ID. Every map records it.",
+      "enum": [
+        "h1"
+      ],
+      "type": "string"
+    },
+    "HunkId": {
+      "description": "A content hash that names a hunk: `h1_` followed by 32 lowercase hex digits. The same change gives the same ID on any machine.",
+      "pattern": "^h1_[0-9a-f]{32}$",
+      "type": "string"
+    },
+    "MapAuthor": {
+      "description": "One author of a map: a person, a coding agent, or RW itself (D-35).\n\nThe format and the checks are the same whoever wrote a map. Only RW names\nitself as an author.",
+      "oneOf": [
+        {
+          "additionalProperties": true,
+          "description": "A person who wrote or edited the map.",
+          "properties": {
+            "kind": {
+              "const": "person",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "description": "A coding agent outside RW, such as the one that made the change.",
+          "properties": {
+            "kind": {
+              "const": "agent",
+              "type": "string"
+            },
+            "model": {
+              "description": "The model the agent says it ran on.",
+              "type": "string"
+            },
+            "name": {
+              "description": "The agent itself, such as `claude-code`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "model"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "description": "RW itself. Without a model, RW computed its part from the diff alone.",
+          "properties": {
+            "kind": {
+              "const": "rw",
+              "type": "string"
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "promptHash": {
+              "description": "The hash of the prompt a model was given (D-30).",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "MapFormat": {
+      "description": "The map format version.",
+      "enum": [
+        "rw-map/0"
+      ],
+      "type": "string"
+    },
+    "MapNode": {
+      "additionalProperties": true,
+      "description": "One node of a map.",
+      "properties": {
+        "body": {
+          "items": {
+            "$ref": "#/$defs/BodyItem"
+          },
+          "type": "array"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/MapNode"
+          },
+          "type": "array"
+        },
+        "cites": {
+          "description": "What the prose cites. Prose refers to these as `[[c1]]`, `[[c2]]`, and so on.",
+          "items": {
+            "$ref": "#/$defs/Anchor"
+          },
+          "type": "array"
+        },
+        "covers": {
+          "description": "The hunks this node accounts for. Leaves only.",
+          "items": {
+            "$ref": "#/$defs/HunkId"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "Stable across revisions and refreshes where possible.",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/NodeKind"
+        },
+        "level": {
+          "description": "The level of detail: 0 overview, 1 chapters, 2 sketches. Level 3 is the\nsource itself and is never authored.",
+          "format": "uint8",
+          "maximum": 2,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "risk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Risk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seeAlso": {
+          "description": "Cross-references. These do not count as coverage.",
+          "items": {
+            "$ref": "#/$defs/HunkId"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "level",
+        "kind",
+        "title",
+        "body",
+        "cites",
+        "covers",
+        "children"
+      ],
+      "type": "object"
+    },
+    "MapRevision": {
+      "description": "Names one revision of a map: `m1_` followed by 32 lowercase hex digits, taken from a hash of the map's canonical JSON. An edited map never keeps its ID, and a reformatted one never loses it.",
+      "pattern": "^m1_[0-9a-f]{32}$",
+      "type": "string"
+    },
+    "MapSubject": {
+      "additionalProperties": true,
+      "description": "The change a map describes.\n\nA map belongs to a pair of trees (D-18): hunk IDs depend on nothing else, so\nRW checks a map against the two trees and files it under them. The\nrevisions are kept for the record.",
+      "properties": {
+        "base": {
+          "description": "The base revision its author wrote the map against.",
+          "type": "string"
+        },
+        "baseTree": {
+          "description": "The ID of the base tree.",
+          "type": "string"
+        },
+        "forge": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "head": {
+          "description": "The head revision its author wrote the map against.",
+          "type": "string"
+        },
+        "headTree": {
+          "description": "The ID of the head tree.",
+          "type": "string"
+        },
+        "pr": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "baseTree",
+        "headTree",
+        "base",
+        "head"
+      ],
+      "type": "object"
+    },
+    "NodeKind": {
+      "description": "What a map node is.",
+      "enum": [
+        "summary",
+        "chapter",
+        "pattern",
+        "snippet"
+      ],
+      "type": "string"
+    },
+    "Outcome": {
+      "description": "The result of one test run.",
+      "enum": [
+        "pass",
+        "fail",
+        "error",
+        "skipped"
+      ],
+      "type": "string"
+    },
+    "Provenance": {
+      "additionalProperties": true,
+      "description": "Who wrote a map, and when (D-35).",
+      "properties": {
+        "authors": {
+          "description": "Everyone who wrote part of the map, oldest first. Never empty. In a\ndraft this is the author's own statement, as untrusted as the rest.",
+          "items": {
+            "$ref": "#/$defs/MapAuthor"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "createdAt": {
+          "description": "When the map was written, as an RFC 3339 timestamp.",
+          "type": "string"
+        },
+        "replaces": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MapRevision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The revision this map was made from (D-18): an earlier revision for the\nsame change, or the map of an earlier head. Absent for a first map."
+        },
+        "rwVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "authors",
+        "rwVersion",
+        "createdAt"
+      ],
+      "type": "object"
+    },
+    "Risk": {
+      "description": "How much care a chapter calls for.",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "type": "string"
+    },
+    "Side": {
+      "description": "Which revision of a subject.",
+      "enum": [
+        "base",
+        "head"
+      ],
+      "type": "string"
+    },
+    "Snippet": {
+      "additionalProperties": true,
+      "description": "One piece of evidence or context in a map, in an open envelope (D-32).\n\nBuilt-in kinds are `rw/diff`, `rw/context`, `rw/test`, `rw/example` and\n`rw/finding`; plugins add their own, such as `linear/issue`.",
+      "properties": {
+        "anchors": {
+          "items": {
+            "$ref": "#/$defs/SnippetAnchor"
+          },
+          "type": "array"
+        },
+        "data": {
+          "description": "Matches the kind's published schema. Absent when the snippet is private and the map is shared."
+        },
+        "fallback": {
+          "$ref": "#/$defs/Fallback",
+          "description": "Required: what the CLI, agents and forges show."
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "description": "`namespace/name`, such as `rw/diff`.",
+          "pattern": "^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_-]*$",
+          "type": "string"
+        },
+        "kindVersion": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "provider": {
+          "description": "`rw`, or the name of the plugin that supplied the snippet.",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SnippetSource"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trust": {
+          "$ref": "#/$defs/Trust"
+        },
+        "view": {
+          "description": "A standard view, or `app` for an MCP Apps view.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "visibility": {
+          "$ref": "#/$defs/Visibility"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "kindVersion",
+        "provider",
+        "anchors",
+        "fallback",
+        "trust",
+        "visibility"
+      ],
+      "type": "object"
+    },
+    "SnippetAnchor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Anchor"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "node": {
+              "description": "A map node's `id`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "node"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "claim": {
+              "description": "An index into the map's `claims`, counting from 0.",
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "claim"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "subject": {
+              "const": true,
+              "description": "Always `true`.",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "subject"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "What a snippet attaches to: lines of code, a map node, a claim, or the whole subject."
+    },
+    "SnippetSource": {
+      "additionalProperties": true,
+      "description": "Where a snippet's data came from.",
+      "properties": {
+        "fetchedAt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ref": {
+          "description": "The outside system's own reference, such as `LIN-123`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "TestAuthor": {
+      "description": "Whether a test belongs to the project or was written by RW.",
+      "enum": [
+        "project",
+        "rw"
+      ],
+      "type": "string"
+    },
+    "Trust": {
+      "description": "How evidence was obtained.",
+      "oneOf": [
+        {
+          "const": "executed",
+          "description": "It actually ran, under RW or in imported CI results.",
+          "type": "string"
+        },
+        {
+          "const": "derived",
+          "description": "Computed without running.",
+          "type": "string"
+        },
+        {
+          "const": "illustrative",
+          "description": "Written by a model, not run.",
+          "type": "string"
+        },
+        {
+          "const": "reported",
+          "description": "Fetched from an outside system, not checked by RW.",
+          "type": "string"
+        }
+      ]
+    },
+    "Visibility": {
+      "description": "Whether a snippet's data may leave this machine inside a shared map.",
+      "enum": [
+        "shareable",
+        "private"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": true,
+  "description": "A map: RW's reviewable explanation of a change. Generated from crates/rw-protocol; do not edit. Matching this schema is the first of the rules that make a map valid. The others need the repository, and are listed in docs/bible.md under Specifications, Map format v0.",
+  "properties": {
+    "claims": {
+      "items": {
+        "$ref": "#/$defs/Claim"
+      },
+      "type": "array"
+    },
+    "format": {
+      "$ref": "#/$defs/MapFormat"
+    },
+    "hunkFormat": {
+      "$ref": "#/$defs/HunkFormat"
+    },
+    "provenance": {
+      "$ref": "#/$defs/Provenance"
+    },
+    "root": {
+      "$ref": "#/$defs/MapNode",
+      "description": "The level 0 node."
+    },
+    "subject": {
+      "$ref": "#/$defs/MapSubject"
+    },
+    "unmapped": {
+      "description": "Hunks no chapter covers. Together with every leaf's `covers`, this is the coverage ledger.",
+      "items": {
+        "$ref": "#/$defs/HunkId"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "format",
+    "hunkFormat",
+    "subject",
+    "provenance",
+    "root",
+    "unmapped",
+    "claims"
+  ],
+  "title": "Review Wrangler map, format rw-map/0",
+  "type": "object"
+}

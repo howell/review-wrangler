@@ -43,6 +43,23 @@ export function up(entries: Entry[], position: Position): Position {
 }
 
 /**
+ * The breadcrumbs of a position (D-19): the way down to it from the
+ * overview. Each place above it, then the place, then its source when that
+ * is what is shown. The last is the position itself, and each one before it
+ * is where `up` leads from the one after.
+ */
+export function trail(entries: Entry[], position: Position): Position[] {
+  const steps: Position[] = []
+  let entry = entryAt(entries, position.place)
+  while (entry) {
+    steps.unshift({ place: entry.place, source: false })
+    entry = entry.parent ? entryAt(entries, entry.parent) : undefined
+  }
+  if (position.source && steps.length > 0) steps.push({ place: position.place, source: true })
+  return steps
+}
+
+/**
  * The entries one steps across from a position: at source level, everything
  * with hunks of its own, so that stepping reads the whole change in map
  * order; otherwise the entries at the same depth.

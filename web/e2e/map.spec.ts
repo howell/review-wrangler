@@ -3,6 +3,7 @@
 // The map and the change are the ones of the map conformance suite. What the
 // page must draw for each chapter is worked out here from two files RW did
 // not draw: the map as it was written, and `rw diff --json`.
+import { spawnSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type Page, expect, test } from '@playwright/test'
@@ -153,6 +154,13 @@ test('the keyboard, the zoom levels and the Back button move through the map', a
     await page.keyboard.press('n')
     await expect(pageHeading(page)).toHaveText('1.2 The limit')
     await page.getByRole('button', { name: '3 Source' }).click()
+    await expect(pageHeading(page)).toHaveText('Source of 1.2 The limit')
+    // The breadcrumbs say the way down to here, and each but the last leads back.
+    const crumbs = page.getByRole('navigation', { name: 'Breadcrumbs' })
+    await expect(crumbs.getByRole('listitem')).toHaveText(['Overview', '1 Retry logic', '1.2 The limit', 'Source'])
+    await crumbs.getByRole('button', { name: '1 Retry logic' }).click()
+    await expect(pageHeading(page)).toHaveText('1 Retry logic')
+    await page.goBack()
     await expect(pageHeading(page)).toHaveText('Source of 1.2 The limit')
     await page.keyboard.press('n')
     await expect(pageHeading(page)).toHaveText('Source of 2 Files moved and removed')
@@ -416,6 +424,38 @@ test('each of RW\'s snippet kinds has its view, and any other kind its fallback'
     expect(log.problems, 'no errors on the console').toEqual([])
   } finally {
     serving.stop()
+    await built.remove()
+  }
+})
+
+// No page in this one, and it is here for what `rw` it runs. A map's revision
+// ID depends on how a number is read from text. The Rust tests are built with
+// a test-only dependency that makes serde_json read numbers exactly, whether
+// or not RW asks for that itself, so they cannot tell. These tests run the
+// `rw` that is built as it is shipped.
+test('the built rw gives a map that holds an awkward number the ID a second implementation gives it', async () => {
+  const built = await buildConformance()
+  try {
+    const file = join(REPO, 'spec/conformance/raw/number-that-needs-care.json')
+    const text = await readFile(file, 'utf8')
+    // RFC 8785's own sample, as it is written, not as a parser would write it back.
+    expect(text).toContain('333333333.33333329')
+    const report = JSON.parse(await rw(built.directory, ['map', 'validate', SUBJECT, '--from', file, '--json'])) as {
+      valid: boolean
+      revision: string
+    }
+    expect(report.valid).toBe(true)
+
+    // scripts/map-revision.mjs shares no code with RW. It is handed the text.
+    const second = spawnSync(process.execPath, [join(REPO, 'scripts/map-revision.mjs')], {
+      input: `[${text}]`,
+      encoding: 'utf8',
+    })
+    expect(second.status, second.stderr).toBe(0)
+    const [theirs] = JSON.parse(second.stdout) as { canonical: string; revision: string }[]
+    expect(theirs.canonical).toContain('"x-number-that-needs-care":333333333.3333333}')
+    expect(report.revision).toBe(theirs.revision)
+  } finally {
     await built.remove()
   }
 })

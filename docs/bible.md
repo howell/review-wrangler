@@ -857,7 +857,7 @@ canonical = the map as a JSON document, in the canonical form of RFC 8785, in UT
 ```
 
 - **The document as written.** The ID is computed from the JSON document, not from RW's reading of it. A member RW does not know, or one given as `null`, is part of the map and of its ID. RW stores a revision as the bytes it was handed.
-- **Canonical form.** Object members are ordered by name, comparing UTF-16 code units. There is no spacing. Strings and numbers are written as ECMAScript's `JSON.stringify` writes them, so `1.0` and `1` are the same number, and every number is read as a double.
+- **Canonical form.** Object members are ordered by name, comparing UTF-16 code units. There is no spacing. Strings and numbers are written as ECMAScript's `JSON.stringify` writes them, so `1.0` and `1` are the same number. Every number is read as ECMAScript reads it: as the double nearest to what is written. RFC 8785's sample `333333333.33333329` is the double `333333333.3333333`; a reader that settles for a double one step off gives the map another ID. The conformance case `number-that-needs-care` holds that number, and the tests run it through the `rw` that is built as it is shipped.
 - **Where snippets are.** A snippet is the value of a `snippet` member in the `body` of the root or of any node under it through `children`. Nothing else is left out of the hash.
 - **Changing any of this** needs a new prefix, as a change to hunk identity needs a new hunk format.
 
@@ -1047,6 +1047,7 @@ The page shows a subject through its map (D-19). Where the reader is has two par
 | 3 Source | The hunks themselves, drawn from RW's hunks by the same renderer as the file view (D-12). For a chapter with sketches, each sketch's hunks under its heading, in map order |
 
 - **Moving.** Deeper goes to the first chapter or sketch, and from a place with hunks of its own to its source. Up goes back out. Next and previous step across places at the same depth; at source level they step through every place that holds hunks, so that stepping reads the whole change in map order. The keys are `d`, `u`, `n` and `p`, with `0` to `3` for the levels. Each move is also a button, and the address bar holds the position, so Back steps out again and a reload stays put.
+- **Breadcrumbs** (D-19). Above every page but the overview, the way down to it: the overview, the chapter, the sketch, and Source when the source is what is shown. Each but the last leads back to that place. They are the places Up passes through, the other way round.
 - **Files.** `f`, or the Files button, shows every file in the diff's own order, as M0 did, with each hunk labelled by the place the map gives it.
 - **Which view opens.** A map somebody wrote opens as a map. The starting map has every hunk in Unmapped and offers nothing the files do not, so it opens as files, with the map one click away. A subject with no map, such as the working tree, shows files only. That is decided when the page opens. A map that is written while the page is showing files does not move the reader: the page says a map has arrived and offers it.
 - **Unmapped** is a place like a chapter. It is listed last, with its count, whenever a map leaves any hunk unmapped.
@@ -1185,7 +1186,8 @@ Later milestones add keys here: the reviewer's identity (M1) and model settings 
 
 ```text
 .git/rw/                         # found with git rev-parse --git-common-dir
-  tmp/                           # scratch files, such as the temporary index for a working-tree snapshot
+  tmp/                           # scratch files, such as the temporary index for a working-tree snapshot,
+                                 # and locks/, the locks held while a brain, a comment or a map is changed
   maps/<base-tree>-<head-tree>/<revision>.json  # every revision of a change's map that RW has stored or shown
   brains/<reviewer>/<subject>.json                # <subject> is pr-<number> or branch-<name>; any byte that is
                                                   # not a letter, a digit, ".", "_" or "-" is written as %xx
@@ -1209,6 +1211,13 @@ refs/rw/pr/<number>/target       # the branch it is compared against, fetched wi
   plugins/                       # installed plugins (M6)
   plugins.lock                   # versions and checksums (M6)
 ```
+
+**Writing what is kept.** A map revision, a brain and a comment are each one whole file under `.git/rw/`, and every store writes through the same two rules (`rw_core::kept`).
+
+- **A file is written whole.** It is written beside its place, under a name no other writer has, and moved there. A reader finds the file as it was or as it is now, never half of it. Two writers never share a scratch file, whether they are two processes or two requests to one server.
+- **A file that is read, changed and written back is held meanwhile.** A brain is held from the read to the write of each accept and forget; a line of work's comments while one is written, answered, edited or resolved; a change's revisions while a draft is checked against them and stored. Whoever comes second waits, and makes its change to what the first stored.
+- **How it is held.** By a lock on an empty file in `.git/rw/tmp/locks/`, named for what is held, which stays there afterwards. The locks are apart from what they hold, so a change that is refused leaves its store as it was, with not even a directory made. The operating system drops a lock when its holder ends, however it ends, so a crash leaves nothing held. Readers take no lock.
+- **Why.** The page sends one change for each part of a place when `a` is pressed, an agent and a person may run `rw` at the same moment, and two pages may be open. Without the hold, the later change writes back what it read before the earlier one wrote, and an acceptance is lost with nothing said.
 
 ## Testing RW itself
 
@@ -1296,6 +1305,7 @@ An input that breaks a promise is kept by the run that found it. The fix starts 
 - A file whose mode changes has exactly one hunk that says so, with both modes, after its other hunks. No other file has one.
 - The page shows each line of each hunk once, in order, with the line numbers the JSON gives.
 - Across its leaves and Unmapped, the map view draws every hunk of the change exactly once.
+- The breadcrumbs of any place are the places Up passes through from it, the other way round: they start at the overview and end where the reader is.
 - The CLI's text output never passes a control character from a file or a file name through to the terminal.
 - No `rw` command that reads a repository changes its index, refs, config or working tree. `rw snapshot` adds one ref under `refs/rw/` and changes nothing else.
 
@@ -1307,13 +1317,14 @@ An input that breaks a promise is kept by the run that found it. The fix starts 
 - Re-anchoring is idempotent: applying it twice gives the same result as once.
 - Replacing a map with any other valid map of the same change changes no accepted line.
 - Nothing but forget removes an acceptance.
+- Changes made to one brain at the same moment are all kept, and its file is never left as one RW cannot read.
 - Every accepted line is either matched to a line of the new revision or reported as withdrawn, and never both.
 - A map written for other trees than the subject's is never shown as that subject's map.
 - Whatever drafts are handed over and in whatever order, RW never loses or alters a revision it stored, and a change is left with exactly one written revision that nothing replaces.
 - The starting map of any change is valid once an editor is named.
 - A map that leaves a hunk out, or places one twice, is never valid.
 - A citation `rw map cite` prints always resolves, and stops resolving when its quote, its blob or its file is changed.
-- A map's revision ID does not depend on how the map is laid out as text, and a second implementation computes the same one.
+- A map's revision ID does not depend on how the map is laid out as text, and a second implementation computes the same one from the same text, whichever way RW was built.
 - Comparing a map with itself reports no change.
 
 ### Continuous integration

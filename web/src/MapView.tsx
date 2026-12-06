@@ -20,7 +20,7 @@ import {
   samePlace,
   totalsOf,
 } from './mapModel.ts'
-import { type Level, type Position, deeper, levelOf, next, previous, toLevel, up } from './navigation.ts'
+import { type Level, type Position, deeper, levelOf, next, previous, toLevel, trail, up } from './navigation.ts'
 import { displayPath } from './patch.ts'
 import type { MapAuthor, MapNode, MapView as MapAnswer, RwMap, SubjectDiff } from './protocol/generated.ts'
 import { CAREFUL, READ, SKIM, progressOf, scrutinyCalledFor } from './review.ts'
@@ -398,6 +398,36 @@ export interface MapViewProps {
   commenting?: Commenting
 }
 
+/**
+ * Breadcrumbs (D-19): the way down to this page from the overview, each step
+ * but the last a way back to it. The overview has none: it is where they start.
+ */
+function Trail({ entries, position, go }: Pick<PageProps, 'entries' | 'position' | 'go'>) {
+  const steps = trail(entries, position)
+  if (steps.length < 2) return null
+  return (
+    <nav className="map-trail" aria-label="Breadcrumbs">
+      <ol>
+        {steps.map((step, index) => {
+          const entry = entryAt(entries, step.place)
+          const name = step.source ? 'Source' : entry ? shown(label(entry)) : ''
+          return (
+            <li key={`${placeKey(step.place)}/${step.source}`}>
+              {index === steps.length - 1 ? (
+                <span aria-current="page">{name}</span>
+              ) : (
+                <button type="button" onClick={() => go(step)}>
+                  {name}
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
+  )
+}
+
 export function MapView({ diff, answer, map, entries, position, go, reviewing, commenting }: MapViewProps) {
   const entry = entryAt(entries, position.place) ?? entries[0]!
   const level = levelOf(entries, position)
@@ -458,6 +488,7 @@ export function MapView({ diff, answer, map, entries, position, go, reviewing, c
       </nav>
 
       <section className="map-page" aria-labelledby="map-page-heading">
+        <Trail entries={entries} position={position} go={go} />
         <h2 id="map-page-heading" tabIndex={-1} ref={heading}>
           {position.source ? `Source of ${title}` : title}
         </h2>

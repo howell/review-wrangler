@@ -78,6 +78,7 @@ The Bible's "Testing RW itself" says how RW is tested. In short: correctness res
 - **The page draws RW's hunks** (D-12). The web app hands the renderer RW's hunks as a patch and never lets it diff two files itself.
 - **A map is checked against the subject RW resolves** (D-15), never against a base or head the map names. A map's revision ID is a contract like a hunk ID: changing how it is computed needs a new prefix and a Bible decision.
 - **Untrusted by default** (D-26, D-27). The local server checks Host, Origin and a session cookie on every request. Don't add a route that skips them, and don't loosen the Content Security Policy without a decision in the Bible.
+- **State under `.git/rw/` is written through `rw_core::kept`.** A file is written whole with `write_whole`, and whatever reads a file, changes it and writes it back holds it with `hold` meanwhile. A store that does either by hand loses changes made at the same moment (the Bible, Specifications → Storage).
 - **No telemetry** (D-05). RW contacts nothing but the forge and model the user configured.
 - **Check library APIs before using them.** Read the current docs on docs.rs or npm; several of RW's dependencies changed their APIs recently.
 

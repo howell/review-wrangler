@@ -1,0 +1,48 @@
+{
+  "x-number-that-needs-care": 333333333.33333329,
+  "format": "rw-map/0",
+  "hunkFormat": "h1",
+  "subject": {
+    "baseTree": "e12552ddeace602bc2605229165b03f6bf23705d",
+    "headTree": "b280d4963a52841d8b8bf90fcd8cf5590a1c0790",
+    "base": "8d918a6b88c0399c7b223a74b8a2bec8b081e6b4",
+    "head": "4b2939f54cbb69d72aca96ab3c461b9ccaea77ec"
+  },
+  "provenance": {
+    "authors": [
+      {
+        "kind": "rw"
+      },
+      {
+        "kind": "person",
+        "name": "Ada"
+      }
+    ],
+    "rwVersion": "0.1.0",
+    "createdAt": "2026-12-05T00:00:00Z"
+  },
+  "root": {
+    "id": "root",
+    "level": 0,
+    "kind": "summary",
+    "title": "A change nobody has described yet",
+    "body": [],
+    "cites": [],
+    "covers": [],
+    "children": []
+  },
+  "unmapped": [
+    "h1_1939f35c71190712ced25e4ebd450915",
+    "h1_fc736993b7497665a741c1602d960487",
+    "h1_82a772d5ad4fd6b39d9dd71f11d8b373",
+    "h1_42eb0c8f213af83da03a3db6ead44c39",
+    "h1_ab4d108ab619990957b5fe0984655528",
+    "h1_99f47c697ef1439500e112a9ce145af5",
+    "h1_57b94754886411345ce3365614d213d2",
+    "h1_3d9297a7bd3d068a464079d5cbd3d772",
+    "h1_553957459db120d70280f97dc4571460",
+    "h1_74f810e995a81a29df253fe269ab80b7",
+    "h1_ad6809ebd2d7c0a2f4885ce42b88c1c3"
+  ],
+  "claims": []
+}

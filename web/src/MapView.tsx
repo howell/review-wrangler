@@ -201,79 +201,82 @@ function Overview({
   const all = diff.files.reduce((count, file) => count + file.hunks.length, 0)
   const chapters = entries.filter((other) => other.depth === 1 && other.place.kind === 'node')
   const failing = answer.report && !answer.report.valid ? answer.report : undefined
+  // The page's words, then its parts. In a very wide window the two stand side by side.
   return (
-    <>
-      <p className="map-byline">
-        {answer.source === 'starting' ? (
-          <>
-            Nobody has written a map of this change yet. RW computed this one from the diff, so every hunk is in
-            Unmapped. <code>rw map init</code> writes it to a file to start from.
-          </>
-        ) : (
-          <>
-            Map by {describeAuthors(map.provenance.authors)} · revision <code>{answer.revision}</code> · written{' '}
-            {shown(map.provenance.createdAt)}
-          </>
-        )}
-      </p>
-      {failing ? (
-        <div role="alert" className="map-failing">
-          <p>
-            This map no longer passes RW&rsquo;s checks: {plural(failing.problems.length, 'problem')}.{' '}
-            <code>rw map validate</code> lists them.
-          </p>
-          <ul>
-            {failing.problems.slice(0, 5).map((problem, index) => (
-              <li key={index}>
-                Rule {problem.rule}: {shown(problem.message)}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {entry.node ? <Body node={entry.node} diff={diff} /> : null}
-
-      {map.claims.length > 0 ? (
-        <section aria-labelledby="claims-heading">
-          <h3 id="claims-heading">Claims</h3>
-          <ul className="map-claims">
-            {map.claims.map((claim, index) => (
-              <li key={index}>
-                {shown(claim.text)} <span className="map-quiet">({claim.status}, from the {claim.source})</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      <section aria-labelledby="coverage-heading">
-        <h3 id="coverage-heading">Coverage</h3>
-        <p>
-          {plural(all, 'hunk')}: {(entry.hunks.length - map.unmapped.length).toLocaleString('en-US')} in{' '}
-          {plural(chapters.length, 'chapter')}, {map.unmapped.length.toLocaleString('en-US')} unmapped.
-        </p>
-      </section>
-
-      {commenting && commenting.comments.length > 0 ? (
-        <section aria-labelledby="comments-heading">
-          <h3 id="comments-heading">Comments</h3>
-          <p>
-            {plural(open.length, 'open comment')}. <code>rw comments export</code> prints them as markdown for the
-            author&rsquo;s agent.
-          </p>
-          {adrift.length > 0 ? (
+    <div className="map-columns">
+      <div className="map-words">
+        <p className="map-byline">
+          {answer.source === 'starting' ? (
             <>
-              <p className="map-quiet">
-                Written about an earlier revision. The code or the map has changed there since, and they are kept:
-              </p>
-              <Threads commenting={commenting} comments={adrift} label="Comments about an earlier revision" />
+              Nobody has written a map of this change yet. RW computed this one from the diff, so every hunk is in
+              Unmapped. <code>rw map init</code> writes it to a file to start from.
             </>
-          ) : null}
+          ) : (
+            <>
+              Map by {describeAuthors(map.provenance.authors)} · revision <code>{answer.revision}</code> · written{' '}
+              {shown(map.provenance.createdAt)}
+            </>
+          )}
+        </p>
+        {failing ? (
+          <div role="alert" className="map-failing">
+            <p>
+              This map no longer passes RW&rsquo;s checks: {plural(failing.problems.length, 'problem')}.{' '}
+              <code>rw map validate</code> lists them.
+            </p>
+            <ul>
+              {failing.problems.slice(0, 5).map((problem, index) => (
+                <li key={index}>
+                  Rule {problem.rule}: {shown(problem.message)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        {entry.node ? <Body node={entry.node} diff={diff} /> : null}
+
+        {map.claims.length > 0 ? (
+          <section aria-labelledby="claims-heading">
+            <h3 id="claims-heading">Claims</h3>
+            <ul className="map-claims">
+              {map.claims.map((claim, index) => (
+                <li key={index}>
+                  {shown(claim.text)} <span className="map-quiet">({claim.status}, from the {claim.source})</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <section aria-labelledby="coverage-heading">
+          <h3 id="coverage-heading">Coverage</h3>
+          <p>
+            {plural(all, 'hunk')}: {(entry.hunks.length - map.unmapped.length).toLocaleString('en-US')} in{' '}
+            {plural(chapters.length, 'chapter')}, {map.unmapped.length.toLocaleString('en-US')} unmapped.
+          </p>
         </section>
-      ) : null}
+
+        {commenting && commenting.comments.length > 0 ? (
+          <section aria-labelledby="comments-heading">
+            <h3 id="comments-heading">Comments</h3>
+            <p>
+              {plural(open.length, 'open comment')}. <code>rw comments export</code> prints them as markdown for the
+              author&rsquo;s agent.
+            </p>
+            {adrift.length > 0 ? (
+              <>
+                <p className="map-quiet">
+                  Written about an earlier revision. The code or the map has changed there since, and they are kept:
+                </p>
+                <Threads commenting={commenting} comments={adrift} label="Comments about an earlier revision" />
+              </>
+            ) : null}
+          </section>
+        ) : null}
+      </div>
 
       {entry.children.length > 0 ? (
-        <section aria-labelledby="chapters-heading">
+        <section className="map-parts" aria-labelledby="chapters-heading">
           <h3 id="chapters-heading">Chapters</h3>
           <ol className="map-cards">
             {entry.children.map((child) => {
@@ -285,7 +288,7 @@ function Overview({
           </ol>
         </section>
       ) : null}
-    </>
+    </div>
   )
 }
 
@@ -293,31 +296,33 @@ function NodePage({ diff, entries, entry, go, reviewing, commenting }: PageProps
   const node = entry.node
   const about = commenting && node ? commenting.comments.filter((placed) => placed.placed && nodeAnchor(placed) === node.id) : []
   return (
-    <>
-      {entry.node ? (
-        <p className="map-facts">
-          <Risk node={entry.node} />
-          {entry.node.kind === 'pattern' ? <span className="map-kind">pattern</span> : null}
-        </p>
-      ) : (
-        <p className="map-byline">
-          Hunks that no chapter covers. A map accounts for every hunk: one that is not in a chapter is listed here.
-        </p>
-      )}
-      <Totals diff={diff} hunks={entry.hunks} />
-      {entry.node ? <Body node={entry.node} diff={diff} /> : null}
-      {commenting && node ? (
-        <section aria-label="Comments on this chapter" className="chapter-comments">
-          <Threads commenting={commenting} comments={about} label={`Comments on ${shown(label(entry))}`} />
-          <CommentForm
-            label="Comment on this chapter"
-            busy={commenting.busy}
-            onSave={(body) => commenting.create(body, { node: node.id })}
-          />
-        </section>
-      ) : null}
+    <div className="map-columns">
+      <div className="map-words">
+        {entry.node ? (
+          <p className="map-facts">
+            <Risk node={entry.node} />
+            {entry.node.kind === 'pattern' ? <span className="map-kind">pattern</span> : null}
+          </p>
+        ) : (
+          <p className="map-byline">
+            Hunks that no chapter covers. A map accounts for every hunk: one that is not in a chapter is listed here.
+          </p>
+        )}
+        <Totals diff={diff} hunks={entry.hunks} />
+        {entry.node ? <Body node={entry.node} diff={diff} /> : null}
+        {commenting && node ? (
+          <section aria-label="Comments on this chapter" className="chapter-comments">
+            <Threads commenting={commenting} comments={about} label={`Comments on ${shown(label(entry))}`} />
+            <CommentForm
+              label="Comment on this chapter"
+              busy={commenting.busy}
+              onSave={(body) => commenting.create(body, { node: node.id })}
+            />
+          </section>
+        ) : null}
+      </div>
       {entry.children.length > 0 ? (
-        <section aria-labelledby="sketches-heading">
+        <section className="map-parts" aria-labelledby="sketches-heading">
           <h3 id="sketches-heading">Sketches</h3>
           <ol className="map-cards">
             {entry.children.map((child) => {
@@ -329,12 +334,12 @@ function NodePage({ diff, entries, entry, go, reviewing, commenting }: PageProps
           </ol>
         </section>
       ) : (
-        <section aria-labelledby="hunks-heading">
+        <section className="map-parts" aria-labelledby="hunks-heading">
           <h3 id="hunks-heading">Hunks</h3>
           <HunkList diff={diff} hunks={entry.hunks} />
         </section>
       )}
-    </>
+    </div>
   )
 }
 

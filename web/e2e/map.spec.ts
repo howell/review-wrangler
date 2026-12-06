@@ -400,6 +400,63 @@ test('a card is wide enough for its summary to be read, and no wider than a narr
   }
 })
 
+test('in a very wide window a page\'s words and its parts stand side by side, and in a narrower one the parts come beneath', async ({ page }) => {
+  const built = await buildConformance()
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])
+  const serving = await review(built.directory, [SUBJECT])
+  try {
+    await page.goto(serving.link)
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+    const measure = () =>
+      page.evaluate(() => {
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+        const [words, parts, outline] = [box('.map-words'), box('.map-parts'), box('nav.map-outline')]
+        const cards = [...document.querySelectorAll('.map-card')].map((card) => card.getBoundingClientRect().width / rem)
+        return {
+          wordsRems: words.width / rem,
+          wordsRight: words.right,
+          wordsBottom: words.bottom,
+          wordsTop: words.top,
+          partsLeft: parts.left,
+          partsTop: parts.top,
+          outlineRems: outline.width / rem,
+          narrowestCard: Math.min(...cards),
+          sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        }
+      })
+
+    // The window the maintainer reviews in.
+    await page.setViewportSize({ width: 2550, height: 1200 })
+    const wide = await measure()
+    expect(wide.partsLeft, 'the cards are to the right of the words').toBeGreaterThanOrEqual(wide.wordsRight)
+    expect(Math.abs(wide.partsTop - wide.wordsTop), 'and start level with them').toBeLessThanOrEqual(1)
+    expect(wide.wordsRems, 'the words keep the width of a line of prose').toBeLessThanOrEqual(46.01)
+    expect(wide.narrowestCard, 'a card is still wide enough to read').toBeGreaterThanOrEqual(26)
+    expect(wide.outlineRems, 'the outline has more room for its titles').toBeGreaterThan(20)
+    expect(wide.sideways, 'nothing runs off the side').toBe(0)
+
+    // A laptop: one column, the cards beneath the words.
+    await page.setViewportSize({ width: 1440, height: 1200 })
+    const laptop = await measure()
+    expect(laptop.partsTop, 'the cards are beneath the words').toBeGreaterThanOrEqual(laptop.wordsBottom)
+    expect(laptop.narrowestCard).toBeGreaterThanOrEqual(26)
+    expect(laptop.sideways).toBe(0)
+
+    // The same on a chapter and on a sketch, whose parts are its hunks.
+    await page.setViewportSize({ width: 2550, height: 1200 })
+    for (const key of ['d', 'd']) {
+      await page.keyboard.press(key)
+      const here = await measure()
+      expect(here.partsLeft, await pageHeading(page).textContent() ?? '').toBeGreaterThanOrEqual(here.wordsRight)
+    }
+    await expect(pageHeading(page)).toHaveText('1.1 The call site')
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
 test('while a long page scrolls, the header, the outline and the name of the file being read stay in view', async ({ page }) => {
   // A window so short that the conformance change is several screens of source, and its outline is taller than the window.
   await page.setViewportSize({ width: 1200, height: 320 })

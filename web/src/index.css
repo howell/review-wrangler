@@ -424,6 +424,15 @@ main {
   }
 }
 
+/* A very wide window has room for an outline whose titles are one or two
+   lines, not three or four. */
+@media (min-width: 1800px) {
+  .map {
+    grid-template-columns: minmax(12rem, 22rem) minmax(0, 1fr);
+    gap: 1rem 1.5rem;
+  }
+}
+
 /* --- What stays in view ----------------------------------------------------- */
 
 /* How far down the window the header reaches. Zero where it does not stick. */
@@ -599,6 +608,28 @@ kbd {
 .map-page {
   grid-area: page;
   min-width: 0;
+  /* What the page holds is laid out by the page's own width, not the window's. */
+  container-type: inline-size;
+}
+
+/* A page of the map is its words, then its parts: the cards of what is under
+   it, or its hunks. Where the page is wide enough for a full line of prose
+   and two cards beside it, they stand side by side, so that a very wide
+   window shows a chapter's words and what it holds at once and is not two
+   thirds empty. */
+@container (min-width: 110rem) {
+  .map-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 46rem) minmax(0, 1fr);
+    gap: 0 2.5rem;
+    align-items: start;
+  }
+
+  /* Both start level with each other, at the top of the row. */
+  .map-columns > .map-words > :first-child,
+  .map-columns > .map-parts > :first-child {
+    margin-top: 0;
+  }
 }
 
 .map-page h2 {

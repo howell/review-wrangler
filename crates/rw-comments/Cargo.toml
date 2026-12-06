@@ -1,0 +1,23 @@
+[package]
+name = "rw-comments"
+description = "Review Wrangler: local comments, their anchors, and exporting them"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rw-brain.workspace = true
+rw-core.workspace = true
+rw-map.workspace = true
+rw-protocol.workspace = true
+
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+tempfile.workspace = true

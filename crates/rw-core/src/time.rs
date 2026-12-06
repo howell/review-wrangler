@@ -10,6 +10,16 @@ pub fn now() -> String {
     rfc3339(SystemTime::now())
 }
 
+/// The time now, to the millisecond: `2026-12-05T18:04:11.250Z`. For things
+/// that are listed in the order they were made, such as comments, where two
+/// can be made within one second.
+pub fn now_to_the_millisecond() -> String {
+    let now = SystemTime::now();
+    let millis = now.duration_since(UNIX_EPOCH).map_or(0, |since| since.subsec_millis());
+    let seconds = rfc3339(now);
+    format!("{}.{millis:03}Z", seconds.trim_end_matches('Z'))
+}
+
 /// A time as RFC 3339 text in UTC, to the second. A time before 1970 is
 /// written as the start of 1970.
 pub fn rfc3339(time: SystemTime) -> String {
@@ -60,6 +70,16 @@ mod tests {
         assert_eq!(at(1_796_493_851), "2026-12-05T18:04:11Z");
         assert_eq!(at(4_102_444_800), "2100-01-01T00:00:00Z");
         assert_eq!(at(4_107_542_400), "2100-03-01T00:00:00Z");
+    }
+
+    #[test]
+    fn a_time_to_the_millisecond_sorts_as_text_in_the_order_it_was_taken() {
+        let first = now_to_the_millisecond();
+        std::thread::sleep(Duration::from_millis(3));
+        let second = now_to_the_millisecond();
+        assert_eq!(first.len(), 24, "{first}");
+        assert!(first.ends_with('Z') && first.as_bytes()[19] == b'.', "{first}");
+        assert!(first < second, "{first} then {second}");
     }
 
     #[test]

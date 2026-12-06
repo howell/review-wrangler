@@ -6,7 +6,7 @@ RW is not an AI reviewer. It doesn't hunt for bugs. It organizes, explains and r
 
 ## Status
 
-Early development. Milestone M0 (Foundations) is built: one `rw` binary, diffs RW computes itself, and hunk IDs that come out the same on every machine. Milestone M1 (maps written by the agent or person who made the change) is under way: the map format, its checks, stored revisions, the map view and review state are in, and comments are still to come. The plan is in [the RW Bible](docs/bible.md).
+Early development. Milestone M0 (Foundations) is built: one `rw` binary, diffs RW computes itself, and hunk IDs that come out the same on every machine. Milestone M1 (maps written by the agent or person who made the change) is under way: the map format, its checks, stored revisions, the map view, review state and comments are in. Snippet views, live updates and the skill that teaches an agent to write a map are still to come. The plan is in [the RW Bible](docs/bible.md).
 
 What works today:
 
@@ -25,6 +25,7 @@ What works today:
 | `rw map show <subject>`, `rw map log <subject>` | Print the map RW holds for the change, as an outline or as JSON, and list its revisions. |
 | `rw map export <subject>` | Prints the map for sharing, without the data of snippets marked private. |
 | `rw brain status`, `accept`, `forget` | Shows and changes what you have accepted on a subject. What you accepted is kept as the lines themselves, so it carries to the next commit wherever nothing about a line changed. |
+| `rw comments add`, `list`, `reply`, `resolve`, `export` | Writes and reads your comments on a subject. `rw comments export --format md` prints the open ones as markdown, with the code each is about, to paste into the author's agent. |
 | `rw note "<text>"` | Adds a note to RW's local log in `.git/rw/`. Nothing is sent anywhere. |
 
 A subject is what you are reviewing:

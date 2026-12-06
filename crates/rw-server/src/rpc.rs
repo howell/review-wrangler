@@ -9,16 +9,20 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use rw_brain::Reviewed;
+use rw_comments::Commented;
 use rw_core::Review;
 use rw_core::diff::diff_trees;
 use rw_core::log::Log;
 use rw_map::{Change, GitTrees, Store};
+use rw_protocol::comment::{CommentCreateParams, CommentResolveParams, CommentTextParams};
 use rw_protocol::rpc::{
-    JSONRPC_VERSION, METHOD_BRAIN_ACCEPT, METHOD_BRAIN_FORGET, METHOD_BRAIN_STATUS, METHOD_MAP_GET,
-    METHOD_MAP_PUT_DRAFT, METHOD_MAP_REVISIONS, METHOD_MAP_VALIDATE, METHOD_SUBJECT_HUNKS,
-    METHOD_SUBJECT_RESOLVE, MapParams, RpcId, RpcRequest, RpcResponse, SubjectParams, error_code,
+    JSONRPC_VERSION, METHOD_BRAIN_ACCEPT, METHOD_BRAIN_FORGET, METHOD_BRAIN_STATUS,
+    METHOD_COMMENTS_CREATE, METHOD_COMMENTS_LIST, METHOD_COMMENTS_REPLY, METHOD_COMMENTS_RESOLVE,
+    METHOD_COMMENTS_UPDATE, METHOD_MAP_GET, METHOD_MAP_PUT_DRAFT, METHOD_MAP_REVISIONS,
+    METHOD_MAP_VALIDATE, METHOD_SUBJECT_HUNKS, METHOD_SUBJECT_RESOLVE, MapParams, RpcId,
+    RpcRequest, RpcResponse, SubjectParams, error_code,
 };
-use rw_protocol::{BrainParams, MapRevisions, SubjectSpec};
+use rw_protocol::{BrainParams, Comment, MapRevisions, SubjectSpec};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -210,6 +214,76 @@ async fn respond(state: &AppState, body: &[u8]) -> RpcResponse {
             })
             .await
         }
+        METHOD_COMMENTS_LIST => {
+            run(state, optional(request.params), |state, params: SubjectParams| {
+                let review = resolve(state, params.spec, params.base)?;
+                let subject = &review.subject;
+                rw_map::require_fixed_head(subject).map_err(operation)?;
+                let files = diff_trees(&state.git, &subject.base.tree, &subject.head.tree)
+                    .map_err(operation)?;
+                json(rw_comments::list(&state.git, &Commented { subject, files: &files }))
+            })
+            .await
+        }
+        METHOD_COMMENTS_CREATE => {
+            run(state, required(request.params), |state, params: CommentCreateParams| {
+                let review = resolve(state, params.spec, params.base)?;
+                let subject = &review.subject;
+                rw_map::require_fixed_head(subject).map_err(operation)?;
+                let files = diff_trees(&state.git, &subject.base.tree, &subject.head.tree)
+                    .map_err(operation)?;
+                let author = rw_brain::reviewer_name(&state.git, review.config.reviewer.as_deref())
+                    .map_err(operation)?;
+                let comment = rw_comments::create(
+                    &state.git,
+                    &Commented { subject, files: &files },
+                    &author,
+                    &params.body,
+                    params.anchor,
+                    &rw_core::time::now_to_the_millisecond(),
+                )
+                .map_err(operation)?;
+                log_comment(state, &review, "comment.add", &comment);
+                json(Ok(comment))
+            })
+            .await
+        }
+        METHOD_COMMENTS_UPDATE | METHOD_COMMENTS_REPLY => {
+            let replying = method == METHOD_COMMENTS_REPLY;
+            run(state, required(request.params), move |state, params: CommentTextParams| {
+                let review = resolve(state, params.spec, params.base)?;
+                let subject = &review.subject;
+                rw_map::require_fixed_head(subject).map_err(operation)?;
+                let comment = if replying {
+                    let author =
+                        rw_brain::reviewer_name(&state.git, review.config.reviewer.as_deref())
+                            .map_err(operation)?;
+                    let now = rw_core::time::now_to_the_millisecond();
+                    rw_comments::reply(&state.git, subject, &author, &params.id, &params.body, &now)
+                } else {
+                    rw_comments::update(&state.git, subject, &params.id, &params.body)
+                }
+                .map_err(operation)?;
+                let event = if replying { "comment.reply" } else { "comment.edit" };
+                log_comment(state, &review, event, &comment);
+                json(Ok(comment))
+            })
+            .await
+        }
+        METHOD_COMMENTS_RESOLVE => {
+            run(state, required(request.params), |state, params: CommentResolveParams| {
+                let review = resolve(state, params.spec, params.base)?;
+                rw_map::require_fixed_head(&review.subject).map_err(operation)?;
+                let resolved = params.resolved.unwrap_or(true);
+                let comment =
+                    rw_comments::resolve(&state.git, &review.subject, &params.id, resolved)
+                        .map_err(operation)?;
+                let event = if resolved { "comment.resolve" } else { "comment.reopen" };
+                log_comment(state, &review, event, &comment);
+                json(Ok(comment))
+            })
+            .await
+        }
         other => {
             return RpcResponse::error(
                 id,
@@ -227,6 +301,22 @@ async fn respond(state: &AppState, body: &[u8]) -> RpcResponse {
             RpcResponse::error(id, error_code::OPERATION_FAILED, message)
         }
     }
+}
+
+/// Records what happened to a comment, never what it says. A log that cannot
+/// be written is no reason to lose the answer.
+fn log_comment(state: &AppState, review: &Review, event: &str, comment: &Comment) {
+    use rw_protocol::CommentAnchor;
+    let about = match comment.anchors.first() {
+        Some(CommentAnchor::Code(_)) => "code",
+        Some(CommentAnchor::Node { .. }) => "chapter",
+        Some(CommentAnchor::Snippet { .. }) => "snippet",
+        None => "reply",
+    };
+    let _ = Log::new(&state.git, review.config.log).record(
+        event,
+        serde_json::json!({ "subject": &review.subject, "comment": &comment.id, "about": about }),
+    );
 }
 
 /// Reads a method's params. Params are named: a list would be read by

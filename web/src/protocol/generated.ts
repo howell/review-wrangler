@@ -124,6 +124,36 @@ export type ClaimSource = 'pr' | 'issue' | 'map' | 'goals' | 'plugin'
  */
 export type ClaimStatus = 'supported' | 'contradicted' | 'untested'
 /**
+ * What a comment is about.
+ */
+export type CommentAnchor =
+  | Anchor
+  | {
+      /**
+       * The map revision it was written against, so that the comment
+       * keeps the text it was about when the chapter is reworded.
+       */
+      map?: MapRevision | null
+      /**
+       * The node's `id`.
+       */
+      node: string
+      [k: string]: unknown
+    }
+  | {
+      snippet: string
+      [k: string]: unknown
+    }
+/**
+ * Names one revision of a map: `m1_` followed by 32 lowercase hex digits, taken from a hash of the map's canonical JSON. An edited map never keeps its ID, and a reformatted one never loses it.
+ */
+export type MapRevision = string
+export type ForgeKind = 'github' | 'gitlab'
+/**
+ * Where a comment is in its life.
+ */
+export type CommentState = 'draft' | 'pending' | 'posted' | 'resolved' | 'orphaned'
+/**
  * Whether a line is unchanged, removed or added.
  */
 export type LineKind = 'context' | 'removed' | 'added'
@@ -180,10 +210,6 @@ export type NodeKind = 'summary' | 'chapter' | 'pattern' | 'snippet'
  * How much care a chapter calls for.
  */
 export type Risk = 'low' | 'medium' | 'high'
-/**
- * Names one revision of a map: `m1_` followed by 32 lowercase hex digits, taken from a hash of the map's canonical JSON. An edited map never keeps its ID, and a reformatted one never loses it.
- */
-export type MapRevision = string
 /**
  * Where the map RW shows for a subject came from.
  */
@@ -535,6 +561,104 @@ export interface Evidence {
   test: string
   written: TestAuthor
   [k: string]: unknown
+}
+/**
+ * One comment.
+ */
+export interface Comment {
+  /**
+   * What it is about. The first is the primary anchor. A reply has none
+   * of its own: it is about what the comment it answers is about.
+   */
+  anchors: CommentAnchor[]
+  /**
+   * Who wrote it: the reviewer's name.
+   */
+  author: string
+  /**
+   * The comment itself, as text. It is shown as text, never as HTML.
+   */
+  body: string
+  createdAt: string
+  /**
+   * Where it is on a forge, once it has been posted to one.
+   */
+  forge?: ForgeComment | null
+  id: string
+  /**
+   * The comment this one answers.
+   */
+  replyTo?: string | null
+  /**
+   * The map revision that answered it, when one did (D-36).
+   */
+  resolvedBy?: MapRevision | null
+  state: CommentState
+  [k: string]: unknown
+}
+/**
+ * A comment's place on a forge.
+ */
+export interface ForgeComment {
+  id: string
+  kind: ForgeKind
+  url: string
+}
+/**
+ * Params of `comments.create`.
+ */
+export interface CommentCreateParams {
+  anchor: CommentAnchor
+  base?: string | null
+  body: string
+  spec?: SubjectSpec | null
+}
+/**
+ * Params of `comments.resolve`.
+ */
+export interface CommentResolveParams {
+  base?: string | null
+  id: string
+  /**
+   * False opens the comment again. Left out, it resolves it.
+   */
+  resolved?: boolean | null
+  spec?: SubjectSpec | null
+}
+/**
+ * Params of `comments.update` and `comments.reply`: a comment, and text.
+ * For an update the text replaces the comment's body; for a reply it is the
+ * body of a new comment that answers it.
+ */
+export interface CommentTextParams {
+  base?: string | null
+  body: string
+  id: string
+  spec?: SubjectSpec | null
+}
+/**
+ * The comments on a subject: what `rw comments list --json` prints and
+ * `comments.list` returns.
+ */
+export interface Comments {
+  /**
+   * Oldest first. A reply comes after the comment it answers.
+   */
+  comments: PlacedComment[]
+  subject: Subject
+}
+/**
+ * A comment, and whether what it is about is still there.
+ */
+export interface PlacedComment {
+  comment: Comment
+  /**
+   * Whether its anchor resolves in the revision at hand: the lines are
+   * still that file's lines, or the chapter is still in the map. A comment
+   * that is not placed was written about an earlier revision. For a
+   * reply, this is whether the comment it answers is placed.
+   */
+  placed: boolean
 }
 /**
  * One line of a hunk.

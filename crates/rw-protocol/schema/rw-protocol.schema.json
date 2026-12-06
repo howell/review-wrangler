@@ -423,6 +423,274 @@
       ],
       "type": "string"
     },
+    "Comment": {
+      "additionalProperties": true,
+      "description": "One comment.",
+      "properties": {
+        "anchors": {
+          "description": "What it is about. The first is the primary anchor. A reply has none\nof its own: it is about what the comment it answers is about.",
+          "items": {
+            "$ref": "#/$defs/CommentAnchor"
+          },
+          "type": "array"
+        },
+        "author": {
+          "description": "Who wrote it: the reviewer's name.",
+          "type": "string"
+        },
+        "body": {
+          "description": "The comment itself, as text. It is shown as text, never as HTML.",
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string"
+        },
+        "forge": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ForgeComment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where it is on a forge, once it has been posted to one."
+        },
+        "id": {
+          "type": "string"
+        },
+        "replyTo": {
+          "description": "The comment this one answers.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "resolvedBy": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MapRevision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The map revision that answered it, when one did (D-36)."
+        },
+        "state": {
+          "$ref": "#/$defs/CommentState"
+        }
+      },
+      "required": [
+        "id",
+        "author",
+        "body",
+        "anchors",
+        "state",
+        "createdAt"
+      ],
+      "type": "object"
+    },
+    "CommentAnchor": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Anchor",
+          "description": "Lines of a file on one side of the change, as a map cites them."
+        },
+        {
+          "additionalProperties": true,
+          "description": "A chapter or sketch of the map.",
+          "properties": {
+            "map": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/MapRevision"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The map revision it was written against, so that the comment\nkeeps the text it was about when the chapter is reworded."
+            },
+            "node": {
+              "description": "The node's `id`.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "node"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "description": "A snippet of the map, by its `id`.",
+          "properties": {
+            "snippet": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "snippet"
+          ],
+          "type": "object"
+        }
+      ],
+      "description": "What a comment is about."
+    },
+    "CommentCreateParams": {
+      "additionalProperties": false,
+      "description": "Params of `comments.create`.",
+      "properties": {
+        "anchor": {
+          "$ref": "#/$defs/CommentAnchor",
+          "description": "What the comment is about."
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "body": {
+          "type": "string"
+        },
+        "spec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubjectSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "body",
+        "anchor"
+      ],
+      "type": "object"
+    },
+    "CommentResolveParams": {
+      "additionalProperties": false,
+      "description": "Params of `comments.resolve`.",
+      "properties": {
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "resolved": {
+          "description": "False opens the comment again. Left out, it resolves it.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "spec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubjectSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "CommentState": {
+      "description": "Where a comment is in its life.",
+      "oneOf": [
+        {
+          "const": "draft",
+          "description": "Being written.",
+          "type": "string"
+        },
+        {
+          "const": "pending",
+          "description": "Written, and not yet delivered to a sink.",
+          "type": "string"
+        },
+        {
+          "const": "posted",
+          "description": "Delivered to a sink.",
+          "type": "string"
+        },
+        {
+          "const": "resolved",
+          "description": "Answered, by a change to the code or to the map.",
+          "type": "string"
+        },
+        {
+          "const": "orphaned",
+          "description": "Its anchor could not be placed in the revision at hand. It is flagged,\nnever dropped.",
+          "type": "string"
+        }
+      ]
+    },
+    "CommentTextParams": {
+      "additionalProperties": false,
+      "description": "Params of `comments.update` and `comments.reply`: a comment, and text.\nFor an update the text replaces the comment's body; for a reply it is the\nbody of a new comment that answers it.",
+      "properties": {
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "body": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "spec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubjectSpec"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "body"
+      ],
+      "type": "object"
+    },
+    "Comments": {
+      "description": "The comments on a subject: what `rw comments list --json` prints and\n`comments.list` returns.",
+      "properties": {
+        "comments": {
+          "description": "Oldest first. A reply comes after the comment it answers.",
+          "items": {
+            "$ref": "#/$defs/PlacedComment"
+          },
+          "type": "array"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        }
+      },
+      "required": [
+        "subject",
+        "comments"
+      ],
+      "type": "object"
+    },
     "Diagram": {
       "additionalProperties": true,
       "description": "A diagram, as source text in a named language. Until RW draws diagrams it\nshows the source.",
@@ -647,6 +915,33 @@
           "type": "string"
         }
       ]
+    },
+    "ForgeComment": {
+      "description": "A comment's place on a forge.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/ForgeKind"
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "url"
+      ],
+      "type": "object"
+    },
+    "ForgeKind": {
+      "enum": [
+        "github",
+        "gitlab"
+      ],
+      "type": "string"
     },
     "Hunk": {
       "description": "One block of changed lines in one file, with the context around it.",
@@ -1463,6 +1758,23 @@
         "skipped"
       ],
       "type": "string"
+    },
+    "PlacedComment": {
+      "description": "A comment, and whether what it is about is still there.",
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/Comment"
+        },
+        "placed": {
+          "description": "Whether its anchor resolves in the revision at hand: the lines are\nstill that file's lines, or the chapter is still in the map. A comment\nthat is not placed was written about an earlier revision. For a\nreply, this is whether the comment it answers is placed.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "comment",
+        "placed"
+      ],
+      "type": "object"
     },
     "Provenance": {
       "additionalProperties": true,

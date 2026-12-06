@@ -854,3 +854,107 @@ async fn the_brain_methods_refuse_what_they_cannot_do() {
     let response = worktree.rpc(&cookie, call(1, "brain.status", json!({}))).await.json();
     assert_eq!(response["error"]["code"], -32000);
 }
+
+// --- Comments --------------------------------------------------------------
+
+#[tokio::test]
+async fn comments_are_written_answered_and_resolved_through_the_server() {
+    let harness = Harness::conformance();
+    let cookie = harness.sign_in().await;
+    harness.result(&cookie, "map.putDraft", json!({ "map": full_map() })).await;
+    let none = harness.result(&cookie, "comments.list", json!({})).await;
+    assert_eq!(none["comments"], json!([]));
+
+    // About lines of code: the anchor is a citation, as a map makes one.
+    let anchor = full_map()["root"]["cites"][0].clone();
+    let on_code = harness
+        .result(&cookie, "comments.create", json!({ "body": "  Why three?  ", "anchor": anchor }))
+        .await;
+    assert_eq!((&on_code["body"], &on_code["state"]), (&json!("Why three?"), &json!("pending")));
+    assert_eq!(on_code["anchors"], json!([anchor]));
+    assert!(on_code["id"].as_str().expect("an ID").starts_with("c_"));
+
+    // About a chapter: RW records the map revision it was written against.
+    let on_chapter = harness
+        .result(
+            &cookie,
+            "comments.create",
+            json!({ "body": "Say what happens on failure.", "anchor": { "node": "retry" } }),
+        )
+        .await;
+    assert_eq!(on_chapter["anchors"], json!([{ "node": "retry", "map": FULL_REVISION }]));
+
+    let id = on_code["id"].clone();
+    let reply =
+        harness.result(&cookie, "comments.reply", json!({ "id": id, "body": "Agreed." })).await;
+    assert_eq!((&reply["replyTo"], &reply["anchors"]), (&id, &json!([])));
+    let edited = harness
+        .result(&cookie, "comments.update", json!({ "id": id, "body": "Why three tries?" }))
+        .await;
+    assert_eq!(edited["body"], "Why three tries?");
+    let resolved = harness.result(&cookie, "comments.resolve", json!({ "id": id })).await;
+    assert_eq!(resolved["state"], "resolved");
+    let reopened =
+        harness.result(&cookie, "comments.resolve", json!({ "id": id, "resolved": false })).await;
+    assert_eq!(reopened["state"], "pending");
+
+    // Listed with a reply straight after what it answers, each placed in this revision.
+    let listed = harness.result(&cookie, "comments.list", json!({})).await;
+    let listed = listed["comments"].as_array().expect("a list");
+    assert_eq!(listed.len(), 3);
+    let at = listed
+        .iter()
+        .position(|placed| placed["comment"]["id"] == reply["id"])
+        .expect("the reply is listed");
+    assert_eq!(listed[at - 1]["comment"]["id"], id);
+    assert!(listed.iter().all(|placed| placed["placed"] == true));
+}
+
+#[tokio::test]
+async fn a_comment_must_be_about_something_that_is_there() {
+    let harness = Harness::conformance();
+    let cookie = harness.sign_in().await;
+    let mut wrong_quote = full_map()["root"]["cites"][0].clone();
+    wrong_quote["quote"] = json!("not the text");
+    for (method, params, code, said) in [
+        (
+            "comments.create",
+            json!({ "body": "x", "anchor": wrong_quote }),
+            -32000,
+            "the comment's anchor does not hold",
+        ),
+        (
+            "comments.create",
+            json!({ "body": "x", "anchor": { "node": "no-such-chapter" } }),
+            -32000,
+            "has no chapter with the id",
+        ),
+        (
+            "comments.create",
+            json!({ "body": "   ", "anchor": { "node": "retry" } }),
+            -32000,
+            "the comment is empty",
+        ),
+        ("comments.create", json!({ "body": "x" }), -32602, "invalid params"),
+        (
+            "comments.create",
+            json!({ "body": "x", "anchor": { "line": 3 } }),
+            -32602,
+            "invalid params",
+        ),
+        (
+            "comments.reply",
+            json!({ "id": "c_0000000000000000", "body": "x" }),
+            -32000,
+            "there is no comment",
+        ),
+        ("comments.resolve", json!({ "id": "../../HEAD" }), -32000, "there is no comment"),
+        ("comments.update", json!({ "id": "c_0000000000000000" }), -32602, "invalid params"),
+    ] {
+        let response = harness.rpc(&cookie, call(1, method, params.clone())).await.json();
+        assert_eq!(response["error"]["code"], code, "{method} {params}: {response}");
+        let message = response["error"]["message"].as_str().expect("a message");
+        assert!(message.contains(said), "{method} {params}: {message}");
+    }
+    assert_eq!(harness.result(&cookie, "comments.list", json!({})).await["comments"], json!([]));
+}

@@ -34,6 +34,8 @@ pub enum Command {
     Map(MapArgs),
     /// See and change what you have accepted on a subject
     Brain(BrainArgs),
+    /// Write, read and export your comments on a subject
+    Comments(CommentsArgs),
     /// Write a note to RW's local log, such as something that got in your way
     Note(NoteArgs),
 }
@@ -299,6 +301,125 @@ pub enum Scrutiny {
     Skim,
     Read,
     Careful,
+}
+
+#[derive(Debug, Args)]
+pub struct CommentsArgs {
+    #[command(subcommand)]
+    pub command: CommentsCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum CommentsCommand {
+    /// List the comments on the subject
+    List(CommentListArgs),
+    /// Write a comment about lines of a file or a chapter of the map
+    Add(CommentAddArgs),
+    /// Answer a comment
+    Reply(CommentTextArgs),
+    /// Replace a comment's text
+    Edit(CommentTextArgs),
+    /// Mark a comment as answered
+    Resolve(CommentResolveArgs),
+    /// Print the open comments as markdown, to paste into the author's agent
+    Export(CommentExportArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct CommentListArgs {
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// Include resolved comments
+    #[arg(long)]
+    pub all: bool,
+
+    /// Print the comments as JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CommentAddArgs {
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// The lines the comment is about: `<file>:<line>` or `<file>:<first>-<last>`
+    #[arg(long, value_name = "FILE:LINES", conflicts_with = "chapter")]
+    pub at: Option<String>,
+
+    /// Which side of the subject the lines are read from
+    #[arg(long, value_enum, default_value_t = CiteSide::Head)]
+    pub side: CiteSide,
+
+    /// The chapter or sketch of the map the comment is about, by the node's ID
+    #[arg(long, value_name = "ID")]
+    pub chapter: Option<String>,
+
+    /// The comment, or `-` to read it from standard input
+    #[arg(long, value_name = "TEXT")]
+    pub body: String,
+
+    /// Print the comment as JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CommentTextArgs {
+    /// The comment, by its ID from `rw comments list`
+    #[arg(value_name = "ID")]
+    pub id: String,
+
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// The text, or `-` to read it from standard input
+    #[arg(long, value_name = "TEXT")]
+    pub body: String,
+
+    /// Print the comment as JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CommentResolveArgs {
+    /// The comment, by its ID from `rw comments list`
+    #[arg(value_name = "ID")]
+    pub id: String,
+
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// Open the comment again
+    #[arg(long)]
+    pub reopen: bool,
+
+    /// Print the comment as JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CommentExportArgs {
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// The format to export in
+    #[arg(long, value_enum, default_value_t = ExportFormat::Md)]
+    pub format: ExportFormat,
+
+    /// Include resolved comments
+    #[arg(long)]
+    pub all: bool,
+}
+
+/// What `rw comments export` can write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum ExportFormat {
+    /// Markdown, for pasting into an agent
+    Md,
 }
 
 #[derive(Debug, Args)]

@@ -9,6 +9,7 @@
 //! and Local protocol.
 
 pub mod brain;
+pub mod comment;
 pub mod diff;
 pub mod map;
 pub mod report;
@@ -17,6 +18,7 @@ pub mod schema;
 pub mod subject;
 
 pub use brain::{BrainParams, BrainStatus, HunkProgress, ReviewerBrain};
+pub use comment::{Comment, CommentAnchor, CommentState, Comments, PlacedComment};
 pub use diff::{
     DiffLine, FileDiff, FileStatus, HUNK_FORMAT, Hunk, HunkFormat, HunkId, HunkSummary,
     InvalidHunkId, LineKind, ModeChange, SubjectDiff, SubjectHunks,

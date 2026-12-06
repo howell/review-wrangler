@@ -1,8 +1,21 @@
 // Hands RW's hunks to the diff renderer, @pierre/diffs.
-import { parsePatchFiles } from '@pierre/diffs'
+import { parsePatchFiles, registerCustomCSSVariableTheme } from '@pierre/diffs'
 import type { FileDiffMetadata } from '@pierre/diffs'
 import { displayPath, fileToPatch, longestLine } from './patch.ts'
 import type { FileDiff } from './protocol/generated.ts'
+
+/**
+ * The colours of the code. The renderer's own themes do not reach the
+ * contrast WCAG 2.2 AA asks of text (D-28): their comments and several kinds
+ * of token are too pale, more so on an added or a removed line. This theme
+ * has no colours of its own. Each kind of token is drawn in a CSS variable,
+ * `--diffs-token-keyword` and so on, which `index.css` sets for the light
+ * scheme and the dark one beside the page's other colours.
+ */
+export const CODE_THEME = 'rw'
+
+// With bold and italic for the scopes that ask for them, as in a heading of a markdown file.
+registerCustomCSSVariableTheme(CODE_THEME, {}, true)
 
 /**
  * Lines longer than this are drawn without syntax highlighting. Highlighting

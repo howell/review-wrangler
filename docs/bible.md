@@ -1062,6 +1062,7 @@ The page shows a subject through its map (D-19). Where the reader is has two par
 - **Progress** is shown in the header as lines accepted of lines changed, counting each hunk with no lines as one, and under each place in the outline. It counts only source (D-20).
 - **A hunk accepted with less scrutiny than its place calls for** stays accepted and says so. One that is partly accepted, because some of its lines were carried from an earlier revision, says how many.
 - **Comments** are read where they belong: a comment on lines of code under its file, wherever that file's source is shown, and a comment on a chapter on that chapter's page. Each hunk has a button to comment on its changed lines, and each chapter one to comment on the chapter. A thread can be answered and resolved in place. The overview counts the open comments and lists the ones written about an earlier revision. A comment's words are drawn as text.
+- **Colour.** The page follows the system's light or dark scheme, and states its own background in each. The diff renderer draws code in colours the page gives it, one for each kind of token, in place of a theme of the renderer's own. Each has a contrast of 4.5 to 1 or more against every background it is drawn on: the page, a plain line, an added or a removed line, and the changed words within one (D-28).
 - **The page follows changes.** It keeps a socket open for the server's events (see Local protocol). When a map, an acceptance or a comment changes, whoever changed it, the page asks again for what that makes out of date: everything after `map.updated`, since a new map often comes with new commits, and only its own kind after the other two. If the socket is lost the page says it is not connected and keeps showing what it had, and tries again after a wait that grows from one second to thirty.
 
 ### Showing unusual characters
@@ -1298,6 +1299,8 @@ An input that breaks a promise is kept by the run that found it. The fix starts 
 | Security | Dedicated tests and fixtures | Server rejects bad Host, Origin or token, on every route; sandbox blocks writes and network; injected PR text can't skip coverage or run code | Every PR |
 | Plugins | A fake MCP provider; recorded remote servers; a malicious-plugin corpus | Plugins get only their declared context and hosts; malformed or hostile output can't break a map or the UI | Every PR |
 | Performance | Benchmarks on a large real refactor | Hunking and first paint stay fast as features land | Nightly, with alerts on regressions |
+
+**Accessibility.** axe scans each kind of page the app draws, in a real browser, served by the built `rw`: the files, each level of a map, source with hunks accepted and comments written, every kind of snippet, the starting map, and the states in which the page has nothing to show or is not connected. Each is scanned in the light scheme and in the dark one, against axe's rules for WCAG 2.2 AA (D-28), and no scan may find anything. axe reads the diff renderer's elements too, so the colours of code are held to the same contrast as the page's own. What is left out is one rule on one kind of element, listed with its reason in `web/e2e/accessibility.spec.ts`. axe cannot judge everything the standard asks, such as whether a label is clear, so passing it is the least RW asks of a page and not the whole of D-28.
 
 ### Invariants
 

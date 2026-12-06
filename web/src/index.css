@@ -2,6 +2,7 @@
 
 :root {
   color-scheme: light dark;
+  --bg: #ffffff;
   --text: #1f2328;
   --muted: #59636e;
   --border: #d1d9e0;
@@ -11,21 +12,69 @@
   font-family: system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.5;
+
+  /* The colours of the code. The renderer draws each kind of token in one of
+     these (see CODE_THEME in renderer.ts). With the last two it tints an
+     added or a removed line, and writes that line's number. Every colour
+     here has a contrast of 4.5 to 1 or more against every background the
+     renderer puts it on: a plain line, an added or a removed one, and the
+     changed words within one. So a change to one of them is checked against
+     them all: the accessibility test in web/e2e does that.
+
+     The ink is darker than the page's text. The renderer writes "No newline
+     at end of file" in it at 60%, which the page's own text colour leaves
+     too pale on an added line. */
+  --diffs-background: var(--bg);
+  --diffs-foreground: #0d1117;
+  --diffs-token-comment: #515a64;
+  --diffs-token-keyword: #a40e26;
+  --diffs-token-string: #0a3069;
+  --diffs-token-string-expression: #116329;
+  --diffs-token-constant: #0550ae;
+  --diffs-token-function: #6639ba;
+  --diffs-token-parameter: #953800;
+  --diffs-token-punctuation: #424a53;
+  --diffs-token-link: #0550ae;
+  --diffs-token-inserted: #116329;
+  --diffs-token-deleted: #a40e26;
+  --diffs-token-changed: #953800;
+  --diffs-addition-color-override: #1a7431;
+  --diffs-deletion-color-override: #cf222e;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
+    --bg: #0d1117;
     --text: #f0f6fc;
     --muted: #9198a1;
     --border: #3d444d;
     --surface: #151b23;
     --added: #3fb950;
     --removed: #f85149;
+
+    --diffs-foreground: #f0f6fc;
+    --diffs-token-comment: #a3abb5;
+    --diffs-token-keyword: #ff8e86;
+    --diffs-token-string: #a5d6ff;
+    --diffs-token-string-expression: #7ee787;
+    --diffs-token-constant: #79c0ff;
+    --diffs-token-function: #d2a8ff;
+    --diffs-token-parameter: #ffa657;
+    --diffs-token-punctuation: #c9d1d9;
+    --diffs-token-link: #79c0ff;
+    --diffs-token-inserted: #7ee787;
+    --diffs-token-deleted: #ff8e86;
+    --diffs-token-changed: #ffa657;
+    --diffs-addition-color-override: #2ea043;
+    --diffs-deletion-color-override: #f85149;
   }
 }
 
+/* The page states its own background. Left to the browser, the dark scheme's
+   is whatever that browser paints, and no contrast on it can be vouched for. */
 body {
   margin: 0;
+  background: var(--bg);
   color: var(--text);
 }
 
@@ -378,6 +427,14 @@ kbd {
   margin: 0.5rem 0 0;
   padding-left: 1.5rem;
   font-size: 0.9rem;
+}
+
+/* A row to open is at least 24px tall, the least WCAG 2.2 asks of a target
+   that has others right above and below it. */
+.cites summary,
+.hunk-list summary {
+  padding: 0.2rem 0;
+  cursor: pointer;
 }
 
 .quote,

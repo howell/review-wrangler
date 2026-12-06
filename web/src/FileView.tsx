@@ -5,7 +5,7 @@ import { describeHunkWithoutLines, modeFacts, statusLabel } from './describe.ts'
 import { showHidden } from './display.ts'
 import { displayPath, hasCarriageReturns, hasLines, hiddenCharacters, longestLine, lossyLines } from './patch.ts'
 import type { FileDiff, HunkProgress } from './protocol/generated.ts'
-import { drawnWithoutHighlighting, toRendererDiff } from './renderer.ts'
+import { CODE_THEME, drawnWithoutHighlighting, toRendererDiff } from './renderer.ts'
 import { READ, describeState, stateOf } from './review.ts'
 
 /** What a file view needs to show and change what is accepted. */
@@ -25,6 +25,8 @@ const LARGE_FILE_LINES = 2000
 const rendererOptions = {
   disableFileHeader: true,
   diffStyle: 'unified',
+  // One theme for both schemes: its colours are the page's own variables, which follow the scheme.
+  theme: { light: CODE_THEME, dark: CODE_THEME },
   themeType: 'system',
   // Each hunk's header line, which carries RW's hunk ID.
   hunkSeparators: 'metadata',

@@ -522,6 +522,16 @@ test('while a long page scrolls, the header, the outline and the name of the fil
     await expect(pageHeading(page)).toBeFocused()
     expect(await page.evaluate(() => window.scrollY), 'the page is at its top').toBe(0)
     await expect(page.getByRole('navigation', { name: 'Breadcrumbs' })).toBeInViewport()
+
+    // The lines a sentence cites are listed under the prose, below this window. Its marker brings them into view.
+    await page.goto(`${serving.origin}/#/node/retry-call`)
+    await expect(pageHeading(page)).toHaveText('1.1 The call site')
+    const marker = page.getByRole('button', { name: 'Citation 2: src/fetch.txt:2 at base' })
+    await expect(marker).toHaveAttribute('aria-expanded', 'false')
+    await expect(page.getByRole('list', { name: 'Cited lines' }).getByRole('listitem').nth(1)).not.toBeInViewport()
+    await marker.click()
+    await expect(marker).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.locator('.quote', { hasText: 'let page = get(url)' })).toBeInViewport()
   } finally {
     serving.stop()
     await built.remove()

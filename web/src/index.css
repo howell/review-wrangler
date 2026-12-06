@@ -725,9 +725,22 @@ kbd {
   font-weight: 600;
 }
 
+/* What a map says in words is read at length: a step larger than the
+   page's own text, with more room between its lines, and no more than about
+   eighty letters to a line. */
 .prose {
   max-width: 46rem;
-  margin: 0 0 0.75rem;
+  margin: 0 0 0.85rem;
+  font-size: 1.0667rem;
+  line-height: 1.6;
+}
+
+/* Code named in a sentence is set off from the words around it. */
+.prose code {
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: var(--surface);
+  font-size: 0.875em;
 }
 
 .cite-marker {
@@ -743,8 +756,17 @@ kbd {
 .cites {
   max-width: 46rem;
   margin: 0.5rem 0 0;
-  padding-left: 1.5rem;
+  padding-left: 1.75rem;
   font-size: 0.9rem;
+}
+
+/* The number, then a gap, then the triangle that opens the lines. */
+.cites li {
+  padding-left: 0.35rem;
+}
+
+.cites li::marker {
+  color: var(--muted);
 }
 
 /* A row to open is at least 24px tall, the least WCAG 2.2 asks of a target
@@ -812,9 +834,31 @@ kbd {
 }
 
 .map-card {
+  position: relative;
   padding: 0.6rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 6px;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+}
+
+/* The whole card leads where its title does: the title's button is
+   stretched over it. */
+.map-card-title::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+  content: '';
+}
+
+.map-card:hover {
+  border-color: var(--border-strong);
+  background: var(--surface);
+}
+
+.map-card:has(.map-card-title:focus-visible) {
+  border-color: var(--accent);
 }
 
 .map-card h3 {
@@ -842,15 +886,51 @@ kbd {
   color: var(--accent-ink);
 }
 
-.map-hunks,
 .map-claims {
   margin: 0;
   padding-left: 1.25rem;
 }
 
+/* The hunks a place covers, as a table without lines: the file, where in
+   it, how much, and the hunk's ID, each in a column of its own. */
+.map-hunks {
+  display: grid;
+  grid-template-columns: repeat(3, auto) minmax(0, 1fr);
+  gap: 0.2rem 1rem;
+  margin: 0;
+  padding: 0;
+  font-size: 0.85rem;
+  list-style: none;
+}
+
 .map-hunks li {
-  margin-bottom: 0.15rem;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
   overflow-wrap: anywhere;
+}
+
+.map-hunks .file-path {
+  font-size: 1em;
+  font-weight: 400;
+}
+
+.map-hunks .hunk-range,
+.map-hunks .hunk-id {
+  color: var(--muted);
+}
+
+/* Too narrow for four columns: each hunk is a few lines of its own. */
+@container (max-width: 44rem) {
+  .map-hunks,
+  .map-hunks li {
+    display: block;
+  }
+
+  .map-hunks li {
+    margin-bottom: 0.4rem;
+  }
 }
 
 .hunk-place {

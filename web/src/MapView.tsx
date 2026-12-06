@@ -87,12 +87,15 @@ function HunkList({ diff, hunks }: { diff: SubjectDiff; hunks: string[] }) {
               : `lines ${hunk.oldStart}–${hunk.oldStart + hunk.oldLines - 1}, removed`
         return (
           <li key={id}>
-            <span className="file-path">{showHidden(displayPath(file)).text}</span> {range}{' '}
+            <span className="file-path">{showHidden(displayPath(file)).text}</span>{' '}
+            <span className="hunk-range">{range}</span>{' '}
             {hunk.lines.length > 0 ? (
               <span className="counts">
                 <span className="added">+{hunk.added}</span> <span className="removed">−{hunk.removed}</span>
               </span>
-            ) : null}{' '}
+            ) : (
+              <span />
+            )}{' '}
             <code className="hunk-id">{id}</code>
           </li>
         )

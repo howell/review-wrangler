@@ -9,7 +9,7 @@
 use schemars::{JsonSchema, SchemaGenerator, generate::SchemaSettings};
 use serde_json::{Map, Value, json};
 
-use crate::{brain, comment, diff, map, report, rpc, snippets, subject};
+use crate::{brain, comment, diff, event, map, report, rpc, snippets, subject};
 
 /// Where the committed schema lives, relative to this crate.
 pub const SCHEMA_PATH: &str = "schema/rw-protocol.schema.json";
@@ -48,6 +48,7 @@ pub fn protocol_schema() -> Value {
     register::<snippets::ExampleData>(&mut generator);
     register::<snippets::FindingData>(&mut generator);
     register::<snippets::Snippets>(&mut generator);
+    register::<event::Event>(&mut generator);
 
     let definitions = generator.take_definitions(true);
     sort_keys(json!({

@@ -20,8 +20,10 @@ rw-protocol = { path = "crates/rw-protocol" }
 rw-server = { path = "crates/rw-server" }
 rw-snippets = { path = "crates/rw-snippets" }
 
-axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "query", "tokio", "ws"] }
 clap = { version = "4.6.10", features = ["derive"] }
+# Reads the messages of the WebSocket client in tests.
+futures-util = { version = "0.3.34", default-features = false, features = ["sink"] }
 getrandom = "0.4.3"
 http-body-util = "0.1.5"
 insta = "1.49.0"
@@ -45,6 +47,8 @@ serde_path_to_error = "0.1.20"
 tempfile = "3.27.0"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "signal"] }
+# The WebSocket library axum uses, at axum's version: a client, for tests only.
+tokio-tungstenite = "0.29.0"
 toml = "1.2.3"
 tower = { version = "0.5.3", features = ["util"] }
 

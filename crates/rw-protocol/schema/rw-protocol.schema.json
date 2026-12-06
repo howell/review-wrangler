@@ -776,6 +776,43 @@
       ],
       "type": "object"
     },
+    "Event": {
+      "description": "One event, as it is sent: `{\"jsonrpc\":\"2.0\",\"method\":\"map.updated\"}`.\n\nIt has no params yet. A later version may add some, so a reader ignores\nmembers it does not know.",
+      "properties": {
+        "jsonrpc": {
+          "description": "Always `2.0`.",
+          "type": "string"
+        },
+        "method": {
+          "$ref": "#/$defs/EventName"
+        }
+      },
+      "required": [
+        "jsonrpc",
+        "method"
+      ],
+      "type": "object"
+    },
+    "EventName": {
+      "description": "What changed.",
+      "oneOf": [
+        {
+          "const": "map.updated",
+          "description": "A map was stored: a change has a new map, or a new revision of one.",
+          "type": "string"
+        },
+        {
+          "const": "brain.updated",
+          "description": "A reviewer accepted lines, or took an acceptance back.",
+          "type": "string"
+        },
+        {
+          "const": "comments.updated",
+          "description": "A comment was written, answered, edited, resolved or reopened.",
+          "type": "string"
+        }
+      ]
+    },
     "Evidence": {
       "additionalProperties": true,
       "description": "A test result tied to a claim, recorded on both base and head.",

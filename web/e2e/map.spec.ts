@@ -293,7 +293,8 @@ test('what is accepted on the page is what rw brain status says, and it is kept'
     now = await status()
     expect(now.accepted).toBe(9)
 
-    // Forgetting on the command line shows on the page at the next reload.
+    // Forgetting on the command line shows on the page. (That it does without a
+    // reload is shown in events.spec.ts.)
     await rw(built.directory, ['brain', 'forget', SUBJECT, '--chapter', 'retry-call'])
     await page.reload()
     await expect(progress).toHaveText(`Accepted at source: 0 of ${before.total}`)

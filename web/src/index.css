@@ -600,3 +600,13 @@ kbd {
   border-color: var(--removed);
   color: var(--removed);
 }
+
+/* --- Events ---------------------------------------------------------------- */
+
+.not-following {
+  margin: 0 0 0.75rem;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+}

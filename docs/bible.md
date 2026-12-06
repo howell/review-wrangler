@@ -1047,7 +1047,7 @@ The page shows a subject through its map (D-19). Where the reader is has two par
 
 - **Moving.** Deeper goes to the first chapter or sketch, and from a place with hunks of its own to its source. Up goes back out. Next and previous step across places at the same depth; at source level they step through every place that holds hunks, so that stepping reads the whole change in map order. The keys are `d`, `u`, `n` and `p`, with `0` to `3` for the levels. Each move is also a button, and the address bar holds the position, so Back steps out again and a reload stays put.
 - **Files.** `f`, or the Files button, shows every file in the diff's own order, as M0 did, with each hunk labelled by the place the map gives it.
-- **Which view opens.** A map somebody wrote opens as a map. The starting map has every hunk in Unmapped and offers nothing the files do not, so it opens as files, with the map one click away. A subject with no map, such as the working tree, shows files only.
+- **Which view opens.** A map somebody wrote opens as a map. The starting map has every hunk in Unmapped and offers nothing the files do not, so it opens as files, with the map one click away. A subject with no map, such as the working tree, shows files only. That is decided when the page opens. A map that is written while the page is showing files does not move the reader: the page says a map has arrived and offers it.
 - **Unmapped** is a place like a chapter. It is listed last, with its count, whenever a map leaves any hunk unmapped.
 - **A map's words are text.** Titles, prose, quotes and snippet text are drawn as text and never as HTML, with the characters a browser would obey or hide shown as they are in a diff (see Showing unusual characters). A `[[cN]]` marker is a button that opens the lines it cites; a marker with no citation stays as written. A snippet's link is a link only when it is an `http` or `https` address.
 - **Snippets** are drawn by a registry of views, one for each kind and version RW knows. `rw/diff` draws the hunk it names from RW's own hunks; `rw/context` and `rw/test` show the lines their anchors quote; `rw/example` shows the example; `rw/finding` shows what the tool said. Each says its kind, who provided it, and how far to trust it (D-32). A kind RW has no view for shows its fallback and says so, and so does a snippet a view cannot draw.
@@ -1056,6 +1056,7 @@ The page shows a subject through its map (D-19). Where the reader is has two par
 - **Progress** is shown in the header as lines accepted of lines changed, counting each hunk with no lines as one, and beside each place in the outline. It counts only source (D-20).
 - **A hunk accepted with less scrutiny than its place calls for** stays accepted and says so. One that is partly accepted, because some of its lines were carried from an earlier revision, says how many.
 - **Comments** are read where they belong: a comment on lines of code under its file, wherever that file's source is shown, and a comment on a chapter on that chapter's page. Each hunk has a button to comment on its changed lines, and each chapter one to comment on the chapter. A thread can be answered and resolved in place. The overview counts the open comments and lists the ones written about an earlier revision. A comment's words are drawn as text.
+- **The page follows changes.** It keeps a socket open for the server's events (see Local protocol). When a map, an acceptance or a comment changes, whoever changed it, the page asks again for what that makes out of date: everything after `map.updated`, since a new map often comes with new commits, and only its own kind after the other two. If the socket is lost the page says it is not connected and keeps showing what it had, and tries again after a wait that grows from one second to thirty.
 
 ### Showing unusual characters
 
@@ -1078,6 +1079,7 @@ JSON-RPC 2.0 over HTTP, with server events over a WebSocket. The WebSocket arriv
 
 - **`POST /rpc`** takes one JSON-RPC request with `Content-Type: application/json`; batches are refused. A failure of the protocol or of the operation is a JSON-RPC error in a 200 response: the standard codes, plus `-32000` when RW could not carry the request out, with the reason as its message. HTTP status codes are for the transport: 401 without a session, 403 for a refused Host or Origin, 415 for another content type.
 - **`GET /auth?token=…`** swaps the one-time token for the session cookie (D-27). The cookie is named `rw_session_<port>`, so two servers on one machine keep separate sessions.
+- **`GET /events`** upgrades to a WebSocket. It is behind the same checks as every route: a handshake from another origin, or without a session, is refused (D-27). A WebSocket is not held to the same-origin policy, so the Origin check is what keeps another site's page from listening. The server sends events on the socket and acts on nothing the page sends. A socket that is open does not keep the server from stopping.
 - **Anything else** is a file of the embedded web app. A binary built without the app serves a page that says how to build it.
 - **Every request** must name a loopback host (`127.0.0.1`, `localhost` or `[::1]`, on any port, so SSH port forwarding works), must not carry another origin, and except for `/auth` must carry the session cookie.
 - A request that names a `Sec-Fetch-Site` other than `same-origin` or `none` is refused, except at `/auth`. Params are named, and a param a method does not know is an error.
@@ -1102,7 +1104,13 @@ JSON-RPC 2.0 over HTTP, with server events over a WebSocket. The WebSocket arriv
 | `snippets.list, snippets.refresh` | Snippets for a subject or chapter; fetch them again | M1, M6 |
 | `plugins.list, plugins.permissions` | Installed plugins and what each may see | M6 |
 
-Events: `map.updated`, `brain.updated`, `comments.updated`, `job.progress`.
+Events: `map.updated`, `brain.updated` and `comments.updated` (M1), and `job.progress` (M4).
+
+- **An event is a JSON-RPC notification** with no `id` and, so far, no params: `{"jsonrpc":"2.0","method":"map.updated"}`. It says what kind of state changed and carries none of it. The page asks again through `/rpc`, so everything it shows comes by one checked path. A reader ignores members it does not know, so params can be added later.
+- **What each means.** `map.updated`: a map was stored. `brain.updated`: lines were accepted, or an acceptance was taken back. `comments.updated`: a comment was written, answered, edited, resolved or reopened. An event is about the repository, not one subject.
+- **How a change is noticed.** Most changes are made by another process: an agent running `rw map draft`, or a person in a terminal. So the server does not rely on its own requests. Each connection looks at the stored files under `.git/rw/maps`, `brains` and `comments` twice a second, and compares their names, sizes and modification times with what it last saw. A file that is still being written is not counted.
+- **What a socket is not told.** It hears of changes made after it opened. So a page asks again when its socket opens, and asks for everything when it opens again after being lost.
+- **The Content Security Policy is unchanged.** `connect-src 'self'` covers a WebSocket to the page's own host and port in the browsers RW is tested in. A browser that reads it otherwise refuses the socket; the page then says it is not connected, and works as it did before events.
 
 ### CLI
 

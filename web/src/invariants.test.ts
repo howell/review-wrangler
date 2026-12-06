@@ -265,8 +265,10 @@ test('prose loses no text: its segments put back together are what was written',
   )
   fc.assert(
     fc.property(fc.array(piece, { maxLength: 12 }), (pieces) => {
-      // One paragraph: no blank line inside it.
-      const written = pieces.join('').replace(/\n[ \t]*\n/g, '\n')
+      // One paragraph: no blank line inside it. A run of blank lines is taken
+      // out whole: taking them out a pair of line feeds at a time leaves one
+      // behind when there are three.
+      const written = pieces.join('').replace(/\n(?:[ \t]*\n)+/g, '\n')
       const back = parseProse(written)
         .flat()
         .map((segment) =>
@@ -277,5 +279,7 @@ test('prose loses no text: its segments put back together are what was written',
       // A marker's number is read as a number, so `[[c007]]` comes back as `[[c7]]`.
       else expect(back).toBe(written.replace(/\[\[c0*(\d+)\]\]/g, (_, digits: string) => `[[c${Number(digits)}]]`))
     }),
+    // Found by this test: three line feeds in a row got past the line above as a blank line.
+    { examples: [[['`code`', '\n', '\n', '\n']], [['a', '\n', ' ', '\n', '\n', 'b']]] },
   )
 })

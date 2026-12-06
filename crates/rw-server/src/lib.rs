@@ -12,6 +12,7 @@
 
 mod assets;
 mod auth;
+mod events;
 mod rpc;
 mod security;
 
@@ -24,6 +25,7 @@ use axum::routing::{get, post};
 use rw_core::Git;
 use rw_core::config::Sources;
 use rw_protocol::SubjectSpec;
+use rw_protocol::event::EVENTS_PATH;
 
 pub use assets::web_app_is_embedded;
 pub use security::CONTENT_SECURITY_POLICY;
@@ -54,6 +56,9 @@ pub(crate) struct Inner {
     pub sources: Sources,
     pub base: Option<String>,
     pub auth: auth::Auth,
+    /// Becomes true when the server is asked to stop. Whatever stays open
+    /// for as long as a page does, as the events socket does, ends on it.
+    pub stopping: tokio::sync::watch::Sender<bool>,
 }
 
 impl std::ops::Deref for AppState {
@@ -107,6 +112,7 @@ fn routes() -> Router<AppState> {
     Router::new()
         .route("/auth", get(auth::exchange))
         .route("/rpc", post(rpc::handle))
+        .route(EVENTS_PATH, get(events::upgrade))
         .fallback(assets::serve)
 }
 
@@ -117,12 +123,15 @@ fn routes() -> Router<AppState> {
 /// after its `layer` call is outside that layer, and nothing would fail; here
 /// the only way in is [`routes`], and the only way out is to be served.
 #[derive(Debug, Clone)]
-pub(crate) struct Guarded(Router);
+pub(crate) struct Guarded {
+    router: Router,
+    state: AppState,
+}
 
 impl Guarded {
     fn new(routes: Router<AppState>, state: AppState) -> Self {
         let guard = middleware::from_fn_with_state(state.clone(), security::guard);
-        Self(routes.layer(guard).with_state(state))
+        Self { router: routes.layer(guard).with_state(state.clone()), state }
     }
 
     async fn serve(
@@ -130,13 +139,21 @@ impl Guarded {
         listener: tokio::net::TcpListener,
         shutdown: impl Future<Output = ()> + Send + 'static,
     ) -> std::io::Result<()> {
-        axum::serve(listener, self.0).with_graceful_shutdown(shutdown).await
+        let state = self.state;
+        axum::serve(listener, self.router)
+            .with_graceful_shutdown(async move {
+                shutdown.await;
+                // A graceful stop waits for open connections. An events
+                // socket stays open as long as its page, so it is told.
+                state.stopping.send_replace(true);
+            })
+            .await
     }
 
     /// The router itself, for tests that send it requests without a socket.
     #[cfg(test)]
     pub(crate) fn into_router(self) -> Router {
-        self.0
+        self.router
     }
 }
 
@@ -152,6 +169,7 @@ fn router(options: ServeOptions, port: u16) -> (Guarded, String) {
         sources: options.sources,
         base: options.base,
         auth,
+        stopping: tokio::sync::watch::Sender::new(false),
     }));
     (Guarded::new(routes(), state), token)
 }

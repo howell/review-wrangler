@@ -1318,10 +1318,11 @@ An input that breaks a promise is kept by the run that found it. The fix starts 
 - The breadcrumbs of any place are the places Up passes through from it, the other way round: they start at the overview and end where the reader is.
 - In the map view's outline a title is as wide as its row, however long it is and whatever labels its place has.
 - A card in the map view is at least 26rem wide, or as wide as the page where the page is narrower than that.
-- Up, Deeper, Previous and Next are in one row and in the same columns on every page of a map, however long the titles they name.
+- Up, Deeper, Previous and Next are in the same places on every page of a map, however long the titles they name: one row of four, or two rows of two in a window too narrow for the outline to stand beside the page.
 - While a page scrolls in a window wide enough for the outline to stand beside it, the header is at the top of the window, the name of the file being read is right beneath the header, and the outline is inside the window with the reader's place inside the outline.
 - A hunk's row is right beneath the hunk's last line, and a comment on lines is beneath the last of them that is drawn.
 - No line of a file runs past the file's right edge, unless the file has a line over 5,000 characters.
+- Accepting a hunk or writing a comment draws no line of any diff on the page again: only the rows between the lines change.
 - The CLI's text output never passes a control character from a file or a file name through to the terminal.
 - No `rw` command that reads a repository changes its index, refs, config or working tree. `rw snapshot` adds one ref under `refs/rw/` and changes nothing else.
 

@@ -56,8 +56,8 @@ export function anchorForHunk(file: FileDiff, hunk: Hunk): Anchor | undefined {
 }
 
 /** The comments about lines of this file that fall within the hunks shown. */
-export function commentsOnFile(commenting: Commenting, file: FileDiff): PlacedComment[] {
-  return commenting.comments.filter((placed) => {
+export function commentsOnFile(comments: readonly PlacedComment[], file: FileDiff): PlacedComment[] {
+  return comments.filter((placed) => {
     const anchor = codeAnchor(placed)
     if (!anchor || !placed.placed) return false
     const path = anchor.side === 'head' ? file.newPath : file.oldPath

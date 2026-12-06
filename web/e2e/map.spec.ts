@@ -612,6 +612,54 @@ test('a hunk is accepted and commented on beneath its last line, and a comment i
   }
 })
 
+test('accepting a hunk does not draw the diffs on the page again', async ({ page }) => {
+  const built = await buildConformance()
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])
+  const serving = await review(built.directory, [SUBJECT])
+  try {
+    await page.goto(serving.link)
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+    // A chapter's source: three files under two sketches.
+    await page.goto(`${serving.origin}/#/node/retry/source`)
+    await expect(pageHeading(page)).toHaveText('Source of 1 Retry logic')
+    await expect(page.getByRole('group', { name: /^Hunk of / })).toHaveCount(3)
+    // Mark the first line the renderer drew in each file. A mark lives on the element, so one drawn anew has none.
+    const marked = await page.evaluate(() => {
+      const roots = [...document.querySelectorAll('section.file')].map(
+        (section) => [...section.querySelectorAll('*')].find((element) => element.shadowRoot)!.shadowRoot!,
+      )
+      for (const root of roots) (root.querySelector('[data-line]') as Element & { seen?: boolean }).seen = true
+      return roots.length
+    })
+    expect(marked).toBe(3)
+    const kept = () =>
+      page.evaluate(
+        () =>
+          [...document.querySelectorAll('section.file')].filter((section) => {
+            const root = [...section.querySelectorAll('*')].find((element) => element.shadowRoot)!.shadowRoot!
+            return (root.querySelector('[data-line]') as Element & { seen?: boolean }).seen === true
+          }).length,
+      )
+
+    // One hunk, then everything on the page, then a comment: each changes what the rows say and none the lines.
+    const first = page.getByRole('group', { name: /^Hunk of src\/fetch\.txt, / }).first()
+    await first.getByRole('button', { name: 'Accept' }).click()
+    await expect(first).toContainText('accepted, read with care')
+    expect(await kept(), 'after accepting one hunk').toBe(3)
+    await page.keyboard.press('a')
+    await expect(page.getByRole('navigation', { name: 'Map outline' })).toContainText('9 of 9 accepted')
+    expect(await kept(), 'after accepting all of them').toBe(3)
+    await first.getByRole('button', { name: 'Comment' }).click()
+    await first.getByRole('textbox', { name: 'Comment' }).fill('Why three?')
+    await first.getByRole('button', { name: 'Save' }).click()
+    await expect(page.getByRole('list', { name: /^Comments on src\/fetch\.txt/ })).toContainText('Why three?')
+    expect(await kept(), 'after a comment').toBe(3)
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
 test('what is accepted on the page is what rw brain status says, and it is kept', async ({ page }) => {
   const built = await buildConformance()
   await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])

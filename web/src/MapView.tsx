@@ -1,7 +1,7 @@
 // The map view: an outline, four zoom levels, and the page for wherever the
 // reader is (D-19; M1 scope). Level 3 is the source itself, drawn from RW's
 // hunks by the same component the file view uses.
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { CommentForm, type Commenting, Threads, nodeAnchor } from './Comments.tsx'
 import { FileView, type Reviewing } from './FileView.tsx'
 import { Body, shown } from './Prose.tsx'
@@ -348,11 +348,17 @@ function NodePage({ diff, entries, entry, go, reviewing, commenting }: PageProps
 
 /** Level 3: the hunks themselves, under each leaf that holds them, in map order. */
 function Source({ diff, entries, entry, reviewing, commenting }: PageProps) {
-  const parts = leaves(entries, entry.place)
-  if (parts.every((part) => part.hunks.length === 0)) return <p className="map-quiet">It covers no hunks.</p>
+  // Each part's files, cut down to its hunks. They are worked out once for a
+  // place and a diff and kept: a file handed over anew is parsed and drawn
+  // anew, and accepting one hunk would then draw every diff on the page again.
+  const parts = useMemo(
+    () => leaves(entries, entry.place).map((part) => ({ part, files: filesHolding(diff, part.hunks) })),
+    [entries, entry, diff],
+  )
+  if (parts.every(({ part }) => part.hunks.length === 0)) return <p className="map-quiet">It covers no hunks.</p>
   return (
     <>
-      {parts.map((part) => {
+      {parts.map(({ part, files }) => {
         const calledFor = scrutinyCalledFor(entries, part)
         const progress = reviewing ? progressOf(reviewing.byHunk, part.hunks) : undefined
         const done = progress !== undefined && progress.total > 0 && progress.accepted === progress.total
@@ -387,7 +393,7 @@ function Source({ diff, entries, entry, reviewing, commenting }: PageProps) {
                 {calledFor > READ ? <span className="map-quiet">This chapter is high risk: it calls for care.</span> : null}
               </p>
             ) : null}
-            {filesHolding(diff, part.hunks).map((file) => (
+            {files.map((file) => (
               <FileView
                 key={file.hunks[0]!.id}
                 file={file}

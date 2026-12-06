@@ -190,9 +190,12 @@ export function FileView({ file, places, headingLevel = 2, reviewing, commenting
   // the end and no row that is already drawn is drawn anew.
   const drawn = rendererDiff !== undefined
   const acting = reviewing !== undefined || commenting !== undefined
+  // By the comments themselves, not by what holds them, which is made anew
+  // each time a change to a comment starts or ends.
+  const comments = commenting?.comments
   const threads = useMemo(
-    () => (commenting ? commentsOnFile(commenting, file).filter((placed) => placed.comment.replyTo == null) : []),
-    [commenting, file],
+    () => (comments ? commentsOnFile(comments, file).filter((placed) => placed.comment.replyTo == null) : []),
+    [comments, file],
   )
   const marks = useMemo(() => {
     const found: DiffLineAnnotation<Mark>[] = []

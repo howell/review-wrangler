@@ -305,6 +305,39 @@ test('a title in the outline has the whole width of its row, with its labels ben
   }
 })
 
+test('a card is wide enough for its summary to be read, and no wider than a narrow page', async ({ page }) => {
+  const built = await buildConformance()
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])
+  const serving = await review(built.directory, [SUBJECT])
+  try {
+    await page.goto(serving.link)
+    const cards = page.getByRole('region', { name: 'Chapters' }).getByRole('listitem')
+    // Three chapters and Unmapped.
+    await expect(cards).toHaveCount(4)
+    const measure = () =>
+      cards.evaluateAll((items) => {
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize)
+        return items.map((item) => {
+          const card = item.getBoundingClientRect()
+          const list = item.parentElement!.getBoundingClientRect()
+          return { text: item.textContent, rems: card.width / rem, pastTheList: card.right - list.right }
+        })
+      })
+    // The suite's window has room for two cards of 26rem beside the outline.
+    for (const card of await measure()) expect(card.rems, `the width of "${card.text}"`).toBeGreaterThanOrEqual(26)
+
+    // A window narrower than one card: the card is as wide as its list, and does not run past it.
+    await page.setViewportSize({ width: 320, height: 800 })
+    for (const card of await measure()) {
+      expect(card.rems, `the width of "${card.text}"`).toBeLessThan(26)
+      expect(card.pastTheList, `"${card.text}" stays inside its list`).toBeLessThanOrEqual(0.5)
+    }
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
 test('what is accepted on the page is what rw brain status says, and it is kept', async ({ page }) => {
   const built = await buildConformance()
   await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])

@@ -1049,6 +1049,7 @@ The page shows a subject through its map (D-19). Where the reader is has two par
 - **Moving.** Deeper goes to the first chapter or sketch, and from a place with hunks of its own to its source. Up goes back out. Next and previous step across places at the same depth; at source level they step through every place that holds hunks, so that stepping reads the whole change in map order. The keys are `d`, `u`, `n` and `p`, with `0` to `3` for the levels. Each move is also a button, and the address bar holds the position, so Back steps out again and a reload stays put.
 - **Breadcrumbs** (D-19). Above every page but the overview, the way down to it: the overview, the chapter, the sketch, and Source when the source is what is shown. Each but the last leads back to that place. They are the places Up passes through, the other way round.
 - **The outline** is beside every page of the map: the overview, then each chapter and sketch by number and title, then Unmapped. A title has the whole width of its row and wraps at words. The place's risk and what is accepted of it are on a line beneath, so that they take no width from the title.
+- **Cards.** The overview has a card for each chapter and for Unmapped, and a chapter has one for each of its sketches. As many go side by side as fit at 26rem each, so that a summary has about fifty letters to a line or more. Where the page is narrower than that, a card has the page's width.
 - **Files.** `f`, or the Files button, shows every file in the diff's own order, as M0 did, with each hunk labelled by the place the map gives it.
 - **Which view opens.** A map somebody wrote opens as a map. The starting map has every hunk in Unmapped and offers nothing the files do not, so it opens as files, with the map one click away. A subject with no map, such as the working tree, shows files only. That is decided when the page opens. A map that is written while the page is showing files does not move the reader: the page says a map has arrived and offers it.
 - **Unmapped** is a place like a chapter. It is listed last, with its count, whenever a map leaves any hunk unmapped.
@@ -1308,6 +1309,7 @@ An input that breaks a promise is kept by the run that found it. The fix starts 
 - Across its leaves and Unmapped, the map view draws every hunk of the change exactly once.
 - The breadcrumbs of any place are the places Up passes through from it, the other way round: they start at the overview and end where the reader is.
 - In the map view's outline a title is as wide as its row, however long it is and whatever labels its place has.
+- A card in the map view is at least 26rem wide, or as wide as the page where the page is narrower than that.
 - The CLI's text output never passes a control character from a file or a file name through to the terminal.
 - No `rw` command that reads a repository changes its index, refs, config or working tree. `rw snapshot` adds one ref under `refs/rw/` and changes nothing else.
 

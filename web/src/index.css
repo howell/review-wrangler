@@ -424,9 +424,12 @@ kbd {
   white-space: pre-wrap;
 }
 
+/* As many cards side by side as fit at 26rem each, so that a summary has
+   about fifty letters to a line or more. Where the page is narrower than
+   that, a card has the page's width and no more. */
 .map-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(26rem, 100%), 1fr));
   gap: 0.75rem;
   margin: 0;
   padding: 0;

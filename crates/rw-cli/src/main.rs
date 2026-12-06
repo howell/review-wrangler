@@ -7,6 +7,7 @@ mod cli;
 mod context;
 mod doctor;
 mod error;
+mod map;
 mod render;
 mod serve;
 
@@ -43,6 +44,11 @@ fn run(cli: &Cli) -> Result<ExitCode> {
         Command::Serve(args) => serve::run(directory, args)?,
         Command::Doctor(args) => {
             if !doctor::run(directory, args)? {
+                return Ok(ExitCode::FAILURE);
+            }
+        }
+        Command::Map(args) => {
+            if !map::run(directory, &args.command)? {
                 return Ok(ExitCode::FAILURE);
             }
         }

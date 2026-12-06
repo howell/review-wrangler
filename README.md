@@ -6,7 +6,7 @@ RW is not an AI reviewer. It doesn't hunt for bugs. It organizes, explains and r
 
 ## Status
 
-Early development. Milestone M0 (Foundations) is built: one `rw` binary, diffs RW computes itself, and hunk IDs that come out the same on every machine. Maps, review state and comments arrive in M1 and later; the plan is in [the RW Bible](docs/bible.md).
+Early development. Milestone M0 (Foundations) is built: one `rw` binary, diffs RW computes itself, and hunk IDs that come out the same on every machine. Milestone M1 (maps written by the agent or person who made the change) is under way: the map format and its checks are in, and review state and comments are still to come. The plan is in [the RW Bible](docs/bible.md).
 
 What works today:
 
@@ -16,6 +16,9 @@ What works today:
 | `rw hunks [subject]` | Lists the subject's hunks and their IDs. `--json` prints them without their lines. |
 | `rw serve [subject]` | Starts a server on 127.0.0.1 and prints a one-time link that shows the diff in your browser. |
 | `rw doctor` | Checks the setup `rw` depends on. `--bundle <file>` writes the report to a file; nothing is sent anywhere. |
+| `rw map init <subject>` | Writes the starting map of a change: valid, with every hunk listed as unmapped, for a person or an agent to edit. |
+| `rw map validate <subject> --from <file>` | Checks a map against the change: its format, that every hunk is placed exactly once, and that every citation quotes the file as it is. `--json` prints the report for a program. |
+| `rw map cite --subject <subject> <file>:<lines>` | Prints a citation of those lines, with the blob ID and the quote filled in. |
 
 A subject is what you are reviewing:
 
@@ -47,6 +50,7 @@ mise run install   # builds the web app, then installs rw with it embedded
 | [`docs/bible.md`](docs/bible.md) | The source of truth: principles, milestones, design decisions D-01 to D-37 and specifications. |
 | [`docs/research-and-architecture.md`](docs/research-and-architecture.md) | The analysis behind the Bible. Background only. |
 | [`docs/mockups/`](docs/mockups/) | UI mockups. |
+| [`spec/`](spec/) | The map format: its JSON Schema, and a conformance suite other tools can run. |
 
 ## Contributing
 

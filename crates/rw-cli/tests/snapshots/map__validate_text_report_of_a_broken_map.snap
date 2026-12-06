@@ -1,0 +1,23 @@
+---
+source: crates/rw-cli/tests/map.rs
+expression: "report.replace(&scratch, \"<scratch>\")"
+---
+<scratch>/broken.json is not a valid map of spec-head (4b2939f) against its merge base 8d918a6: 3 problems
+
+rule 2 (hunk-not-placed), at the map as a whole
+  `h1_ab4d108ab619990957b5fe0984655528` (`notes/caf�.txt`, line 1 at head) is in no chapter and not in `unmapped`
+  Fix: Add it to the `covers` of the leaf chapter it belongs to, or to `unmapped`.
+
+rule 3 (other-text), at /root/cites/0/quote
+  the quote is not the text of line 2 of `src/fetch.txt` at head
+  Fix: The text there is "    let page = retry(3, || get(url))".
+
+rule 4 (marker-without-citation), at /root/children/1/body/0/prose
+  `[[c3]]` names citation 3, and this node has 2 citations
+  Fix: `[[c1]]` is the first entry of the node's own `cites`. Add the citation there, or correct the number.
+
+warning, at /root/children/2/title
+  this title is 97 characters; titles read best under 80
+
+Revision: m1_e9f78106bb72187eeecebcb3889b8c98
+Coverage: 11 hunks, 10 in chapters, 0 unmapped

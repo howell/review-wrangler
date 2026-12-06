@@ -1,4 +1,4 @@
-//! Map format v0 (draft): the shape in the Bible parses, and unknown fields survive.
+//! Map format v0: the shape in the Bible parses, and unknown fields survive.
 
 use rw_protocol::map::{BodyItem, MapAuthor, NodeKind, RwMap, SnippetAnchor, Trust, Visibility};
 use serde_json::{Value, json};
@@ -30,7 +30,8 @@ fn example_map() -> Value {
                 "side": "head",
                 "blobSha": "3333333",
                 "range": [10, 12],
-                "quote": "loop {\n"
+                "quote": "loop {\n",
+                "futureAnchorField": "kept"
             }],
             "covers": [],
             "children": [{
@@ -45,10 +46,10 @@ fn example_map() -> Value {
                         "kind": "linear/issue",
                         "kindVersion": 1,
                         "provider": "linear",
-                        "anchors": [{ "node": "retry" }, { "claim": 0 }, { "subject": true }],
-                        "fallback": { "text": "LIN-123: fetches should retry", "url": "https://example.com/LIN-123" },
+                        "anchors": [{ "node": "retry", "futureField": 1 }, { "claim": 0 }, { "subject": true }],
+                        "fallback": { "text": "LIN-123: fetches should retry", "url": "https://example.com/LIN-123", "futureField": 2 },
                         "trust": "reported",
-                        "source": { "ref": "LIN-123" },
+                        "source": { "ref": "LIN-123", "futureField": 3 },
                         "visibility": "private",
                         "futureSnippetField": [1, 2, 3]
                     } }
@@ -99,9 +100,9 @@ fn the_bible_shape_parses() {
     assert_eq!(snippet.trust, Trust::Reported);
     assert_eq!(snippet.visibility, Visibility::Private);
     assert_eq!(snippet.source.as_ref().and_then(|s| s.reference.as_deref()), Some("LIN-123"));
-    assert_eq!(snippet.anchors[0], SnippetAnchor::Node { node: "retry".into() });
-    assert_eq!(snippet.anchors[1], SnippetAnchor::Claim { claim: 0 });
-    assert_eq!(snippet.anchors[2], SnippetAnchor::Subject { subject: true });
+    assert!(matches!(&snippet.anchors[0], SnippetAnchor::Node { node, .. } if node == "retry"));
+    assert!(matches!(&snippet.anchors[1], SnippetAnchor::Claim { claim: 0, .. }));
+    assert!(matches!(&snippet.anchors[2], SnippetAnchor::Subject { subject: true, .. }));
 }
 
 #[test]
@@ -156,8 +157,22 @@ fn a_revision_names_the_one_it_replaces() {
     assert!(written["provenance"].get("replaces").is_none(), "absent, not null");
 
     let mut edited = example_map();
-    edited["provenance"]["replaces"] = json!("an-earlier-revision");
+    let earlier = "m1_000102030405060708090a0b0c0d0e0f";
+    edited["provenance"]["replaces"] = json!(earlier);
     let second: RwMap = serde_json::from_value(edited.clone()).expect("the edited map parses");
-    assert_eq!(second.provenance.replaces.as_deref(), Some("an-earlier-revision"));
+    assert_eq!(second.provenance.replaces.as_ref().map(|id| id.as_str()), Some(earlier));
     assert_eq!(serde_json::to_value(&second).expect("a map serializes"), edited);
+
+    // An ID in any other shape is not a revision.
+    edited["provenance"]["replaces"] = json!("an-earlier-revision");
+    assert!(serde_json::from_value::<RwMap>(edited).is_err());
+}
+
+/// Level 3 is the source itself, so no node is written at it.
+#[test]
+fn a_level_past_two_is_rejected() {
+    let mut map = example_map();
+    map["root"]["children"][0]["level"] = json!(3);
+    let error = serde_json::from_value::<RwMap>(map).expect_err("level 3 is not a node's level");
+    assert!(error.to_string().contains("level 3 is the source itself"), "{error}");
 }

@@ -1,17 +1,21 @@
 //! JSON Schema export (D-08).
 //!
 //! One schema document holds every protocol and map type under `$defs`. It is
-//! committed at `schema/rw-protocol.schema.json`; a test fails when the
-//! committed file and these types disagree, and `mise run gen` rewrites it.
-//! Milestone M1 publishes the map format's schema under `spec/`.
+//! committed at `schema/rw-protocol.schema.json`. The map format's own schema,
+//! with a map as its root, is published at `spec/map-v0.schema.json` for other
+//! tools to check maps against (D-14). A test fails when a committed file and
+//! these types disagree, and `mise run gen` rewrites both.
 
 use schemars::{JsonSchema, SchemaGenerator, generate::SchemaSettings};
 use serde_json::{Map, Value, json};
 
-use crate::{diff, map, rpc, subject};
+use crate::{diff, map, report, rpc, subject};
 
 /// Where the committed schema lives, relative to this crate.
 pub const SCHEMA_PATH: &str = "schema/rw-protocol.schema.json";
+
+/// Where the published schema of the map format lives, relative to this crate.
+pub const MAP_SCHEMA_PATH: &str = "../../spec/map-v0.schema.json";
 
 /// The schema document for every protocol and map type.
 pub fn protocol_schema() -> Value {
@@ -26,6 +30,7 @@ pub fn protocol_schema() -> Value {
     register::<rpc::RpcResponse>(&mut generator);
     register::<rpc::SubjectParams>(&mut generator);
     register::<map::RwMap>(&mut generator);
+    register::<report::MapReport>(&mut generator);
 
     let definitions = generator.take_definitions(true);
     sort_keys(json!({
@@ -39,8 +44,34 @@ pub fn protocol_schema() -> Value {
 /// The schema document as the text that is committed: pretty-printed, with
 /// sorted keys and a trailing newline.
 pub fn protocol_schema_text() -> String {
-    let mut text =
-        serde_json::to_string_pretty(&protocol_schema()).expect("a JSON value always serializes");
+    as_committed(&protocol_schema())
+}
+
+/// The schema of map format v0: a document whose root is a map.
+///
+/// A map that matches it passes the first of the rules that make a map valid.
+/// The other rules need the repository the map describes.
+pub fn map_schema() -> Value {
+    let generator = SchemaGenerator::new(SchemaSettings::draft2020_12());
+    let mut schema = generator.into_root_schema_for::<map::RwMap>().to_value();
+    let root = schema.as_object_mut().expect("a schema for a struct is an object");
+    root.insert("title".into(), json!("Review Wrangler map, format rw-map/0"));
+    root.insert(
+        "description".into(),
+        json!(
+            "A map: RW's reviewable explanation of a change. Generated from crates/rw-protocol; do not edit. Matching this schema is the first of the rules that make a map valid. The others need the repository, and are listed in docs/bible.md under Specifications, Map format v0."
+        ),
+    );
+    sort_keys(schema)
+}
+
+/// The map schema as the text that is committed.
+pub fn map_schema_text() -> String {
+    as_committed(&map_schema())
+}
+
+fn as_committed(schema: &Value) -> String {
+    let mut text = serde_json::to_string_pretty(schema).expect("a JSON value always serializes");
     text.push('\n');
     text
 }
@@ -87,6 +118,7 @@ mod tests {
             "RpcResponse",
             "SubjectParams",
             "RwMap",
+            "MapReport",
             "MapNode",
             "Snippet",
             "Anchor",
@@ -95,6 +127,19 @@ mod tests {
         ] {
             assert!(definitions.contains_key(name), "schema has no definition for {name}");
         }
+    }
+
+    #[test]
+    fn the_map_schema_has_a_map_at_its_root() {
+        let schema = map_schema();
+        assert_eq!(schema["type"], "object");
+        assert_eq!(schema["properties"]["format"]["$ref"], "#/$defs/MapFormat");
+        let definitions = schema["$defs"].as_object().expect("$defs is an object");
+        for name in ["MapNode", "Anchor", "Snippet", "HunkId", "MapRevision"] {
+            assert!(definitions.contains_key(name), "the map schema has no definition for {name}");
+        }
+        // Nothing of the local protocol belongs in the published format.
+        assert!(!definitions.contains_key("RpcRequest"));
     }
 
     #[test]

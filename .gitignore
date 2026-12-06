@@ -8,6 +8,9 @@ node_modules/
 # Test and tool scratch
 *.snap.new
 *.pending-snap
+# A case proptest found becomes a named test or a conformance case, which a
+# reviewer can read. Its seed file is not kept.
+*.proptest-regressions
 /web/coverage/
 /web/test-results/
 /web/playwright-report/

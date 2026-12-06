@@ -46,6 +46,11 @@ pub enum Error {
     )]
     AmbiguousNumber { number: String, kind: &'static str },
 
+    #[error(
+        "the working tree has no map: a map needs a head that stays put. Commit the work, then name the branch or a revision such as HEAD"
+    )]
+    WorkTreeHasNoMap,
+
     #[error("invalid configuration in {origin}: {message}")]
     Config { origin: String, message: String },
 

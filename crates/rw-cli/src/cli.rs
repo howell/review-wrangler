@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 
 /// Review Wrangler: a local-first code review workbench.
 #[derive(Debug, Parser)]
@@ -26,6 +26,8 @@ pub enum Command {
     Serve(ServeArgs),
     /// Check the setup rw depends on, and optionally write a diagnostic bundle
     Doctor(DoctorArgs),
+    /// Write, check and cite maps
+    Map(MapArgs),
 }
 
 /// How every command that takes a subject reads it.
@@ -102,6 +104,99 @@ pub struct DoctorArgs {
     /// It holds paths and versions, never file contents. Nothing is sent anywhere.
     #[arg(long, value_name = "FILE")]
     pub bundle: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct MapArgs {
+    #[command(subcommand)]
+    pub command: MapCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum MapCommand {
+    /// Write the starting map of a subject: valid, with every hunk in Unmapped
+    Init(MapInitArgs),
+    /// Check a map against the subject: its format, coverage and citations
+    Validate(MapValidateArgs),
+    /// Print a ready-made citation of lines of a file, with the blob ID and the quote
+    Cite(MapCiteArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct MapInitArgs {
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// Write the map to this file instead of printing it
+    #[arg(short, long, value_name = "FILE")]
+    pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct MapValidateArgs {
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// The map to check, or `-` to read it from standard input
+    #[arg(long, value_name = "FILE")]
+    pub from: PathBuf,
+
+    /// Print the report as JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct MapCiteArgs {
+    /// The lines to cite: `<file>:<line>` or `<file>:<first>-<last>`
+    #[arg(value_name = "FILE:LINES", required = true)]
+    pub citations: Vec<String>,
+
+    /// Which side of the subject the file is read from
+    #[arg(long, value_enum, default_value_t = CiteSide::Head)]
+    pub side: CiteSide,
+
+    /// What is under review, as other commands take it: a branch, `main..feature`, a number
+    #[arg(long, value_name = "SUBJECT")]
+    pub subject: Option<String>,
+
+    /// The subject is this pull request
+    #[arg(long, value_name = "NUMBER")]
+    pub pr: Option<u64>,
+
+    /// The subject is this branch or revision, even one that is all digits
+    #[arg(long, value_name = "NAME")]
+    pub rev: Option<String>,
+
+    /// Compare against this branch or revision instead of the default branch
+    #[arg(long, value_name = "REV")]
+    pub base: Option<String>,
+
+    /// The remote pull requests are fetched from [default: origin]
+    #[arg(long, value_name = "NAME")]
+    pub remote: Option<String>,
+}
+
+impl MapCiteArgs {
+    /// The subject, as every other command holds it.
+    pub fn subject_args(&self) -> SubjectArgs {
+        SubjectArgs {
+            subject: self.subject.clone(),
+            pr: self.pr,
+            rev: self.rev.clone(),
+            base: self.base.clone(),
+            remote: self.remote.clone(),
+        }
+    }
+}
+
+/// A side of a subject, on the command line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum CiteSide {
+    /// Before the change
+    Base,
+    /// After the change
+    Head,
 }
 
 #[cfg(test)]

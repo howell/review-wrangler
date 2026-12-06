@@ -1,0 +1,327 @@
+//! `rw map init`, `rw map validate` and `rw map cite`, run as the built
+//! binary against the repository of the map conformance suite.
+//!
+//! Whether a map is valid is decided by `rw-map` and tested there, case by
+//! case. These tests cover what the commands add: reading a subject and a
+//! file, exit codes, what is printed, and leaving the repository alone.
+
+#[path = "../../rw-core/tests/support/mod.rs"]
+mod support;
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+
+use serde_json::{Value, json};
+use support::{Built, build_conformance, git, spec_dir};
+
+const SUBJECT: &str = "spec-base..spec-head";
+
+/// `rw`, cut off from this machine's own git and rw configuration.
+fn rw(directory: &Path) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_rw"));
+    command.arg("-C").arg(directory);
+    for (name, _) in std::env::vars() {
+        if name.starts_with("RW_") || name.starts_with("GIT_") {
+            command.env_remove(name);
+        }
+    }
+    let nowhere = directory.join("no-such-config-home");
+    command
+        .env("HOME", &nowhere)
+        .env("XDG_CONFIG_HOME", &nowhere)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1");
+    command
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+/// A command that must succeed. Returns what it printed.
+fn ok(command: &mut Command) -> String {
+    let output = command.output().expect("rw runs");
+    assert!(output.status.success(), "rw failed: {}", text(&output.stderr));
+    text(&output.stdout)
+}
+
+/// A command that must fail with exit code 1.
+fn fails(command: &mut Command) -> Output {
+    let output = command.output().expect("rw runs");
+    assert_eq!(output.status.code(), Some(1), "expected rw to fail: {}", text(&output.stdout));
+    output
+}
+
+/// The fully valid map of the conformance suite.
+fn full_map() -> Value {
+    let path = spec_dir().join("conformance/maps/full.json");
+    serde_json::from_str(&std::fs::read_to_string(path).expect("the map")).expect("JSON")
+}
+
+/// A map written to a file beside the repository, not inside it.
+fn map_file(built: &Built, name: &str, map: &Value) -> PathBuf {
+    let path = built.root.parent().expect("the repository has a parent").join(name);
+    std::fs::write(&path, serde_json::to_vec_pretty(map).expect("JSON")).expect("writable");
+    path
+}
+
+/// What a command may not change: every ref, the index, HEAD and the config.
+fn state_of(repo: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut state = vec![("refs".to_owned(), git(repo, &["for-each-ref"]).into_bytes())];
+    for name in ["index", "HEAD", "config", "FETCH_HEAD", "packed-refs"] {
+        let bytes = std::fs::read(repo.join(".git").join(name)).unwrap_or_default();
+        state.push((name.to_owned(), bytes));
+    }
+    state.push(("status".to_owned(), git(repo, &["status", "--porcelain=v2"]).into_bytes()));
+    state
+}
+
+#[test]
+fn init_prints_a_starting_map_with_every_hunk_unmapped() {
+    let built = build_conformance();
+    let before = state_of(&built.root);
+    let printed = ok(rw(&built.root).args(["map", "init", SUBJECT]));
+    let map: Value = serde_json::from_str(&printed).expect("the starting map is JSON");
+    assert_eq!(map["format"], "rw-map/0");
+    assert_eq!(map["provenance"]["authors"], json!([{ "kind": "rw" }]));
+    assert_eq!(map["root"]["children"], json!([]));
+    assert_eq!(map["unmapped"].as_array().expect("a list").len(), 11);
+    assert_eq!(map["subject"]["baseTree"], git(&built.root, &["rev-parse", "spec-base^{tree}"]));
+    assert_eq!(map["subject"]["headTree"], git(&built.root, &["rev-parse", "spec-head^{tree}"]));
+    // Its hunks are the subject's, in the subject's order.
+    let hunks: Value =
+        serde_json::from_str(&ok(rw(&built.root).args(["hunks", "--json", SUBJECT])))
+            .expect("JSON");
+    let ids: Vec<&Value> =
+        hunks["hunks"].as_array().expect("a list").iter().map(|h| &h["id"]).collect();
+    assert_eq!(map["unmapped"].as_array().expect("a list").iter().collect::<Vec<_>>(), ids);
+    assert_eq!(state_of(&built.root), before, "rw map init changed the repository");
+}
+
+#[test]
+fn a_first_draft_is_the_starting_map_with_its_editor_named() {
+    let built = build_conformance();
+    let file = built.root.parent().expect("a parent").join("draft.json");
+    let output = rw(&built.root)
+        .args(["map", "init", SUBJECT, "--output"])
+        .arg(&file)
+        .output()
+        .expect("rw runs");
+    assert!(output.status.success());
+    assert!(output.stdout.is_empty(), "with --output nothing is printed");
+    assert!(text(&output.stderr).contains("11 hunks, all unmapped"), "{}", text(&output.stderr));
+
+    // Handed straight back, it is refused: nobody has put their name to it.
+    let refused = fails(rw(&built.root).args(["map", "validate", SUBJECT, "--from"]).arg(&file));
+    assert!(
+        text(&refused.stdout).contains("rule 7 (last-author-is-rw)"),
+        "{}",
+        text(&refused.stdout)
+    );
+
+    let mut map: Value =
+        serde_json::from_str(&std::fs::read_to_string(&file).expect("written")).expect("JSON");
+    map["provenance"]["authors"]
+        .as_array_mut()
+        .expect("a list")
+        .push(json!({ "kind": "person", "name": "Ada" }));
+    std::fs::write(&file, map.to_string()).expect("writable");
+    let report = ok(rw(&built.root).args(["map", "validate", SUBJECT, "--from"]).arg(&file));
+    assert!(report.contains("is a valid map of spec-head"), "{report}");
+    assert!(report.contains("Coverage: 11 hunks, 0 in chapters, 11 unmapped"), "{report}");
+}
+
+#[test]
+fn validate_accepts_the_full_map_and_names_its_revision() {
+    let built = build_conformance();
+    let before = state_of(&built.root);
+    let file = map_file(&built, "full.json", &full_map());
+
+    let report = ok(rw(&built.root).args(["map", "validate", SUBJECT, "--from"]).arg(&file));
+    assert!(report.contains("full.json is a valid map of spec-head"), "{report}");
+    assert!(report.contains("Revision: m1_5e5494f8efe6be0ec477cd5b4a42bfae"), "{report}");
+    assert!(report.contains("Coverage: 11 hunks, 10 in chapters, 1 unmapped"), "{report}");
+
+    let json =
+        ok(rw(&built.root).args(["map", "validate", SUBJECT, "--json", "--from"]).arg(&file));
+    let report: Value = serde_json::from_str(&json).expect("the report is JSON");
+    assert_eq!(report["valid"], true);
+    assert_eq!(report["problems"], json!([]));
+    assert_eq!(report["coverage"], json!({ "hunks": 11, "covered": 10, "unmapped": 1 }));
+    assert_eq!(report["subject"]["head"]["name"], "spec-head");
+    assert_eq!(state_of(&built.root), before, "rw map validate changed the repository");
+}
+
+#[test]
+fn validate_reads_a_map_from_standard_input() {
+    let built = build_conformance();
+    let mut child = rw(&built.root)
+        .args(["map", "validate", SUBJECT, "--from", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("rw starts");
+    child
+        .stdin
+        .take()
+        .expect("piped")
+        .write_all(full_map().to_string().as_bytes())
+        .expect("written");
+    let output = child.wait_with_output().expect("rw exits");
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert!(text(&output.stdout).starts_with("the map on standard input is a valid map"));
+}
+
+/// The report for a map with several things wrong, as an agent reads it.
+#[test]
+fn validate_text_report_of_a_broken_map() {
+    let built = build_conformance();
+    let mut map = full_map();
+    // A hunk left out, a quote that is not the file's text, a marker with no
+    // citation, and a title a terminal must not obey.
+    map["unmapped"] = json!([]);
+    map["root"]["cites"][0]["quote"] = json!("let page = get(url)");
+    map["root"]["children"][1]["body"][0] = json!({ "prose": "Files moved [[c3]]." });
+    map["root"]["children"][2]["title"] =
+        json!(format!("Housekeeping\u{1b}[2J\n{}", "x".repeat(80)));
+    let file = map_file(&built, "broken.json", &map);
+
+    let output = fails(rw(&built.root).args(["map", "validate", SUBJECT, "--from"]).arg(&file));
+    assert!(output.stderr.is_empty(), "the report is the output: {}", text(&output.stderr));
+    let report = text(&output.stdout);
+    assert!(!report.contains('\u{1b}'), "an escape sequence reached the terminal");
+    let scratch = file.parent().expect("a parent").display().to_string();
+    insta::assert_snapshot!(report.replace(&scratch, "<scratch>"));
+
+    let json =
+        fails(rw(&built.root).args(["map", "validate", SUBJECT, "--json", "--from"]).arg(&file));
+    let report: Value = serde_json::from_slice(&json.stdout).expect("the report is JSON");
+    assert_eq!(report["valid"], false);
+    let rules: Vec<u64> = report["problems"]
+        .as_array()
+        .expect("a list")
+        .iter()
+        .filter_map(|p| p["rule"].as_u64())
+        .collect();
+    assert_eq!(rules, [2, 3, 4]);
+    // JSON carries the title as the map wrote it.
+    assert!(report["warnings"][0]["message"].as_str().expect("text").contains("characters"));
+}
+
+#[test]
+fn validate_checks_against_the_subject_rw_resolves_not_the_one_the_map_names() {
+    let built = build_conformance();
+    let file = map_file(&built, "full.json", &full_map());
+    // The same map, held against the change the other way round.
+    let output = fails(
+        rw(&built.root).args(["map", "validate", "spec-head..spec-base", "--from"]).arg(&file),
+    );
+    let report = text(&output.stdout);
+    assert!(report.contains("rule 2 (other-change)"), "{report}");
+    assert!(report.contains("1 problem"), "{report}");
+}
+
+#[test]
+fn validate_says_when_it_cannot_read_the_file() {
+    let built = build_conformance();
+    let output =
+        fails(rw(&built.root).args(["map", "validate", SUBJECT, "--from", "no-such-map.json"]));
+    assert!(output.stdout.is_empty());
+    assert!(
+        text(&output.stderr).contains("cannot read no-such-map.json"),
+        "{}",
+        text(&output.stderr)
+    );
+}
+
+#[test]
+fn cite_prints_citations_that_the_validator_accepts() {
+    let built = build_conformance();
+    let before = state_of(&built.root);
+    let printed = ok(rw(&built.root).args([
+        "map",
+        "cite",
+        "src/fetch.txt:2",
+        "src/retry.txt:1-7",
+        "crlf.txt:1-2",
+        "--subject",
+        SUBJECT,
+    ]));
+    let anchors: Vec<Value> = printed
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("one citation to a line"))
+        .collect();
+    assert_eq!(anchors.len(), 3);
+    let full = full_map();
+    assert_eq!(anchors[0], full["root"]["cites"][0]);
+    assert_eq!(anchors[1], full["root"]["children"][0]["cites"][0]);
+    assert_eq!(anchors[2]["quote"], "first\r\nSECOND");
+
+    let base = ok(rw(&built.root).args([
+        "map",
+        "cite",
+        "docs/old.md:1-3",
+        "--side",
+        "base",
+        "--subject",
+        SUBJECT,
+    ]));
+    let anchor: Value = serde_json::from_str(base.trim()).expect("a citation");
+    assert_eq!(anchor, full["root"]["children"][1]["cites"][0]);
+    assert_eq!(state_of(&built.root), before, "rw map cite changed the repository");
+}
+
+#[test]
+fn cite_says_what_cannot_be_cited_and_why() {
+    let built = build_conformance();
+    for (arguments, message) in [
+        (&["docs/old.md:1"][..], "There is one at base: add --side base"),
+        (&["src/retry.txt:1", "--side", "base"], "There is one at head: add --side head"),
+        (&["src/missing.txt:1"], "there is no file `src/missing.txt` at head"),
+        (&["src/retry.txt:7-9"], "`src/retry.txt` has 7 lines at head"),
+        (&["assets/logo.bin:1"], "is a binary file at head"),
+        (&["vendor/lib:1"], "is a submodule at head"),
+        (&["src/retry.txt"], "is not `<file>:<line>` or `<file>:<first>-<last>`"),
+        (&["src/retry.txt:0"], "is not `<file>:<line>`"),
+        (&["src/retry.txt:5-2"], "is not `<file>:<line>`"),
+    ] {
+        let output =
+            fails(rw(&built.root).args(["map", "cite", "--subject", SUBJECT]).args(arguments));
+        assert!(output.stdout.is_empty(), "{arguments:?} printed a citation");
+        assert!(text(&output.stderr).contains(message), "{arguments:?}: {}", text(&output.stderr));
+    }
+    // Several citations are all or nothing: one bad one prints none.
+    let output = fails(rw(&built.root).args([
+        "map",
+        "cite",
+        "src/fetch.txt:2",
+        "src/missing.txt:1",
+        "--subject",
+        SUBJECT,
+    ]));
+    assert!(output.stdout.is_empty());
+}
+
+/// A map needs a head that stays put, so the working tree has none.
+#[test]
+fn the_working_tree_has_no_map() {
+    let built = build_conformance();
+    let file = map_file(&built, "full.json", &full_map());
+    let file = file.to_str().expect("UTF-8");
+    for arguments in [
+        &["map", "init"][..],
+        &["map", "validate", "--from", file],
+        &["map", "cite", "README.md:1"],
+    ] {
+        let output = fails(rw(&built.root).args(arguments));
+        assert!(output.stdout.is_empty());
+        let message = text(&output.stderr);
+        assert!(message.contains("the working tree has no map"), "{arguments:?}: {message}");
+        assert!(message.contains("HEAD"), "it says what to name instead: {message}");
+    }
+    // A branch, a revision or HEAD has one.
+    let printed = ok(rw(&built.root).args(["map", "init", "--rev", "HEAD", "--base", "spec-base"]));
+    assert!(printed.contains("\"unmapped\""));
+}

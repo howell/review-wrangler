@@ -1,0 +1,403 @@
+---
+source: crates/rw-map/tests/conformance.rs
+expression: said
+---
+## full
+valid
+
+## starting-map-with-an-editor
+valid
+
+## quote-with-its-last-line-ending
+valid
+
+## crlf-quote-with-its-last-line-ending
+valid
+
+## quote-that-ends-in-a-blank-line
+valid
+
+## rw-kept-from-the-starting-map
+valid
+
+## replaces-a-revision-not-held
+valid
+
+## members-this-version-does-not-know
+valid
+
+## optional-members-given-as-null
+valid
+
+## chapter-that-covers-nothing
+warning (covers-nothing), at /root/children/0/children/1/covers
+  the chapter `The limit` covers no hunks
+
+## everything-unmapped
+warning (covers-nothing), at /root/children/0/children/0/covers
+  the chapter `The call site` covers no hunks
+warning (covers-nothing), at /root/children/0/children/1/covers
+  the chapter `The limit` covers no hunks
+warning (covers-nothing), at /root/children/1/covers
+  the chapter `Files moved and removed` covers no hunks
+warning (covers-nothing), at /root/children/2/covers
+  the chapter `Housekeeping` covers no hunks
+
+## not-json
+rule 1 (not-json), at the map as a whole
+  the map is not valid JSON: EOF while parsing a value at line 1 column 38
+
+## member-named-twice
+rule 1 (duplicate-member), at the map as a whole
+  the map is not valid JSON: the member `format` appears twice in one object at line 1 column 32
+  Fix: Give each member of an object one value. Tools disagree about which of two they keep.
+
+## root-missing
+rule 1 (format), at the map as a whole
+  the member `root` is missing
+
+## title-missing
+rule 1 (format), at /root/children/1
+  the member `title` is missing
+
+## format-version-unknown
+rule 1 (format), at /format
+  found `rw-map/1` where the format expects `rw-map/0`
+
+## hunk-format-unknown
+rule 1 (format), at /hunkFormat
+  found `h2` where the format expects `h1`
+
+## hunk-id-malformed
+rule 1 (format), at /unmapped/0
+  `h1_abc` is not a hunk ID: expected `h1_` followed by 32 lowercase hex digits
+
+## level-three
+rule 1 (format), at /root/children/0/children/0/level
+  a level is 0, 1 or 2, not 3: level 3 is the source itself and is never written
+
+## level-with-a-fraction
+rule 1 (format), at /root/children/0/children/0/level
+  found the number `1.5` where the format expects 0, 1 or 2
+
+## author-kind-unknown
+rule 1 (format), at /provenance/authors/0/kind
+  found `plugin` where the format expects one of `person`, `agent`, `rw`
+
+## agent-without-a-model
+rule 1 (format), at /provenance/authors/0
+  the member `model` is missing
+
+## body-item-unknown
+rule 1 (format), at /root/body/1
+  found `table` where the format expects one of `prose`, `diagram`, `snippet`
+
+## range-with-one-number
+rule 1 (format), at /root/cites/0/range
+  found a list of 1 where the format expects two line numbers, such as [10, 14]
+
+## range-as-text
+rule 1 (format), at /root/cites/0/range
+  found the text "2-3" where the format expects two line numbers, such as [10, 14]
+
+## replaces-malformed
+rule 1 (format), at /provenance/replaces
+  `the-last-one` is not a map revision ID: expected `m1_` followed by 32 lowercase hex digits, as `rw map log` prints them
+
+## side-unknown
+rule 1 (format), at /root/cites/0/side
+  found `worktree` where the format expects `base` or `head`
+
+## trust-unknown
+rule 1 (format), at /root/children/0/children/0/body/1/snippet/trust
+  found `verified` where the format expects one of `executed`, `derived`, `illustrative`, `reported`
+
+## risk-unknown
+rule 1 (format), at /root/children/0/risk
+  found `extreme` where the format expects one of `low`, `medium`, `high`
+
+## claim-source-unknown
+rule 1 (format), at /claims/0/source
+  found `hunch` where the format expects one of `pr`, `issue`, `map`, `goals`, `plugin`
+
+## covers-not-a-list
+rule 1 (format), at /root/children/1/covers
+  found the text "all" where the format expects a list
+
+## snippet-anchor-of-no-kind
+rule 1 (format), at /root/children/1/body/1/snippet/anchors/0
+  a snippet's anchor is one of: lines of code, with `file`, `side`, `blobSha`, `range` and `quote`; `{"node": "<a node's id>"}`; `{"claim": <index>}`; or `{"subject": true}`
+
+## node-not-an-object
+rule 1 (format), at /root/children/1
+  found the text "Files" where the format expects an object
+
+## prose-not-text
+rule 1 (format), at /root/body/0/prose
+  found a list where the format expects text
+
+## title-null
+rule 1 (format), at /root/title
+  found nothing where the format expects text
+
+## line-number-negative
+rule 1 (format), at /root/cites/0/range/0
+  found the number `-2` where the format expects a whole number, 0 or more
+
+## map-not-an-object
+rule 1 (format), at the map as a whole
+  found a list where the format expects an object
+
+## map-of-another-change
+rule 2 (other-change), at /subject
+  this map is for another change. It names base tree e12552ddeace602bc2605229165b03f6bf23705d and head tree e12552ddeace602bc2605229165b03f6bf23705d; the subject RW resolved has base tree e12552ddeace602bc2605229165b03f6bf23705d and head tree b280d4963a52841d8b8bf90fcd8cf5590a1c0790
+  Fix: A map is checked against the subject RW resolves, never against a base its author names. Check the map against the subject it was written for, or start a map of this one with `rw map init`.
+
+## hunk-left-out-of-unmapped
+rule 2 (hunk-not-placed), at the map as a whole
+  `h1_ab4d108ab619990957b5fe0984655528` (`notes/caf�.txt`, line 1 at head) is in no chapter and not in `unmapped`
+  Fix: Add it to the `covers` of the leaf chapter it belongs to, or to `unmapped`.
+
+## hunk-left-out-of-a-chapter
+rule 2 (hunk-not-placed), at the map as a whole
+  `h1_fc736993b7497665a741c1602d960487` (`crlf.txt`, lines 1 to 3 at head) is in no chapter and not in `unmapped`
+  Fix: Add it to the `covers` of the leaf chapter it belongs to, or to `unmapped`.
+
+## hunk-in-two-chapters
+rule 2 (hunk-placed-twice), at /root/children/2/covers/5
+  `h1_82a772d5ad4fd6b39d9dd71f11d8b373` is already accounted for at /root/children/1/covers/0
+  Fix: A hunk belongs to exactly one chapter, or to `unmapped`. To mention it elsewhere, list it under `seeAlso`, which does not count as coverage.
+
+## hunk-in-a-chapter-and-unmapped
+rule 2 (hunk-placed-twice), at /unmapped/1
+  `h1_82a772d5ad4fd6b39d9dd71f11d8b373` is already accounted for at /root/children/1/covers/0
+  Fix: A hunk belongs to exactly one chapter, or to `unmapped`. To mention it elsewhere, list it under `seeAlso`, which does not count as coverage.
+
+## hunk-twice-in-one-chapter
+rule 2 (hunk-placed-twice), at /root/children/1/covers/2
+  `h1_82a772d5ad4fd6b39d9dd71f11d8b373` is already accounted for at /root/children/1/covers/0
+  Fix: A hunk belongs to exactly one chapter, or to `unmapped`. To mention it elsewhere, list it under `seeAlso`, which does not count as coverage.
+
+## unknown-hunk-in-a-chapter
+rule 2 (unknown-hunk), at /root/children/1/covers/2
+  `h1_00000000000000000000000000000000` is not a hunk of this subject
+  Fix: `rw hunks` lists the subject's hunks with their IDs. A hunk's ID changes when its lines do, so a map written before the last edit to the code names hunks that are gone.
+
+## unknown-hunk-in-unmapped
+rule 2 (unknown-hunk), at /unmapped/1
+  `h1_00000000000000000000000000000000` is not a hunk of this subject
+  Fix: `rw hunks` lists the subject's hunks with their IDs. A hunk's ID changes when its lines do, so a map written before the last edit to the code names hunks that are gone.
+
+## unknown-hunk-in-see-also
+rule 2 (unknown-hunk), at /root/children/0/children/1/seeAlso/1
+  `h1_00000000000000000000000000000000` is not a hunk of this subject
+  Fix: `rw hunks` lists the subject's hunks with their IDs. A hunk's ID changes when its lines do, so a map written before the last edit to the code names hunks that are gone.
+
+## cite-file-that-does-not-exist
+rule 3 (no-such-file), at /root/cites/0/file
+  there is no file `src/missing.txt` at head
+  Fix: A citation names a file by its full path from the top of the repository. A file whose name is not valid UTF-8 cannot be cited.
+
+## cite-deleted-file-at-head
+rule 3 (no-such-file), at /root/children/1/cites/0/file
+  there is no file `docs/old.md` at head
+  Fix: There is one at base. Cite it with `"side": "base"`, and with the blob and lines it has there.
+
+## cite-file-whose-name-is-not-utf8
+rule 3 (no-such-file), at /root/cites/0/file
+  there is no file `notes/caf�.txt` at head
+  Fix: A citation names a file by its full path from the top of the repository. A file whose name is not valid UTF-8 cannot be cited.
+
+## cite-with-another-blob
+rule 3 (other-blob), at /root/cites/0/blobSha
+  `src/fetch.txt` at head is blob 5cf7f02b50740c66ec3643c1b37166c33e36d05b, not 577f7942d5274bcee358ecdcf15739e95898a4e4
+  Fix: The file has changed since this citation was written, or the citation names the wrong side. `rw map cite src/fetch.txt:2` prints this citation as the file has it.
+
+## cite-base-lines-at-head
+rule 3 (other-blob), at /root/children/0/children/0/cites/1/blobSha
+  `src/fetch.txt` at head is blob 5cf7f02b50740c66ec3643c1b37166c33e36d05b, not 3cde9a84f755537cb5027251ee27eea076a353ef
+  Fix: The file has changed since this citation was written, or the citation names the wrong side. `rw map cite src/fetch.txt:2` prints this citation as the file has it.
+
+## cite-past-the-end-of-the-file
+rule 3 (range-outside-file), at /root/cites/0/range
+  lines 2 to 400 are outside `src/fetch.txt`, which has 27 lines at head
+
+## cite-line-zero
+rule 3 (range-outside-file), at /root/cites/0/range
+  0 to 1 is not a range of lines: lines count from 1, and a range ends at or after its start
+
+## cite-range-backwards
+rule 3 (range-outside-file), at /root/cites/0/range
+  3 to 2 is not a range of lines: lines count from 1, and a range ends at or after its start
+
+## cite-with-other-text
+rule 3 (other-text), at /root/cites/0/quote
+  the quote is not the text of line 2 of `src/fetch.txt` at head
+  Fix: The text there is "    let page = retry(3, || get(url))".
+
+## cite-without-its-indentation
+rule 3 (other-text), at /root/cites/0/quote
+  the quote is not the text of line 2 of `src/fetch.txt` at head
+  Fix: The text there is "    let page = retry(3, || get(url))".
+
+## cite-crlf-lines-as-lf
+rule 3 (other-text), at /root/children/2/cites/0/quote
+  the quote is not the text of lines 1 to 2 of `crlf.txt` at head
+  Fix: The text there is "first\r\nSECOND".
+
+## cite-with-another-last-line-ending
+rule 3 (other-text), at /root/children/2/cites/0/quote
+  the quote is not the text of lines 1 to 2 of `crlf.txt` at head
+  Fix: The text there is "first\r\nSECOND".
+
+## cite-binary-file
+rule 3 (not-text), at /root/cites/0/file
+  `assets/logo.bin` is a binary file at head, with no lines to cite
+  Fix: Cite a line of a text file, such as one that uses this file.
+
+## cite-submodule
+rule 3 (not-text), at /root/cites/0/file
+  `vendor/lib` is a submodule at head, with no lines to cite
+  Fix: Cite a line of a text file, such as the one that uses the submodule.
+
+## snippet-anchor-with-other-text
+rule 3 (other-text), at /root/children/0/children/0/body/1/snippet/anchors/0/quote
+  the quote is not the text of line 2 of `src/fetch.txt` at head
+  Fix: The text there is "    let page = retry(3, || get(url))".
+
+## marker-past-the-citations
+rule 4 (marker-without-citation), at /root/body/0/prose
+  `[[c2]]` names citation 2, and this node has one citation
+  Fix: `[[c1]]` is the first entry of the node's own `cites`. Add the citation there, or correct the number.
+
+## marker-zero
+rule 4 (marker-without-citation), at /root/body/0/prose
+  `[[c0]]` names citation 0, and this node has one citation
+  Fix: `[[c1]]` is the first entry of the node's own `cites`. Add the citation there, or correct the number.
+
+## marker-in-a-node-with-no-citations
+rule 4 (marker-without-citation), at /root/body/0/prose
+  `[[c1]]` names citation 1, and this node has no citations
+  Fix: `[[c1]]` is the first entry of the node's own `cites`. Add the citation there, or correct the number.
+
+## chapter-without-a-citation
+rule 4 (chapter-without-citation), at /root/children/1/cites
+  the chapter `Files moved and removed` cites nothing
+  Fix: Every chapter at level 1 or 2 has at least one citation: a link to lines it describes. `rw map cite <file>:<lines>` prints one to put in `cites`.
+
+## sketch-without-a-citation
+rule 4 (chapter-without-citation), at /root/children/0/children/1/cites
+  the chapter `The limit` cites nothing
+  Fix: Every chapter at level 1 or 2 has at least one citation: a link to lines it describes. `rw map cite <file>:<lines>` prints one to put in `cites`.
+
+## level-skipped
+rule 5 (wrong-level), at /root/children/1/level
+  a node is one level below its parent: this is level 2 under a level 0 node
+  Fix: Make it level 1.
+
+## root-not-level-zero
+rule 5 (wrong-level), at /root/level
+  the root is level 0, not 1
+rule 5 (wrong-level), at /root/children/0/level
+  a node is one level below its parent: this is level 1 under a level 1 node
+  Fix: Make it level 2.
+rule 5 (wrong-level), at /root/children/1/level
+  a node is one level below its parent: this is level 1 under a level 1 node
+  Fix: Make it level 2.
+rule 5 (wrong-level), at /root/children/2/level
+  a node is one level below its parent: this is level 1 under a level 1 node
+  Fix: Make it level 2.
+
+## node-under-a-level-two-node
+rule 5 (wrong-level), at /root/children/0/children/1/children/0
+  a level 2 node has no children: level 3 is the source itself, which RW shows from the hunks
+  Fix: Put this node's `covers` and text on its parent, or make it a level 2 node beside it.
+
+## covers-on-a-chapter-with-children
+rule 5 (covers-outside-leaf), at /root/children/0/covers
+  the chapter `Retry logic` has children, and only a leaf covers hunks
+  Fix: Move its hunks into the `covers` of its children.
+warning (covers-nothing), at /root/children/0/children/1/covers
+  the chapter `The limit` covers no hunks
+
+## covers-on-the-root
+rule 5 (covers-outside-leaf), at /root/covers
+  the level 0 node summarizes the change and covers no hunks
+  Fix: Put its hunks in a chapter, a level 1 node under `root.children`, or in `unmapped`.
+
+## node-id-used-twice
+rule 5 (node-id-used-twice), at /root/children/1/id
+  the node at /root/children/0 already has the id `retry`
+  Fix: Give each node its own `id`. Comments and later revisions of the map refer to a chapter by it.
+
+## snippet-labelled-executed
+rule 6 (executed-in-draft), at /root/children/0/children/0/body/1/snippet/trust
+  a draft cannot label a snippet `executed`
+  Fix: Only RW's runner gives that label, to what it ran itself. Say `illustrative` for something written and not run, `derived` for something computed without running, or `reported` for something another system said.
+
+## claim-status-set
+rule 6 (claim-status-in-draft), at /claims/0/status
+  a draft cannot say whether a claim holds
+  Fix: Write `"status": "untested"`. Only RW's claims check sets a status, from evidence.
+
+## claim-with-evidence
+rule 6 (evidence-in-draft), at /claims/0/evidence
+  a draft cannot carry test results as evidence
+  Fix: Write `"evidence": []`. Evidence is what RW's runner recorded on base and head.
+
+## kind-without-a-namespace
+rule 6 (kind-not-namespaced), at /root/children/0/children/0/body/1/snippet/kind
+  `example` is not a snippet kind
+  Fix: A kind is `namespace/name` in lowercase, such as `rw/example`. RW's own kinds are rw/diff, rw/context, rw/test, rw/example and rw/finding.
+
+## kind-in-capitals
+rule 6 (kind-not-namespaced), at /root/children/0/children/0/body/1/snippet/kind
+  `RW/Example` is not a snippet kind
+  Fix: A kind is `namespace/name` in lowercase, such as `rw/example`. RW's own kinds are rw/diff, rw/context, rw/test, rw/example and rw/finding.
+
+## fallback-blank
+rule 6 (no-fallback), at /root/children/0/children/0/body/1/snippet/fallback/text
+  this snippet has no fallback text
+  Fix: Every snippet carries a plain-text version of itself, which the CLI, agents and forges show.
+
+## snippet-id-used-twice
+rule 6 (snippet-id-used-twice), at /root/children/1/body/1/snippet/id
+  the snippet at /root/children/0/children/0/body/1/snippet already has the id `example-use`
+  Fix: Give each snippet its own `id`. Comments refer to a snippet by it.
+
+## snippet-anchor-to-a-missing-node
+rule 6 (anchor-to-nothing), at /root/children/0/children/0/body/1/snippet/anchors/1/node
+  no node of this map has the id `nowhere`
+
+## snippet-anchor-to-a-missing-claim
+rule 6 (anchor-to-nothing), at /root/children/1/body/1/snippet/anchors/0/claim
+  this map has one claim, number 0, so none is number 5
+
+## snippet-anchor-subject-false
+rule 6 (anchor-to-nothing), at /root/children/1/body/1/snippet/anchors/1/subject
+  an anchor to the whole subject is `{"subject": true}`
+
+## no-authors
+rule 7 (no-authors), at /provenance/authors
+  this map lists no author
+  Fix: Add yourself to the end of `provenance.authors`: `{"kind": "agent", "model": "<your model>", "name": "<your name>"}` for a coding agent, or `{"kind": "person", "name": "<your name>"}`.
+
+## rw-as-the-last-author
+rule 7 (last-author-is-rw), at /provenance/authors/2
+  the last author of this map is RW, and RW did not write what was handed to it
+  Fix: Add yourself to the end of `provenance.authors`: `{"kind": "agent", "model": "<your model>", "name": "<your name>"}` for a coding agent, or `{"kind": "person", "name": "<your name>"}`.
+
+## starting-map-handed-back-unedited
+rule 7 (last-author-is-rw), at /provenance/authors/0
+  the last author of this map is RW, and RW did not write what was handed to it
+  Fix: Add yourself to the end of `provenance.authors`: `{"kind": "agent", "model": "<your model>", "name": "<your name>"}` for a coding agent, or `{"kind": "person", "name": "<your name>"}`.
+
+## rw-named-with-a-model-it-did-not-use
+rule 7 (rw-not-an-author), at /provenance/authors/0
+  this map names RW as an author, and RW did not write this part of the map it replaces
+  Fix: Only RW names itself. Keep the `rw` entries of the map you started from as they were, and add none.
+
+## rw-named-in-a-map-that-replaces-one-not-held
+rule 7 (rw-not-an-author), at /provenance/authors/0
+  this map names RW as an author, and RW does not hold the revision it replaces, m1_00000000000000000000000000000000, to check that
+  Fix: Only RW names itself. Remove the entry, or start from a map RW holds: `rw map log` lists them.

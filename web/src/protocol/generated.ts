@@ -7,9 +7,6 @@
 export type Side = 'base' | 'head'
 /**
  * One item in a node's body: an object with exactly one of these keys.
- *
- * Draft: the Bible names `Prose` and `Diagram` without defining them, so these
- * shapes are placeholders for M1 to settle.
  */
 export type BodyItem =
   | {
@@ -31,18 +28,21 @@ export type SnippetAnchor =
        * A map node's `id`.
        */
       node: string
+      [k: string]: unknown
     }
   | {
       /**
-       * An index into the map's `claims`.
+       * An index into the map's `claims`, counting from 0.
        */
       claim: number
+      [k: string]: unknown
     }
   | {
       /**
        * Always `true`.
        */
       subject: true
+      [k: string]: unknown
     }
 /**
  * How evidence was obtained.
@@ -130,17 +130,21 @@ export type NodeKind = 'summary' | 'chapter' | 'pattern' | 'snippet'
  */
 export type Risk = 'low' | 'medium' | 'high'
 /**
+ * Names one revision of a map: `m1_` followed by 32 lowercase hex digits, taken from a hash of the map's canonical JSON. An edited map never keeps its ID, and a reformatted one never loses it.
+ */
+export type MapRevision = string
+/**
  * What a revision's ID names.
  */
 export type RevisionKind = 'commit' | 'tree'
 /**
- * A request ID, echoed in the response.
- */
-export type RpcId = number | string | null
-/**
  * Which form of subject this is.
  */
 export type SubjectKind = 'worktree' | 'branch' | 'range' | 'pr'
+/**
+ * A request ID, echoed in the response.
+ */
+export type RpcId = number | string | null
 /**
  * What to review, before RW has looked anything up.
  */
@@ -178,12 +182,24 @@ export interface RwProtocolSchema {
   [k: string]: unknown
 }
 /**
- * A link to lines of code. It resolves when the blob exists on its side, the
- * range lies inside the file, and the quote equals those lines.
+ * A link to lines of code. It resolves when `file` is a path in its side's
+ * tree, the blob at that path is `blobSha`, the range lies inside the file,
+ * and the quote equals those lines.
  */
 export interface Anchor {
+  /**
+   * The ID of the blob at that path.
+   */
   blobSha: string
+  /**
+   * The file's path in its side's tree, with `/` separators.
+   */
   file: string
+  /**
+   * The text of those lines as the file has them, each with its line
+   * ending. The last line's ending may be left off, and `rw map cite`
+   * leaves it off.
+   */
   quote: string
   /**
    * The first and last line, 1-based and inclusive.
@@ -193,9 +209,11 @@ export interface Anchor {
    */
   range: [number, number]
   side: Side
+  [k: string]: unknown
 }
 /**
- * A diagram, as source text in a named format.
+ * A diagram, as source text in a named language. Until RW draws diagrams it
+ * shows the source.
  */
 export interface Diagram {
   /**
@@ -245,6 +263,7 @@ export interface Snippet {
 export interface Fallback {
   text: string
   url?: string | null
+  [k: string]: unknown
 }
 /**
  * Where a snippet's data came from.
@@ -256,6 +275,7 @@ export interface SnippetSource {
    */
   ref?: string | null
   url?: string | null
+  [k: string]: unknown
 }
 /**
  * A statement about behavior that RW tries to support with evidence.
@@ -437,6 +457,23 @@ export interface HunkSummary {
   tooLarge?: boolean
 }
 /**
+ * How a map accounts for a subject's hunks.
+ */
+export interface MapCoverage {
+  /**
+   * How many of them a chapter covers.
+   */
+  covered: number
+  /**
+   * How many hunks the subject has.
+   */
+  hunks: number
+  /**
+   * How many of them the map lists as unmapped.
+   */
+  unmapped: number
+}
+/**
  * One node of a map.
  */
 export interface MapNode {
@@ -467,6 +504,111 @@ export interface MapNode {
   seeAlso?: HunkId[] | null
   title: string
   [k: string]: unknown
+}
+/**
+ * One reason a map is not valid.
+ */
+export interface MapProblem {
+  /**
+   * Where in the map, as a JSON Pointer (RFC 6901) such as
+   * `/root/children/1/cites/0/quote`. Empty for the map as a whole.
+   */
+  at: string
+  /**
+   * RW's short name for this kind of problem, such as `hunk-not-covered`.
+   */
+  code: string
+  /**
+   * What to do about it, when RW can tell.
+   */
+  fix?: string | null
+  /**
+   * What is wrong, in words.
+   */
+  message: string
+  /**
+   * The rule this breaks: its number, 1 to 7, in the Bible's list of what
+   * makes a map valid.
+   */
+  rule: number
+}
+/**
+ * The result of checking one map against one subject.
+ */
+export interface MapReport {
+  /**
+   * How the map accounts for the subject's hunks. Absent when the map
+   * could not be read, or was written for another change.
+   */
+  coverage?: MapCoverage | null
+  /**
+   * Why the map is not valid. Empty when it is.
+   */
+  problems: MapProblem[]
+  /**
+   * The map's revision ID. Absent when the file could not be read as JSON.
+   */
+  revision?: MapRevision | null
+  subject: Subject
+  /**
+   * Whether the map is a valid map of the subject: no problems.
+   */
+  valid: boolean
+  /**
+   * Things worth a look that do not make the map invalid.
+   */
+  warnings: MapWarning[]
+}
+/**
+ * A subject resolved to the two revisions it compares.
+ */
+export interface Subject {
+  base: Revision
+  head: Revision
+  kind: SubjectKind
+  /**
+   * Anything a reviewer should know about how RW arrived at this subject,
+   * in words: something it had to leave out, such as a directory in the
+   * working tree that git cannot record, or a setting it ignored. Every
+   * surface shows these, so nothing happens silently.
+   */
+  notes?: string[]
+  /**
+   * The pull request number, when the subject is one.
+   */
+  pr?: number | null
+}
+/**
+ * One side of a subject.
+ */
+export interface Revision {
+  /**
+   * The revision's ID: a commit ID, or a tree ID when `kind` is `tree`.
+   */
+  id: string
+  kind: RevisionKind
+  /**
+   * The name this revision was resolved from, such as a branch, when it has one.
+   */
+  name?: string | null
+  /**
+   * The ID of the tree this revision compares. Equal to `id` when `kind` is `tree`.
+   */
+  tree: string
+}
+/**
+ * Something worth a look that does not make a map invalid.
+ */
+export interface MapWarning {
+  /**
+   * Where in the map, as a JSON Pointer.
+   */
+  at: string
+  /**
+   * RW's short name for this kind of warning, such as `title-long`.
+   */
+  code: string
+  message: string
 }
 /**
  * The change a map describes.
@@ -513,32 +655,11 @@ export interface Provenance {
   createdAt: string
   /**
    * The revision this map was made from (D-18): an earlier revision for the
-   * same head, or the map of an earlier head. Absent for a first map.
-   *
-   * Draft: a revision's ID is a hash of the map's canonical JSON (RFC 8785),
-   * and M1 pins its exact encoding.
+   * same change, or the map of an earlier head. Absent for a first map.
    */
-  replaces?: string | null
+  replaces?: MapRevision | null
   rwVersion: string
   [k: string]: unknown
-}
-/**
- * One side of a subject.
- */
-export interface Revision {
-  /**
-   * The revision's ID: a commit ID, or a tree ID when `kind` is `tree`.
-   */
-  id: string
-  kind: RevisionKind
-  /**
-   * The name this revision was resolved from, such as a branch, when it has one.
-   */
-  name?: string | null
-  /**
-   * The ID of the tree this revision compares. Equal to `id` when `kind` is `tree`.
-   */
-  tree: string
 }
 /**
  * Why a request failed.
@@ -588,25 +709,6 @@ export interface RwMap {
    */
   unmapped: HunkId[]
   [k: string]: unknown
-}
-/**
- * A subject resolved to the two revisions it compares.
- */
-export interface Subject {
-  base: Revision
-  head: Revision
-  kind: SubjectKind
-  /**
-   * Anything a reviewer should know about how RW arrived at this subject,
-   * in words: something it had to leave out, such as a directory in the
-   * working tree that git cannot record, or a setting it ignored. Every
-   * surface shows these, so nothing happens silently.
-   */
-  notes?: string[]
-  /**
-   * The pull request number, when the subject is one.
-   */
-  pr?: number | null
 }
 /**
  * A subject with its full diff: what `rw diff --json` prints and `subject.hunks` returns.

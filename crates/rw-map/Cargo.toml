@@ -1,0 +1,27 @@
+[package]
+name = "rw-map"
+description = "Review Wrangler: map validation, coverage ledger, citations and the starting map"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rw-core.workspace = true
+rw-protocol.workspace = true
+
+ryu-js.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_path_to_error.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+jsonschema.workspace = true
+proptest.workspace = true
+tempfile.workspace = true

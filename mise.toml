@@ -50,7 +50,7 @@ run = [
 description = "Fail if the generated schema or TypeScript types are out of date"
 run = [
   { task = "gen" },
-  "git diff --exit-code -- crates/rw-protocol/schema web/src/protocol",
+  "git diff --exit-code -- crates/rw-protocol/schema spec/map-v0.schema.json web/src/protocol",
 ]
 
 [tasks."web:check"]

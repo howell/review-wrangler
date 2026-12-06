@@ -155,6 +155,20 @@ fn write_line(out: &mut impl Write, content: &[u8]) -> io::Result<()> {
     out.write_all(terminator)
 }
 
+/// Text from a map or a repository, made safe to print: every character a
+/// terminal would obey is in its visible form, a line break included, so that
+/// what a stranger wrote stays on the line RW put it on.
+pub fn visible(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        match shown(character) {
+            Some(shown) => out.push_str(&shown),
+            None => out.push(character),
+        }
+    }
+    out
+}
+
 /// The visible form of a character a terminal would obey or not draw, or
 /// `None` for a character that is written as it is.
 ///
@@ -349,6 +363,16 @@ mod tests {
             let text = String::from_utf8(out).expect("what is written to a terminal is UTF-8");
             proptest::prop_assert!(!a_terminal_would_obey(&text), "{:?}", text);
             proptest::prop_assert!(!text.contains('\n') && !text.contains('\r'), "{:?}", text);
+        }
+
+        /// And for text printed inside a message, which may not break the line either.
+        #[test]
+        fn no_message_text_can_reach_the_terminal_as_control_characters(
+            text in "[a-z \\x00-\\x1f\\x7f-\\u{a0}\\u{61c}\\u{200b}-\\u{200f}\\u{2028}-\\u{202e}\\u{2060}-\\u{2069}\\u{feff}]{0,60}",
+        ) {
+            let written = visible(&text);
+            proptest::prop_assert!(!a_terminal_would_obey(&written), "{:?}", written);
+            proptest::prop_assert!(!written.contains('\n') && !written.contains('\r'), "{:?}", written);
         }
 
         /// And for text: valid UTF-8 with those characters scattered through it.

@@ -41,6 +41,32 @@ pub fn build(name: &str) -> Built {
     Built { root, _scratch: scratch }
 }
 
+/// Builds the repository the map conformance suite describes
+/// (`spec/conformance/repository.sh`). The change under review is
+/// `spec-base..spec-head`.
+pub fn build_conformance() -> Built {
+    let scratch = tempfile::tempdir().expect("a temporary directory");
+    let root = scratch.path().canonicalize().expect("it exists").join("conformance");
+    let script = spec_dir().join("conformance/repository.sh");
+    let mut bash = Command::new("bash");
+    bash.arg(&script).arg(&root);
+    let output = without_git_environment(&mut bash)
+        .output()
+        .unwrap_or_else(|error| panic!("cannot run bash {}: {error}", script.display()));
+    assert!(
+        output.status.success(),
+        "{} failed:\n{}",
+        script.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Built { root, _scratch: scratch }
+}
+
+/// The `spec/` directory at the top of the repository.
+pub fn spec_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../spec")
+}
+
 /// Removes every `GIT_…` variable the tests were started with from a command.
 ///
 /// Tests are sometimes run from a git hook, which sets `GIT_DIR` and

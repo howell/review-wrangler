@@ -21,9 +21,11 @@ When the Bible is ambiguous, pick the simplest reading that keeps later mileston
 | `crates/rw-core` | Subjects, git access, diff engine, hunks, config |
 | `crates/rw-protocol` | Protocol and map types; JSON Schema export |
 | `crates/rw-server` | axum server, JSON-RPC, embedded UI, auth |
+| `crates/rw-map` | Map validation, coverage ledger, citations, the starting map |
 | `crates/rw-cli` | The `rw` binary and its commands |
 | `web/` | React app, embedded in the binary at build time |
 | `fixtures/` | Scripts that build small git repositories, and their golden hunks |
+| `spec/` | The published map schema, and the map conformance suite |
 | `vendor/imara-diff` | RW's own copy of the diff library. Not to be edited (D-12) |
 
 The full table, including crates that arrive in later milestones, is in the Bible under Specifications → Repository layout.
@@ -38,7 +40,7 @@ Tools are pinned: Rust by `rust-toolchain.toml`; Node, pnpm, cargo-nextest and c
 | `mise run test` | Rust tests under cargo-nextest |
 | `mise run e2e` | Browser tests: the built `rw` and the page it serves |
 | `mise run golden` | Only the golden hunk-ID corpus |
-| `mise run gen` | Regenerate the JSON Schema and the TypeScript types |
+| `mise run gen` | Regenerate the JSON Schemas, the published map schema included, and the TypeScript types |
 | `mise run build` | Build the web app, then the `rw` binary with the app embedded |
 | `mise run install` | The same, installed as `rw` |
 
@@ -52,6 +54,7 @@ The Bible's "Testing RW itself" says how RW is tested. In short: correctness res
 | --- | --- |
 | A change RW must diff or display correctly | A scenario to a fixture's `build.sh`, or a new fixture and a line in `fixtures/corpus.json`. Every surface's tests then run over it: JSON, text, RPC and the page in a browser. |
 | A state a repository can be in | A row to the table in `crates/rw-cli/tests/states.rs` |
+| A map RW must accept or refuse | A case in `spec/conformance/cases.json`: a patch on a valid map, and the rule it breaks (see `spec/conformance/README.md`) |
 | A kind of change the fixtures lack and a real project has | A real pull request, pinned in `fixtures/real/manifest.json` (see `fixtures/README.md`) |
 | A rule that holds for any input | An invariant: state it in the Bible, then check it in `crates/rw-core/tests/invariants.rs` or `web/src/invariants.test.ts` |
 
@@ -62,9 +65,10 @@ The Bible's "Testing RW itself" says how RW is tested. In short: correctness res
 ## Rules that are easy to break
 
 - **Hunk IDs are a contract** (D-12). The same change must give the same ID on every machine. The diff library in `vendor/imara-diff` is part of that contract: don't edit it. Changing anything that alters an ID in `fixtures/*/golden/` means a new hunk format, which needs a Bible decision first. Never regenerate goldens just to make a test pass.
-- **Types are written once, in Rust** (D-08). `web/src/protocol/` is generated from `crates/rw-protocol`. Edit the Rust types and run `mise run gen`.
+- **Types are written once, in Rust** (D-08). `web/src/protocol/` and `spec/map-v0.schema.json` are generated from `crates/rw-protocol`. Edit the Rust types and run `mise run gen`.
 - **RW computes diffs itself** (D-12). Use the `git` binary for plumbing (D-11), never for diff content, and never let user git config change what a diff contains.
 - **The page draws RW's hunks** (D-12). The web app hands the renderer RW's hunks as a patch and never lets it diff two files itself.
+- **A map is checked against the subject RW resolves** (D-15), never against a base or head the map names. A map's revision ID is a contract like a hunk ID: changing how it is computed needs a new prefix and a Bible decision.
 - **Untrusted by default** (D-26, D-27). The local server checks Host, Origin and a session cookie on every request. Don't add a route that skips them, and don't loosen the Content Security Policy without a decision in the Bible.
 - **No telemetry** (D-05). RW contacts nothing but the forge and model the user configured.
 - **Check library APIs before using them.** Read the current docs on docs.rs or npm; several of RW's dependencies changed their APIs recently.

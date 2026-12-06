@@ -562,3 +562,41 @@ kbd {
   padding: 0;
   border: 0;
 }
+
+/* --- Snippet views --------------------------------------------------------- */
+
+.snippet-code {
+  margin: 0.35rem 0;
+}
+
+.snippet-code figcaption {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.snippet-code pre {
+  margin: 0.15rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+.snippet .file {
+  margin: 0.35rem 0 0;
+}
+
+.severity {
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.severity-error,
+.severity-warning {
+  border-color: var(--removed);
+  color: var(--removed);
+}

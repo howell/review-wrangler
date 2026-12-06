@@ -225,7 +225,7 @@ function Overview({
           </ul>
         </div>
       ) : null}
-      {entry.node ? <Body node={entry.node} /> : null}
+      {entry.node ? <Body node={entry.node} diff={diff} /> : null}
 
       {map.claims.length > 0 ? (
         <section aria-labelledby="claims-heading">
@@ -299,7 +299,7 @@ function NodePage({ diff, entries, entry, go, reviewing, commenting }: PageProps
         </p>
       )}
       <Totals diff={diff} hunks={entry.hunks} />
-      {entry.node ? <Body node={entry.node} /> : null}
+      {entry.node ? <Body node={entry.node} diff={diff} /> : null}
       {commenting && node ? (
         <section aria-label="Comments on this chapter" className="chapter-comments">
           <Threads commenting={commenting} comments={about} label={`Comments on ${shown(label(entry))}`} />

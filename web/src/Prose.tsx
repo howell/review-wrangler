@@ -6,7 +6,8 @@
 import { useState } from 'react'
 import { showHidden } from './display.ts'
 import { parseProse } from './mapModel.ts'
-import type { Anchor, MapNode, Snippet } from './protocol/generated.ts'
+import { SnippetView } from './Snippets.tsx'
+import type { Anchor, MapNode, SubjectDiff } from './protocol/generated.ts'
 
 /** One line of text from a map, safe to draw. A line break in it is shown as a symbol. */
 export function shown(text: string): string {
@@ -37,46 +38,8 @@ export function describeAnchor(anchor: Anchor): string {
   return `${shown(anchor.file)}:${lines} at ${anchor.side}`
 }
 
-const TRUST: Record<Snippet['trust'], string> = {
-  executed: 'Executed',
-  derived: 'Derived, not run',
-  illustrative: 'Illustrative, not run',
-  reported: 'Reported by another system',
-}
-
-/** A link only when it is plainly a web address. Anything else stays text. */
-function webAddress(url: string | null | undefined): string | undefined {
-  return url != null && /^https?:\/\//i.test(url) ? url : undefined
-}
-
-/**
- * A snippet as its fallback: the plain-text version every snippet carries.
- * Kinds RW can draw richly get their own views; any other kind is shown this
- * way, whoever provided it (D-32).
- */
-function SnippetFallback({ snippet }: { snippet: Snippet }) {
-  const url = webAddress(snippet.fallback.url)
-  return (
-    <aside className="snippet" aria-label={`Snippet: ${shown(snippet.kind)}`}>
-      <p className="snippet-facts">
-        <code>{shown(snippet.kind)}</code>
-        <span className={`trust trust-${snippet.trust}`}>{TRUST[snippet.trust]}</span>
-        {snippet.provider !== 'rw' ? <span>from {shown(snippet.provider)}</span> : null}
-      </p>
-      <p className="snippet-text">{shownLines(snippet.fallback.text)}</p>
-      {url ? (
-        <p className="snippet-link">
-          <a href={url} target="_blank" rel="noreferrer noopener">
-            {shown(url)}
-          </a>
-        </p>
-      ) : null}
-    </aside>
-  )
-}
-
 /** A node's prose, diagrams and snippets, then the lines it cites. */
-export function Body({ node }: { node: MapNode }) {
+export function Body({ node, diff }: { node: MapNode; diff: SubjectDiff }) {
   // Which citations are open. A marker in the prose opens the one it names.
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set())
   const toggle = (index: number, to?: boolean) =>
@@ -123,7 +86,7 @@ export function Body({ node }: { node: MapNode }) {
             </figure>
           )
         }
-        return <SnippetFallback key={index} snippet={item.snippet} />
+        return <SnippetView key={index} snippet={item.snippet} diff={diff} />
       })}
 
       {node.cites.length > 0 ? (

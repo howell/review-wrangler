@@ -1028,7 +1028,7 @@ secrets = ["linear"]                          # kept in the OS keychain
 text = ['[A-Z]+-[0-9]+']
 ```
 
-**Standard views:** card, key-value list, markdown, table, image, before-and-after image, checklist and link. A snippet names its view and supplies data for it; a plugin needs an MCP Apps view only for anything else.
+**Standard views:** card, key-value list, markdown, table, image, before-and-after image, checklist and link. A snippet names its view and supplies data for it; a plugin needs an MCP Apps view only for anything else. These are for snippets whose kinds RW does not know, so they arrive with plugins (M6). M1's "renderer registry with standard views" is read as the registry and RW's own view for each of its five kinds: in M1 a snippet of any other kind shows its fallback, so nothing could yet be drawn through the eight, and a snippet's `view` is not read. The registry is keyed so that they can join it.
 
 **Caching and privacy.** Fetched snippets are cached by content hash in `.git/rw/cache/snippets/` and shown as of their fetch time until refreshed. In shared maps, a private snippet keeps only its provider, kind and reference. Pushing a map ref or posting a map comment strips the data, and each viewer's RW fetches it again with their own credentials.
 
@@ -1050,7 +1050,7 @@ The page shows a subject through its map (D-19). Where the reader is has two par
 - **Which view opens.** A map somebody wrote opens as a map. The starting map has every hunk in Unmapped and offers nothing the files do not, so it opens as files, with the map one click away. A subject with no map, such as the working tree, shows files only.
 - **Unmapped** is a place like a chapter. It is listed last, with its count, whenever a map leaves any hunk unmapped.
 - **A map's words are text.** Titles, prose, quotes and snippet text are drawn as text and never as HTML, with the characters a browser would obey or hide shown as they are in a diff (see Showing unusual characters). A `[[cN]]` marker is a button that opens the lines it cites; a marker with no citation stays as written. A snippet's link is a link only when it is an `http` or `https` address.
-- **Snippets** of a kind RW has no view for show their fallback, with the kind, who provided it, and how far to trust it (D-32).
+- **Snippets** are drawn by a registry of views, one for each kind and version RW knows. `rw/diff` draws the hunk it names from RW's own hunks; `rw/context` and `rw/test` show the lines their anchors quote; `rw/example` shows the example; `rw/finding` shows what the tool said. Each says its kind, who provided it, and how far to trust it (D-32). A kind RW has no view for shows its fallback and says so, and so does a snippet a view cannot draw.
 - **A written map that no longer passes** RW's checks is still shown, with a warning that names the first problems.
 - **Accepting** is done where the source is shown: at level 3, and in the file view. Each hunk says where it stands and has a button to accept it or forget it, and each place has buttons for all its hunks. `a` accepts everything the source page shows. A hunk is accepted at the scrutiny its place calls for, and at least as read: low risk calls for a skim, medium for a read, high for care, and a sketch with no risk of its own takes its chapter's. Skim, read and care can also be chosen outright.
 - **Progress** is shown in the header as lines accepted of lines changed, counting each hunk with no lines as one, and beside each place in the outline. It counts only source (D-20).

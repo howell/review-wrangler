@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Commenting } from './Comments.tsx'
 import { FileView, type Reviewing } from './FileView.tsx'
 import { MapView } from './MapView.tsx'
@@ -218,9 +218,24 @@ export function App() {
 
   const totals = data ? countLines(data.files) : undefined
 
+  // The header stays at the top of the window, and what sticks beneath it,
+  // the outline and each file's name, has to know how tall it is. It is
+  // measured when its size changes, which is when the window's width does,
+  // and never while the page scrolls.
+  const header = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const element = header.current
+    if (!element || typeof ResizeObserver === 'undefined') return
+    const measure = () => document.documentElement.style.setProperty('--header-height', `${element.offsetHeight}px`)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+
   return (
     <>
-      <header className="page-header">
+      <header className="page-header" ref={header}>
         <h1>Review Wrangler</h1>
         {/* After a failed reload the last result is out of date, so none of it is shown. */}
         <p className="subject">{data && !error ? describeSubject(data.subject) : ' '}</p>

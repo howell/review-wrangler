@@ -428,19 +428,43 @@ function Trail({ entries, position, go }: Pick<PageProps, 'entries' | 'position'
   )
 }
 
+/**
+ * Scrolls the outline, and only the outline, so that the place the reader is
+ * at shows in it. The outline has a scroll of its own beside a long page.
+ */
+function showInOutline(outline: HTMLElement | null) {
+  const current = outline?.querySelector<HTMLElement>('[aria-current="true"]')?.closest('li')
+  if (!outline || !current) return
+  const box = outline.getBoundingClientRect()
+  const row = current.getBoundingClientRect()
+  // A little of what is above and below, so that the reader sees where in the map this is.
+  const margin = Math.min(48, box.height / 4)
+  if (row.top < box.top + margin) outline.scrollTop -= box.top + margin - row.top
+  else if (row.bottom > box.bottom - margin) outline.scrollTop += row.bottom - (box.bottom - margin)
+}
+
 export function MapView({ diff, answer, map, entries, position, go, reviewing, commenting }: MapViewProps) {
   const entry = entryAt(entries, position.place) ?? entries[0]!
   const level = levelOf(entries, position)
   const heading = useRef<HTMLHeadingElement>(null)
-  // A move puts the reader at the top of the new page, and tells a screen reader where that is.
+  const outline = useRef<HTMLElement>(null)
+  // A move puts the reader at the top of the new page, and tells a screen
+  // reader where that is. The page is scrolled to its top by hand: focus
+  // alone leaves it wherever the browser thinks shows the heading, which is
+  // with the breadcrumbs above it out of sight as often as not.
   const key = `${placeKey(position.place)}/${position.source}`
   const first = useRef(true)
   useEffect(() => {
+    showInOutline(outline.current)
     if (first.current) {
       first.current = false
       return
     }
-    heading.current?.focus()
+    window.scrollTo(0, 0)
+    // In one column the outline is above the page: go past it to the page.
+    const page = heading.current?.closest('section')
+    if (page && page.getBoundingClientRect().top > window.innerHeight / 2) page.scrollIntoView()
+    heading.current?.focus({ preventScroll: true })
   }, [key])
 
   const title = entry.depth === 0 ? shown(map.root.title) : shown(label(entry))
@@ -468,7 +492,7 @@ export function MapView({ diff, answer, map, entries, position, go, reviewing, c
         </span>
       </nav>
 
-      <nav className="map-outline" aria-label="Map outline">
+      <nav className="map-outline" aria-label="Map outline" ref={outline}>
         <ol>
           {entries.map((item) => (
             <li key={placeKey(item.place)} className={`depth-${item.depth}`}>

@@ -142,14 +142,20 @@ main {
   color: var(--removed);
 }
 
+/* Clipped to its corners without becoming a box that scrolls, which would
+   keep the file's name from sticking to the window. */
 .file {
   margin-bottom: 1rem;
   border: 1px solid var(--border);
   border-radius: 6px;
-  overflow: hidden;
+  overflow: clip;
 }
 
+/* A file's name stays in view for as long as its lines are on the screen. */
 .file-header {
+  position: sticky;
+  top: var(--sticky-top);
+  z-index: 5;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -245,6 +251,58 @@ button[aria-pressed='true'] {
   .map {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: 'levels' 'outline' 'page';
+  }
+}
+
+/* --- What stays in view ----------------------------------------------------- */
+
+/* How far down the window the header reaches. Zero where it does not stick. */
+:root {
+  --sticky-top: 0px;
+}
+
+/* Whatever the keyboard moves to is scrolled clear of the header and of a file's name. */
+html {
+  scroll-padding-top: calc(var(--sticky-top) + 4rem);
+}
+
+@media (min-width: 761px) {
+  :root {
+    /* Measured by the page. The fallback is one row of the header. */
+    --sticky-top: var(--header-height, 3.3rem);
+  }
+
+  /* The header, with the progress, is always there. */
+  .page-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--bg);
+  }
+
+  /* The outline stays beside the page and scrolls on its own: a real map's
+     is longer than the window. */
+  .map-outline {
+    position: sticky;
+    top: calc(var(--sticky-top) + 1rem);
+    max-height: calc(100vh - var(--sticky-top) - 2rem);
+    max-height: calc(100dvh - var(--sticky-top) - 2rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+
+/* In one column the outline is a short box above the page, not the 1,400px
+   of rows that a real map's is. The place the reader is at is kept in view. */
+@media (max-width: 760px) {
+  .map-outline {
+    max-height: 13rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0.25rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
   }
 }
 

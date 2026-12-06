@@ -338,6 +338,70 @@ test('a card is wide enough for its summary to be read, and no wider than a narr
   }
 })
 
+test('while a long page scrolls, the header, the outline and the name of the file being read stay in view', async ({ page }) => {
+  // A window so short that the conformance change is several screens of source, and its outline is taller than the window.
+  await page.setViewportSize({ width: 1200, height: 320 })
+  const built = await buildConformance()
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])
+  const serving = await review(built.directory, [SUBJECT])
+  try {
+    await page.goto(serving.link)
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+    // The last place in the outline, opened by its address: the outline shows it without being scrolled by hand.
+    await page.goto(`${serving.origin}/#/unmapped/source`)
+    await expect(pageHeading(page)).toHaveText('Source of Unmapped')
+    const outline = page.getByRole('navigation', { name: 'Map outline' })
+    const within = async () =>
+      outline.evaluate((nav) => {
+        const box = nav.getBoundingClientRect()
+        const row = nav.querySelector('[aria-current="true"]')!.getBoundingClientRect()
+        return { scrolls: nav.scrollHeight > nav.clientHeight, above: box.top - row.top, below: row.bottom - box.bottom }
+      })
+    expect((await within()).scrolls, 'the outline is taller than its box').toBe(true)
+    expect((await within()).above, 'the current place is not above the outline’s box').toBeLessThanOrEqual(0)
+    expect((await within()).below, 'the current place is not below the outline’s box').toBeLessThanOrEqual(0)
+
+    // A place whose source is several files. Scroll until the second file's first lines have passed the header.
+    await page.goto(`${serving.origin}/#/node/housekeeping/source`)
+    await expect(pageHeading(page)).toHaveText('Source of 3 Housekeeping')
+    const second = page.locator('section.file').nth(1)
+    await second.locator('[data-line]').first().waitFor()
+    await second.evaluate((section) => window.scrollTo(0, section.getBoundingClientRect().top + window.scrollY - 20))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200)
+    const seen = await page.evaluate(() => {
+      const box = (element: Element) => element.getBoundingClientRect()
+      const header = box(document.querySelector('header.page-header')!)
+      const outline = box(document.querySelector('nav.map-outline')!)
+      const file = document.querySelectorAll('section.file')[1]!
+      return {
+        headerTop: header.top,
+        headerBottom: header.bottom,
+        outlineTop: outline.top,
+        outlineBottom: outline.bottom,
+        window: window.innerHeight,
+        fileTop: box(file).top,
+        nameTop: box(file.querySelector('.file-header')!).top,
+        name: file.querySelector('.file-path')!.textContent,
+      }
+    })
+    expect(seen.headerTop, 'the header is at the top of the window').toBe(0)
+    expect(seen.fileTop, 'the file has scrolled under the header').toBeLessThan(seen.headerBottom)
+    expect(Math.abs(seen.nameTop - seen.headerBottom), `the name of ${seen.name} is right beneath the header`).toBeLessThanOrEqual(1)
+    expect(seen.outlineTop, 'the outline is beneath the header').toBeGreaterThanOrEqual(seen.headerBottom)
+    expect(seen.outlineBottom, 'the outline is inside the window').toBeLessThanOrEqual(seen.window)
+
+    // A move starts the next page at its top, with the keyboard at its heading.
+    await page.keyboard.press('p')
+    await expect(pageHeading(page)).toHaveText('Source of 2 Files moved and removed')
+    await expect(pageHeading(page)).toBeFocused()
+    expect(await page.evaluate(() => window.scrollY), 'the page is at its top').toBe(0)
+    await expect(page.getByRole('navigation', { name: 'Breadcrumbs' })).toBeInViewport()
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
 test('what is accepted on the page is what rw brain status says, and it is kept', async ({ page }) => {
   const built = await buildConformance()
   await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])

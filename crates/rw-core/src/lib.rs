@@ -7,6 +7,7 @@ pub mod diff;
 pub mod error;
 pub mod git;
 pub mod subject;
+pub mod time;
 
 pub use error::{Error, Result};
 pub use git::Git;

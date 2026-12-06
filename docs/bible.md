@@ -795,15 +795,29 @@ type Evidence = { test: string; written: "project" | "rw";
 
 A map is valid only if all of these hold:
 
-1. It matches the schema.
-2. Its `baseTree` and `headTree` are the trees of the subject RW resolved itself. A map written for any other pair is not a map of this subject, whatever it covers. The set of hunk IDs RW computes for that subject equals the ledger: every hunk is in exactly one leaf's `covers` or in `unmapped`, and no unknown IDs appear.
-3. Every anchor's `file` is a path in its side's tree, its blob is the blob at that path, its range lies inside the file, and its quote equals those lines.
-4. Every `[[cN]]` marker in prose resolves, and every chapter at level 1 or 2 has at least one citation.
-5. Children are exactly one level below their parent, and only leaves have `covers`.
-6. A draft may not label evidence `executed` or set a claim's status; only RW's runner and claims check do that. Every snippet has a namespaced kind and a fallback, and a map shared beyond this machine carries no data from a snippet marked private.
-7. `provenance.authors` has at least one entry. A draft names RW as an author only when it edits a map RW wrote, which RW checks against the map it replaces.
+1. It matches the schema. It is one JSON document of at most 16 MiB, and no object in it names a member twice: tools disagree about which of two they keep, so two readers would see different maps.
+2. Its `baseTree` and `headTree` are the trees of the subject RW resolved itself. A map written for any other pair is not a map of this subject, whatever it covers. The set of hunk IDs RW computes for that subject equals the ledger: every hunk is in exactly one leaf's `covers` or in `unmapped`, and no unknown IDs appear, in `seeAlso` either.
+3. Every anchor's `file` is a path in its side's tree, its blob is the blob at that path, its range lies inside the file, and its quote equals those lines. The details are under "Citations" below.
+4. Every `[[cN]]` marker in prose resolves, and every chapter at level 1 or 2 has at least one citation. `[[cN]]` names the Nth entry of the node's own `cites`, counting from 1.
+5. Children are exactly one level below their parent, and only leaves have `covers`. The root is level 0; it is the summary and covers nothing, since a hunk sits in a leaf chapter or in `unmapped` (D-15). A level 2 node has no children. No two nodes share an `id`.
+6. A draft may not label evidence `executed` or set a claim's status; only RW's runner and claims check do that. So a draft's claims are `untested` and carry no evidence. Every snippet has a namespaced kind and a fallback, no two snippets share an `id`, and a snippet's anchor to a node or a claim names one the map has. A map shared beyond this machine carries no data from a snippet marked private.
+7. `provenance.authors` has at least one entry. A draft names RW as an author only when it edits a map RW wrote, which RW checks against the map it replaces: each `rw` entry must be one that map has. A draft that names no revision replaces the starting map. The last author of a map handed to RW is never RW, because whoever hands it over wrote or edited it.
 
 These rules are the same whoever wrote the map (D-35).
+
+**What RW reports.** `rw map validate` and `rw map draft` list every problem they find, each with the number of the rule it breaks, a short name such as `hunk-not-placed`, the place in the map as a JSON Pointer (RFC 6901), what is wrong and, where RW can tell, what to do about it. A quote that does not match comes with the text the file has. An agent can fix a map from the report alone. When the map does not match the schema, RW reports that one problem and checks no further. When the map was written for other trees, it does not go on to list every hunk and citation, which would nearly all be wrong.
+
+**Prose.** Prose is text, not markup RW must trust. A blank line separates paragraphs, text between backticks is code, and `[[cN]]` cites. Nothing in it is ever read as HTML (D-26).
+
+**Diagrams.** A diagram is its source text in a named language. Until RW draws diagrams (M8), it shows the source.
+
+**Citations.** An anchor names lines of one file on one side of the change. They need not be changed lines: a chapter can cite the unchanged code it relies on.
+
+- **Text files only.** A binary file, a file over the size limit for diffing and a submodule have no lines to cite. Their hunks are covered by ID like any others.
+- **Paths are text.** `file` is compared byte for byte with the paths in the tree, so a file whose name is not valid UTF-8 cannot be cited. RW still shows the file and its hunks, and its JSON marks the path as inexact (`pathLossy`).
+- **The quote** is the text of the lines from the first to the last as the file has them, each with its line ending. The last line's ending may be left off, and `rw map cite` leaves it off. Nothing else is trimmed, so a range that ends in a blank line is quoted with a line feed at its end.
+- **Bytes that are not UTF-8** are quoted as RW's JSON shows them, with replacement characters. The blob ID beside the quote is what pins the bytes.
+- **`rw map cite <file>:<lines>`** prints an anchor with the blob ID and the quote filled in, so nobody types either.
 
 **Authors.** `provenance.authors` lists everyone who wrote part of the map, oldest first: people, coding agents and RW itself. Editing a map adds the editor to the end of the list unless they are already last. RW shows the list as given. In a draft it is the author's own statement, as untrusted as the rest of the draft (D-26). An `rw` author with no model means RW computed its part from the diff; with a model, the entry names the model and the prompt (D-30).
 
@@ -813,7 +827,21 @@ These rules are the same whoever wrote the map (D-35).
 
 Once a person or an agent has written a map for a change, a draft must name the revision it replaces. `rw map draft` refuses a draft that names none, with an error that gives the canonical revision's ID and says to start from it. It refuses a draft that names any revision but the canonical one as out of date. So two edits cannot silently overwrite each other, and a map regenerated from scratch cannot take the place of one that was corrected by hand. RW's own starting map is the exception: a draft may replace it without naming it, so a first draft needs nothing extra. Which revision is newest is read from the `replaces` chain, never from `createdAt`. RW keeps every revision it has stored or shown.
 
-**Revision IDs.** A revision's ID is a hash of the map's canonical JSON form (RFC 8785): sorted keys, no spacing, one way to write each number and string. The same revision then has the same ID on every machine and keeps it when a tool or a forge reformats the file, and any edit gives a new one. The hash leaves out the data of private snippets, which is stripped when a map is shared, so an author's copy and a reviewer's copy agree. IDs carry a versioned prefix, as hunk IDs do. M1 pins the exact encoding and writes it here, with golden tests.
+**Revision IDs.** A revision's ID is a hash of the map's canonical JSON form (RFC 8785): sorted keys, no spacing, one way to write each number and string. The same revision then has the same ID on every machine and keeps it when a tool or a forge reformats the file, and any edit gives a new one. The hash leaves out the data of private snippets, which is stripped when a map is shared, so an author's copy and a reviewer's copy agree. IDs carry a versioned prefix, as hunk IDs do.
+
+```text
+id        = "m1_" + hex(first 16 bytes of SHA-256(canonical))
+canonical = the map as a JSON document, in the canonical form of RFC 8785, in UTF-8,
+            after removing the member `data` from every snippet whose
+            `visibility` is "private"
+```
+
+- **The document as written.** The ID is computed from the JSON document, not from RW's reading of it. A member RW does not know, or one given as `null`, is part of the map and of its ID. RW stores a revision as the bytes it was handed.
+- **Canonical form.** Object members are ordered by name, comparing UTF-16 code units. There is no spacing. Strings and numbers are written as ECMAScript's `JSON.stringify` writes them, so `1.0` and `1` are the same number, and every number is read as a double.
+- **Where snippets are.** A snippet is the value of a `snippet` member in the `body` of the root or of any node under it through `children`. Nothing else is left out of the hash.
+- **Changing any of this** needs a new prefix, as a change to hunk identity needs a new hunk format.
+
+A worked example, which the tests check against a second implementation in another language (`scripts/map-revision.mjs`): the map `spec/conformance/maps/full.json` has the ID `m1_5e5494f8efe6be0ec477cd5b4a42bfae`. It holds one private snippet, and the ID is the same with that snippet's `data` taken out.
 
 **Map changes.** RW compares two maps of one subject, such as the revision a reviewer last had open and the canonical one, in three steps:
 
@@ -823,7 +851,7 @@ Once a person or an agent has written a map for a change, a draft must name the 
 
 For each pair RW reports a new title, reworded prose as a word-level diff, citations added or dropped, a change of risk, and hunks that moved in or out. `rw map draft` warns when a revision rewords chapters whose hunks did not change. The threshold is a starting value to tune with D2 data.
 
-Length guidance (titles under 80 characters, sketches under about 120 words) produces warnings, not errors.
+Length guidance (titles under 80 characters, sketches under about 120 words) produces warnings, not errors. So does a leaf chapter that covers no hunks.
 
 ### Brain matching
 
@@ -1072,13 +1100,13 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 | Harness | What it checks | A case is | From |
 | --- | --- | --- | --- |
 | Invariants | Statements that hold for any input, listed below. proptest in Rust, fast-check in the web app | A generator, shared across crates | M0 |
-| Second opinions | RW against something that does not share its code: `git apply` accepts RW's hunks as a patch and yields the head; a separate script recomputes every hunk ID from this document; from M3, GitHub's own diff of a pull request | The corpus and generated inputs | M0 |
+| Second opinions | RW against something that does not share its code: `git apply` accepts RW's hunks as a patch and yields the head; a separate script recomputes every hunk ID from this document, and another every map revision ID; a JSON Schema validator holds the published map schema to RW's own reading of the format; from M3, GitHub's own diff of a pull request | The corpus, the conformance maps and generated inputs | M0 |
 | One corpus, every surface | Each scenario repository in `fixtures/` goes through the CLI's text, its JSON, the RPC and the real page in a browser. They must agree line for line, and a fact one surface states about a file, each must state | A scenario repository; one of them is hostile on purpose | M0 |
 | Real pull requests | RW over pull requests pinned from other projects and kept in a mirror repository. Each goes through the second opinions, and a quick subset through the page in a browser. What is pinned per pull request is a digest of its hunk IDs, not its output | A line in `fixtures/real/manifest.json` | M0 |
 | Repository states | A table of awkward repository states against each kind of subject. RW must agree with git or fail with a clear message, and must leave the repository byte for byte as it found it | A row in the table | M0 |
 | Mutation testing | cargo-mutants alters the code a PR changed and reports every alteration no test noticed. It reports and does not block a merge | None | M1 |
 | Fuzzing | A fuzzer feeds the parsers of input that strangers control, starting with maps | A seed from the corpus | M1 |
-| Map conformance | A public set of maps in `spec/`, each with its expected verdict and the rule it breaks. It tests RW's validator and gives other tools something to check against | A map | M1 |
+| Map conformance | A public set of maps in `spec/conformance/`, each with its expected verdict and the rule it breaks, checked against a repository that a script there builds. It tests RW's validator and gives other tools something to check against. What RW says about each map is pinned in a snapshot, since an agent fixes its map from those words | A valid map and a JSON Patch (RFC 6902) that breaks one rule | M1 |
 
 **Real pull requests.** The fixtures hold only the cases their author thought of, and RW's own changes are small. So the tests also run over real pull requests from other open-source projects, chosen for what they contain: large renames, generated files, submodules, binary assets, CRLF endings, long force-push histories, and changes that introduced a bug a later one fixed.
 
@@ -1116,6 +1144,7 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 - Every hunk ID recomputes from the encoding in Specifications, in a second implementation.
 - A file whose mode changes has exactly one hunk that says so, with both modes, after its other hunks. No other file has one.
 - The page shows each line of each hunk once, in order, with the line numbers the JSON gives.
+- No two hunks of one subject share an ID.
 - The CLI's text output never passes a control character from a file or a file name through to the terminal.
 - No `rw` command that reads a repository changes its index, refs, config or working tree.
 
@@ -1131,6 +1160,10 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 - A map written for other trees than the subject's is never shown as that subject's map.
 - Comparing a map with itself reports no change.
 
+- The starting map of any change is valid once an editor is named.
+- A map that leaves a hunk out, or places one twice, is never valid.
+- A citation `rw map cite` prints always resolves, and stops resolving when its quote, its blob or its file is changed.
+- A map's revision ID does not depend on how the map is laid out as text, and a second implementation computes the same one.
 ### Continuous integration
 
 **Required checks:** rustfmt, clippy with warnings denied, nextest (with the quick subset of real pull requests), golden diffs (also under the oldest supported git), Vitest, Playwright against the built binary, the DCO sign-off, and a check that the generated schema and TypeScript types are up to date. The web app is built before the Rust tests run, so the server's tests see the real page. From M1 the mutation report is posted on each PR and is not required. From M3, CI also runs `rw map validate` on the PR's draft map, so every RW PR must carry a valid map. That turns dogfooding into a merge requirement.

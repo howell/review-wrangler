@@ -421,6 +421,14 @@ impl Git {
         })
     }
 
+    /// Every file in a tree, at any depth, by its path as git stores it. A
+    /// submodule is listed with the commit it points at.
+    pub fn tree_files(&self, tree: &str) -> Result<Vec<(Vec<u8>, TreeEntry)>> {
+        let output = self.run(["ls-tree", "-r", "-z", "--full-tree", "--end-of-options", tree])?;
+        parse_tree_listing(&output.stdout)
+            .map_err(|detail| Error::UnexpectedGitOutput { command: "ls-tree -r".into(), detail })
+    }
+
     /// Starts a reader for objects. One `git cat-file --batch-command` process
     /// serves every question: an object's size alone, or its content.
     pub fn objects(&self) -> Result<ObjectReader> {
@@ -651,9 +659,49 @@ fn parse_raw_diff(output: &[u8]) -> std::result::Result<Vec<RawChange>, String> 
     Ok(changes)
 }
 
+/// Parses `git ls-tree -r -z` output: `<mode> <type> <id>\t<path>\0`, repeated.
+fn parse_tree_listing(output: &[u8]) -> std::result::Result<Vec<(Vec<u8>, TreeEntry)>, String> {
+    let mut files = Vec::new();
+    for record in output.split(|&byte| byte == 0).filter(|record| !record.is_empty()) {
+        let tab = record
+            .iter()
+            .position(|&byte| byte == b'\t')
+            .ok_or_else(|| format!("no tab in `{}`", String::from_utf8_lossy(record)))?;
+        let meta = std::str::from_utf8(&record[..tab])
+            .map_err(|_| "entry header is not UTF-8".to_owned())?;
+        let parts: Vec<&str> = meta.split(' ').collect();
+        let [mode, _kind, id] = parts.as_slice() else {
+            return Err(format!("cannot parse entry header `{meta}`"));
+        };
+        let mode = u32::from_str_radix(mode, 8).map_err(|_| format!("bad mode in `{meta}`"))?;
+        files.push((record[tab + 1..].to_vec(), TreeEntry { mode, id: (*id).to_owned() }));
+    }
+    Ok(files)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_tree_listings() {
+        let a = "a".repeat(40);
+        let b = "b".repeat(40);
+        let output = format!(
+            "100644 blob {a}\tsrc/main.rs\0100755 blob {b}\tbin/a tool\twith a tab\0160000 commit {a}\tvendor/lib\0"
+        );
+        let files = parse_tree_listing(output.as_bytes()).expect("well-formed output");
+        assert_eq!(files.len(), 3);
+        assert_eq!(
+            files[0],
+            (b"src/main.rs".to_vec(), TreeEntry { mode: 0o100644, id: a.clone() })
+        );
+        // Only the first tab separates; a path may hold one.
+        assert_eq!(files[1].0, b"bin/a tool\twith a tab");
+        assert_eq!(files[2].1, TreeEntry { mode: MODE_GITLINK, id: a });
+        assert_eq!(parse_tree_listing(b"").expect("an empty tree"), vec![]);
+        assert!(parse_tree_listing(b"100644 blob\tpath\0").is_err());
+    }
 
     #[test]
     fn parses_git_versions() {

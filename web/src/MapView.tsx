@@ -1,0 +1,360 @@
+// The map view: an outline, four zoom levels, and the page for wherever the
+// reader is (D-19; M1 scope). Level 3 is the source itself, drawn from RW's
+// hunks by the same component the file view uses.
+import { useEffect, useRef } from 'react'
+import { FileView } from './FileView.tsx'
+import { Body, shown } from './Prose.tsx'
+import { describeHunkWithoutLines } from './describe.ts'
+import { showHidden } from './display.ts'
+import {
+  type Entry,
+  ROOT_TITLE,
+  entryAt,
+  filesHolding,
+  firstWords,
+  hunksById,
+  label,
+  leaves,
+  placeKey,
+  samePlace,
+  totalsOf,
+} from './mapModel.ts'
+import { type Level, type Position, deeper, levelOf, next, previous, toLevel, up } from './navigation.ts'
+import { displayPath } from './patch.ts'
+import type { MapAuthor, MapNode, MapView as MapAnswer, RwMap, SubjectDiff } from './protocol/generated.ts'
+
+const LEVELS: { level: Level; name: string }[] = [
+  { level: 0, name: 'Overview' },
+  { level: 1, name: 'Chapter' },
+  { level: 2, name: 'Sketch' },
+  { level: 3, name: 'Source' },
+]
+
+function plural(count: number, noun: string): string {
+  return `${count.toLocaleString('en-US')} ${noun}${count === 1 ? '' : 's'}`
+}
+
+/** A map's authors in words: `claude-code (model-x), Ada`. */
+export function describeAuthors(authors: MapAuthor[]): string {
+  return authors
+    .map((author) => {
+      if (author.kind === 'person') return shown(author.name)
+      if (author.kind === 'agent') return `${shown(author.name ?? 'an agent')} (${shown(author.model)})`
+      return author.model ? `RW (${shown(author.model)})` : 'RW'
+    })
+    .join(', ')
+}
+
+function Risk({ node }: { node: MapNode }) {
+  if (!node.risk) return null
+  return <span className={`risk risk-${node.risk}`}>{node.risk} risk</span>
+}
+
+/** What a set of hunks amounts to: `2 files · +14 −3 · 3 hunks`. */
+function Totals({ diff, hunks }: { diff: SubjectDiff; hunks: string[] }) {
+  const totals = totalsOf(diff, hunks)
+  return (
+    <p className="map-totals">
+      {plural(totals.files, 'file')} · <span className="added">+{totals.added}</span>{' '}
+      <span className="removed">−{totals.removed}</span> · {plural(totals.hunks, 'hunk')}
+    </p>
+  )
+}
+
+/** The hunks an entry holds, one to a line, with where each is. */
+function HunkList({ diff, hunks }: { diff: SubjectDiff; hunks: string[] }) {
+  const located = hunksById(diff)
+  if (hunks.length === 0) return <p className="map-quiet">It covers no hunks.</p>
+  return (
+    <ul className="map-hunks" aria-label="Hunks">
+      {hunks.map((id) => {
+        const found = located.get(id)
+        if (!found) {
+          return (
+            <li key={id}>
+              <code className="hunk-id">{id}</code> is not a hunk of this change
+            </li>
+          )
+        }
+        const { file, hunk } = found
+        const range =
+          hunk.lines.length === 0
+            ? describeHunkWithoutLines(file, hunk)
+            : hunk.newLines > 0
+              ? `lines ${hunk.newStart}–${hunk.newStart + hunk.newLines - 1}`
+              : `lines ${hunk.oldStart}–${hunk.oldStart + hunk.oldLines - 1}, removed`
+        return (
+          <li key={id}>
+            <span className="file-path">{showHidden(displayPath(file)).text}</span> {range}{' '}
+            {hunk.lines.length > 0 ? (
+              <span className="counts">
+                <span className="added">+{hunk.added}</span> <span className="removed">−{hunk.removed}</span>
+              </span>
+            ) : null}{' '}
+            <code className="hunk-id">{id}</code>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+interface PageProps {
+  diff: SubjectDiff
+  entries: Entry[]
+  entry: Entry
+  position: Position
+  go: (to: Position) => void
+}
+
+/** The buttons that step out, in and across from a page. */
+function Steps({ entries, position, go }: Pick<PageProps, 'entries' | 'position' | 'go'>) {
+  const moves: [string, Position][] = [
+    ['Up', up(entries, position)],
+    ['Deeper', deeper(entries, position)],
+    ['Previous', previous(entries, position)],
+    ['Next', next(entries, position)],
+  ]
+  return (
+    <p className="map-steps">
+      {moves.map(([name, to]) => {
+        const here = samePlace(to.place, position.place) && to.source === position.source
+        const target = entryAt(entries, to.place)
+        const where = to.source ? `source of ${target ? label(target) : ''}` : target ? label(target) : ''
+        return (
+          <button key={name} type="button" disabled={here} onClick={() => go(to)}>
+            {name}
+            {here ? '' : `: ${shown(where)}`}
+          </button>
+        )
+      })}
+    </p>
+  )
+}
+
+/** A card for a chapter, a sketch or Unmapped, which leads to its page. */
+function Card({ diff, entry, go }: { diff: SubjectDiff; entry: Entry; go: (to: Position) => void }) {
+  const words = entry.node ? firstWords(entry.node) : 'Hunks that no chapter covers.'
+  return (
+    <li className="map-card">
+      <h3>
+        <button type="button" className="map-card-title" onClick={() => go({ place: entry.place, source: false })}>
+          {shown(label(entry))}
+        </button>
+      </h3>
+      {entry.node ? <Risk node={entry.node} /> : null}
+      {entry.node?.kind === 'pattern' ? <span className="map-kind">pattern</span> : null}
+      {words ? <p>{shown(words)}</p> : null}
+      <Totals diff={diff} hunks={entry.hunks} />
+    </li>
+  )
+}
+
+function Overview({ diff, entries, entry, go, answer, map }: PageProps & { answer: MapAnswer; map: RwMap }) {
+  const all = diff.files.reduce((count, file) => count + file.hunks.length, 0)
+  const chapters = entries.filter((other) => other.depth === 1 && other.place.kind === 'node')
+  const failing = answer.report && !answer.report.valid ? answer.report : undefined
+  return (
+    <>
+      <p className="map-byline">
+        {answer.source === 'starting' ? (
+          <>
+            Nobody has written a map of this change yet. RW computed this one from the diff, so every hunk is in
+            Unmapped. <code>rw map init</code> writes it to a file to start from.
+          </>
+        ) : (
+          <>
+            Map by {describeAuthors(map.provenance.authors)} · revision <code>{answer.revision}</code> · written{' '}
+            {shown(map.provenance.createdAt)}
+          </>
+        )}
+      </p>
+      {failing ? (
+        <div role="alert" className="map-failing">
+          <p>
+            This map no longer passes RW&rsquo;s checks: {plural(failing.problems.length, 'problem')}.{' '}
+            <code>rw map validate</code> lists them.
+          </p>
+          <ul>
+            {failing.problems.slice(0, 5).map((problem, index) => (
+              <li key={index}>
+                Rule {problem.rule}: {shown(problem.message)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {entry.node ? <Body node={entry.node} /> : null}
+
+      {map.claims.length > 0 ? (
+        <section aria-labelledby="claims-heading">
+          <h3 id="claims-heading">Claims</h3>
+          <ul className="map-claims">
+            {map.claims.map((claim, index) => (
+              <li key={index}>
+                {shown(claim.text)} <span className="map-quiet">({claim.status}, from the {claim.source})</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section aria-labelledby="coverage-heading">
+        <h3 id="coverage-heading">Coverage</h3>
+        <p>
+          {plural(all, 'hunk')}: {(entry.hunks.length - map.unmapped.length).toLocaleString('en-US')} in{' '}
+          {plural(chapters.length, 'chapter')}, {map.unmapped.length.toLocaleString('en-US')} unmapped.
+        </p>
+      </section>
+
+      {entry.children.length > 0 ? (
+        <section aria-labelledby="chapters-heading">
+          <h3 id="chapters-heading">Chapters</h3>
+          <ol className="map-cards">
+            {entry.children.map((child) => {
+              const childEntry = entryAt(entries, child)
+              return childEntry ? <Card key={placeKey(child)} diff={diff} entry={childEntry} go={go} /> : null
+            })}
+          </ol>
+        </section>
+      ) : null}
+    </>
+  )
+}
+
+function NodePage({ diff, entries, entry, go }: PageProps) {
+  return (
+    <>
+      {entry.node ? (
+        <p className="map-facts">
+          <Risk node={entry.node} />
+          {entry.node.kind === 'pattern' ? <span className="map-kind">pattern</span> : null}
+        </p>
+      ) : (
+        <p className="map-byline">
+          Hunks that no chapter covers. A map accounts for every hunk: one that is not in a chapter is listed here.
+        </p>
+      )}
+      <Totals diff={diff} hunks={entry.hunks} />
+      {entry.node ? <Body node={entry.node} /> : null}
+      {entry.children.length > 0 ? (
+        <section aria-labelledby="sketches-heading">
+          <h3 id="sketches-heading">Sketches</h3>
+          <ol className="map-cards">
+            {entry.children.map((child) => {
+              const childEntry = entryAt(entries, child)
+              return childEntry ? <Card key={placeKey(child)} diff={diff} entry={childEntry} go={go} /> : null
+            })}
+          </ol>
+        </section>
+      ) : (
+        <section aria-labelledby="hunks-heading">
+          <h3 id="hunks-heading">Hunks</h3>
+          <HunkList diff={diff} hunks={entry.hunks} />
+        </section>
+      )}
+    </>
+  )
+}
+
+/** Level 3: the hunks themselves, under each leaf that holds them, in map order. */
+function Source({ diff, entries, entry }: PageProps) {
+  const parts = leaves(entries, entry.place)
+  if (parts.every((part) => part.hunks.length === 0)) return <p className="map-quiet">It covers no hunks.</p>
+  return (
+    <>
+      {parts.map((part) => (
+        <section key={placeKey(part.place)} className="map-source-part" aria-label={shown(label(part))}>
+          {parts.length > 1 ? <h3>{shown(label(part))}</h3> : null}
+          {filesHolding(diff, part.hunks).map((file) => (
+            <FileView key={file.hunks[0]!.id} file={file} headingLevel={4} />
+          ))}
+        </section>
+      ))}
+    </>
+  )
+}
+
+export interface MapViewProps {
+  diff: SubjectDiff
+  answer: MapAnswer
+  map: RwMap
+  entries: Entry[]
+  position: Position
+  go: (to: Position) => void
+}
+
+export function MapView({ diff, answer, map, entries, position, go }: MapViewProps) {
+  const entry = entryAt(entries, position.place) ?? entries[0]!
+  const level = levelOf(entries, position)
+  const heading = useRef<HTMLHeadingElement>(null)
+  // A move puts the reader at the top of the new page, and tells a screen reader where that is.
+  const key = `${placeKey(position.place)}/${position.source}`
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) {
+      first.current = false
+      return
+    }
+    heading.current?.focus()
+  }, [key])
+
+  const title = entry.depth === 0 ? shown(map.root.title) : shown(label(entry))
+  const props: PageProps = { diff, entries, entry, position, go }
+  return (
+    <div className="map">
+      <nav className="map-levels" aria-label="Zoom level">
+        {LEVELS.map(({ level: tab, name }) => {
+          const to = toLevel(entries, position, tab)
+          return (
+            <button
+              key={tab}
+              type="button"
+              aria-pressed={level === tab}
+              disabled={to === undefined}
+              onClick={() => to && go(to)}
+            >
+              {tab} {name}
+            </button>
+          )
+        })}
+        <span className="map-keys">
+          Keys: <kbd>d</kbd> deeper, <kbd>u</kbd> up, <kbd>n</kbd> next, <kbd>p</kbd> previous, <kbd>0</kbd> to{' '}
+          <kbd>3</kbd> zoom, <kbd>f</kbd> files
+        </span>
+      </nav>
+
+      <nav className="map-outline" aria-label="Map outline">
+        <ol>
+          {entries.map((item) => (
+            <li key={placeKey(item.place)} className={`depth-${item.depth}`}>
+              <button
+                type="button"
+                aria-current={samePlace(item.place, position.place) ? 'true' : undefined}
+                onClick={() => go({ place: item.place, source: false })}
+              >
+                {item.depth === 0 ? ROOT_TITLE : shown(label(item))}
+                {item.place.kind === 'unmapped' ? ` (${item.hunks.length})` : ''}
+              </button>
+              {item.node?.risk ? <Risk node={item.node} /> : null}
+            </li>
+          ))}
+        </ol>
+      </nav>
+
+      <section className="map-page" aria-labelledby="map-page-heading">
+        <h2 id="map-page-heading" tabIndex={-1} ref={heading}>
+          {position.source ? `Source of ${title}` : title}
+        </h2>
+        <Steps entries={entries} position={position} go={go} />
+        {position.source ? (
+          <Source {...props} />
+        ) : entry.depth === 0 ? (
+          <Overview {...props} answer={answer} map={map} />
+        ) : (
+          <NodePage {...props} />
+        )}
+      </section>
+    </div>
+  )
+}

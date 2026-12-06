@@ -32,6 +32,8 @@ pub fn protocol_schema() -> Value {
     register::<map::RwMap>(&mut generator);
     register::<report::MapReport>(&mut generator);
     register::<report::MapRevisions>(&mut generator);
+    register::<report::MapView>(&mut generator);
+    register::<rpc::MapParams>(&mut generator);
 
     let definitions = generator.take_definitions(true);
     sort_keys(json!({

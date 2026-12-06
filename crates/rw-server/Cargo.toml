@@ -11,6 +11,7 @@ workspace = true
 
 [dependencies]
 rw-core.workspace = true
+rw-map.workspace = true
 rw-protocol.workspace = true
 
 axum.workspace = true

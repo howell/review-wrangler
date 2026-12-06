@@ -1,16 +1,25 @@
 //! `POST /rpc`: JSON-RPC 2.0 (D-08; Specifications → Local protocol).
 //!
-//! M0 has two methods, `subject.resolve` and `subject.hunks`. A request that
-//! reaches this handler has already passed the guard.
+//! The subject methods came in M0. M1 adds the map methods, which answer
+//! from the same code as `rw map`. A request that reaches this handler has
+//! already passed the guard.
 
 use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use rw_core::Review;
+use rw_core::diff::diff_trees;
+use rw_core::log::Log;
+use rw_map::{Change, GitTrees, Store};
 use rw_protocol::rpc::{
-    JSONRPC_VERSION, METHOD_SUBJECT_HUNKS, METHOD_SUBJECT_RESOLVE, RpcId, RpcRequest, RpcResponse,
-    SubjectParams, error_code,
+    JSONRPC_VERSION, METHOD_MAP_GET, METHOD_MAP_PUT_DRAFT, METHOD_MAP_REVISIONS,
+    METHOD_MAP_VALIDATE, METHOD_SUBJECT_HUNKS, METHOD_SUBJECT_RESOLVE, MapParams, RpcId,
+    RpcRequest, RpcResponse, SubjectParams, error_code,
 };
+use rw_protocol::{MapRevisions, SubjectSpec};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::AppState;
@@ -34,6 +43,14 @@ pub(crate) async fn handle(
 
     let response = respond(&state, &body).await;
     axum::Json(response).into_response()
+}
+
+/// Why a request was not answered with a result.
+enum Failure {
+    /// The params are not what the method takes.
+    Params(String),
+    /// RW could not carry the request out. The message says why.
+    Operation(String),
 }
 
 /// Answers one JSON-RPC request. Protocol-level failures are JSON-RPC errors
@@ -76,70 +93,138 @@ async fn respond(state: &AppState, body: &[u8]) -> RpcResponse {
         return RpcResponse::error(id, error_code::INVALID_REQUEST, "`jsonrpc` must be \"2.0\"");
     }
 
-    match request.method.as_str() {
+    let method = request.method.clone();
+    let answer = match method.as_str() {
         METHOD_SUBJECT_RESOLVE | METHOD_SUBJECT_HUNKS => {
-            let params: SubjectParams = match request.params {
-                None | Some(Value::Null) => SubjectParams::default(),
-                // Params are named. A list would be read by position, and an
-                // empty one would pass for "no params".
-                Some(params) if !params.is_object() => {
-                    return RpcResponse::error(
-                        id,
-                        error_code::INVALID_PARAMS,
-                        "invalid params: expected an object of named params",
-                    );
+            let with_hunks = method == METHOD_SUBJECT_HUNKS;
+            run(state, optional(request.params), move |state, params: SubjectParams| {
+                let subject = resolve(state, params.spec, params.base)?.subject;
+                if with_hunks {
+                    json(rw_core::diff_of(&state.git, subject))
+                } else {
+                    json(Ok(subject))
                 }
-                Some(params) => match serde_json::from_value(params) {
-                    Ok(params) => params,
-                    Err(error) => {
-                        return RpcResponse::error(
-                            id,
-                            error_code::INVALID_PARAMS,
-                            format!("invalid params: {error}"),
-                        );
-                    }
-                },
-            };
-            let with_hunks = request.method == METHOD_SUBJECT_HUNKS;
-            match subject(state, params, with_hunks).await {
-                Ok(result) => RpcResponse::result(id, result),
-                Err(message) => RpcResponse::error(id, error_code::OPERATION_FAILED, message),
-            }
+            })
+            .await
         }
-        other => RpcResponse::error(
-            id,
-            error_code::METHOD_NOT_FOUND,
-            format!("no method named `{other}`"),
-        ),
+        METHOD_MAP_GET => {
+            run(state, optional(request.params), |state, params: SubjectParams| {
+                let subject = resolve(state, params.spec, params.base)?.subject;
+                json(rw_map::view::view(&state.git, subject))
+            })
+            .await
+        }
+        METHOD_MAP_REVISIONS => {
+            run(state, optional(request.params), |state, params: SubjectParams| {
+                let subject = resolve(state, params.spec, params.base)?.subject;
+                rw_map::require_fixed_head(&subject).map_err(operation)?;
+                let files = diff_trees(&state.git, &subject.base.tree, &subject.head.tree)
+                    .map_err(operation)?;
+                let change = Change { subject: &subject, files: &files };
+                let revisions = rw_map::view::revisions(&Store::open(&state.git), &change)
+                    .map_err(operation)?;
+                json(Ok(MapRevisions { subject: subject.clone(), revisions }))
+            })
+            .await
+        }
+        METHOD_MAP_VALIDATE | METHOD_MAP_PUT_DRAFT => {
+            let store_it = method == METHOD_MAP_PUT_DRAFT;
+            run(state, required(request.params), move |state, params: MapParams| {
+                let review = resolve(state, params.spec, params.base)?;
+                let subject = &review.subject;
+                rw_map::require_fixed_head(subject).map_err(operation)?;
+                let files = diff_trees(&state.git, &subject.base.tree, &subject.head.tree)
+                    .map_err(operation)?;
+                let change = Change { subject, files: &files };
+                let store = Store::open(&state.git);
+                let mut trees = GitTrees::new(&state.git, &subject.base.tree, &subject.head.tree);
+                // The map is checked as a file would be: as text.
+                let text = serde_json::to_vec(&params.map).map_err(operation)?;
+                if !store_it {
+                    let held = store.held_for(&change).map_err(operation)?;
+                    let checked = rw_map::check_map(&text, &change, &held, &mut trees);
+                    return json(checked.map(|checked| checked.report));
+                }
+                let drafted =
+                    rw_map::draft(&text, &change, &store, &mut trees).map_err(operation)?;
+                // Every draft is counted, as `rw map draft` counts it. A log
+                // that cannot be written is no reason to lose the answer.
+                let _ = Log::new(&state.git, review.config.log)
+                    .record("map.draft", drafted.log_entry(&text));
+                json(Ok(drafted.report))
+            })
+            .await
+        }
+        other => {
+            return RpcResponse::error(
+                id,
+                error_code::METHOD_NOT_FOUND,
+                format!("no method named `{other}`"),
+            );
+        }
+    };
+    match answer {
+        Ok(result) => RpcResponse::result(id, result),
+        Err(Failure::Params(message)) => {
+            RpcResponse::error(id, error_code::INVALID_PARAMS, message)
+        }
+        Err(Failure::Operation(message)) => {
+            RpcResponse::error(id, error_code::OPERATION_FAILED, message)
+        }
     }
 }
 
-/// Resolves a subject and, for `subject.hunks`, computes its diff. Git runs
-/// on a blocking thread so that slow repositories do not stall the server.
-async fn subject(
+/// Reads a method's params. Params are named: a list would be read by
+/// position, and an empty one would pass for "no params".
+fn required<P: DeserializeOwned>(params: Option<Value>) -> Result<P, Failure> {
+    match params {
+        Some(params) if params.is_object() => serde_json::from_value(params)
+            .map_err(|error| Failure::Params(format!("invalid params: {error}"))),
+        _ => Err(Failure::Params("invalid params: expected an object of named params".to_owned())),
+    }
+}
+
+/// As [`required`], for a method whose params may all be left out.
+fn optional<P: DeserializeOwned + Default>(params: Option<Value>) -> Result<P, Failure> {
+    match params {
+        None | Some(Value::Null) => Ok(P::default()),
+        params => required(params),
+    }
+}
+
+/// Runs a method's work on a blocking thread, so that a slow repository does
+/// not stall the server.
+async fn run<P: Send + 'static>(
     state: &AppState,
-    params: SubjectParams,
-    with_hunks: bool,
-) -> Result<Value, String> {
+    params: Result<P, Failure>,
+    work: impl FnOnce(&AppState, P) -> Result<Value, Failure> + Send + 'static,
+) -> Result<Value, Failure> {
+    let params = params?;
     let state = state.clone();
-    let work = move || -> Result<Value, String> {
-        let spec = params.spec.unwrap_or_else(|| state.spec.clone());
-        // A `base` in the request replaces the one `rw serve` was started with.
-        let base = params.base.or_else(|| state.base.clone());
-        // The same rule as the CLI for whose settings apply (D-10): a pull
-        // request never gets the working tree's.
-        let subject = rw_core::resolve_under_settings(&state.git, &spec, &state.sources, base)
-            .map_err(|error| error.to_string())?
-            .subject;
-        let result = if with_hunks {
-            let diff = rw_core::diff_of(&state.git, subject).map_err(|error| error.to_string())?;
-            serde_json::to_value(diff)
-        } else {
-            serde_json::to_value(subject)
-        };
-        result.map_err(|error| error.to_string())
-    };
-    tokio::task::spawn_blocking(work)
+    tokio::task::spawn_blocking(move || work(&state, params))
         .await
-        .map_err(|error| format!("the request did not finish: {error}"))?
+        .map_err(|error| Failure::Operation(format!("the request did not finish: {error}")))?
+}
+
+fn operation(error: impl std::fmt::Display) -> Failure {
+    Failure::Operation(error.to_string())
+}
+
+fn json<T: Serialize>(result: rw_core::Result<T>) -> Result<Value, Failure> {
+    serde_json::to_value(result.map_err(operation)?).map_err(operation)
+}
+
+/// Resolves the subject a request names, or the one the server was started
+/// with. A `base` in the request replaces the one `rw serve` was started with.
+///
+/// The same rule as the CLI for whose settings apply (D-10): a pull request
+/// never gets the working tree's.
+fn resolve(
+    state: &AppState,
+    spec: Option<SubjectSpec>,
+    base: Option<String>,
+) -> Result<Review, Failure> {
+    let spec = spec.unwrap_or_else(|| state.spec.clone());
+    let base = base.or_else(|| state.base.clone());
+    rw_core::resolve_under_settings(&state.git, &spec, &state.sources, base).map_err(operation)
 }

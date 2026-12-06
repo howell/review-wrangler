@@ -130,22 +130,6 @@ export type NodeKind = 'summary' | 'chapter' | 'pattern' | 'snippet'
  */
 export type Risk = 'low' | 'medium' | 'high'
 /**
- * Names one revision of a map: `m1_` followed by 32 lowercase hex digits, taken from a hash of the map's canonical JSON. An edited map never keeps its ID, and a reformatted one never loses it.
- */
-export type MapRevision = string
-/**
- * What a revision's ID names.
- */
-export type RevisionKind = 'commit' | 'tree'
-/**
- * Which form of subject this is.
- */
-export type SubjectKind = 'worktree' | 'branch' | 'range' | 'pr' | 'snapshot'
-/**
- * A request ID, echoed in the response.
- */
-export type RpcId = number | string | null
-/**
  * What to review, before RW has looked anything up.
  */
 export type SubjectSpec =
@@ -184,6 +168,26 @@ export type SubjectSpec =
        */
       number: number
     }
+/**
+ * Names one revision of a map: `m1_` followed by 32 lowercase hex digits, taken from a hash of the map's canonical JSON. An edited map never keeps its ID, and a reformatted one never loses it.
+ */
+export type MapRevision = string
+/**
+ * What a revision's ID names.
+ */
+export type RevisionKind = 'commit' | 'tree'
+/**
+ * Which form of subject this is.
+ */
+export type SubjectKind = 'worktree' | 'branch' | 'range' | 'pr' | 'snapshot'
+/**
+ * Where the map RW shows for a subject came from.
+ */
+export type MapSource = 'written' | 'starting' | 'none'
+/**
+ * A request ID, echoed in the response.
+ */
+export type RpcId = number | string | null
 
 export interface RwProtocolSchema {
   [k: string]: unknown
@@ -513,6 +517,27 @@ export interface MapNode {
   [k: string]: unknown
 }
 /**
+ * Params of `map.validate` and `map.putDraft`: a subject, and a map to hold
+ * against it.
+ */
+export interface MapParams {
+  /**
+   * A branch or revision to compare against instead of the default branch.
+   */
+  base?: string | null
+  /**
+   * The map, as the JSON document it was written as. It is checked as a
+   * file would be, so anything may be sent here.
+   */
+  map: {
+    [k: string]: unknown
+  }
+  /**
+   * The subject to look up. When absent, the subject `rw serve` was started with.
+   */
+  spec?: SubjectSpec | null
+}
+/**
  * One reason a map is not valid.
  */
 export interface MapProblem {
@@ -696,6 +721,47 @@ export interface MapSubject {
   [k: string]: unknown
 }
 /**
+ * The map RW shows for a subject: what `map.get` returns.
+ */
+export interface MapView {
+  /**
+   * The map. Absent when `source` is `none`.
+   */
+  map?: RwMap | null
+  /**
+   * Why the subject has no map, in words, when `source` is `none`.
+   */
+  reason?: string | null
+  /**
+   * What checking a written map against the subject found. A map RW
+   * stored was valid then; this says whether it still is.
+   */
+  report?: MapReport | null
+  /**
+   * The map's revision ID. Absent when `source` is `none`.
+   */
+  revision?: MapRevision | null
+  source: MapSource
+  subject: Subject
+}
+/**
+ * RW's reviewable explanation of a subject: a tree of chapters at several
+ * levels of detail, with citations and a coverage ledger.
+ */
+export interface RwMap {
+  claims: Claim[]
+  format: MapFormat
+  hunkFormat: HunkFormat
+  provenance: Provenance
+  root: MapNode
+  subject: MapSubject
+  /**
+   * Hunks no chapter covers. Together with every leaf's `covers`, this is the coverage ledger.
+   */
+  unmapped: HunkId[]
+  [k: string]: unknown
+}
+/**
  * Who wrote a map, and when (D-35).
  */
 export interface Provenance {
@@ -749,23 +815,6 @@ export interface RpcResponse {
    */
   jsonrpc: string
   result?: unknown
-}
-/**
- * RW's reviewable explanation of a subject: a tree of chapters at several
- * levels of detail, with citations and a coverage ledger.
- */
-export interface RwMap {
-  claims: Claim[]
-  format: MapFormat
-  hunkFormat: HunkFormat
-  provenance: Provenance
-  root: MapNode
-  subject: MapSubject
-  /**
-   * Hunks no chapter covers. Together with every leaf's `covers`, this is the coverage ledger.
-   */
-  unmapped: HunkId[]
-  [k: string]: unknown
 }
 /**
  * A subject with its full diff: what `rw diff --json` prints and `subject.hunks` returns.

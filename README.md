@@ -6,7 +6,7 @@ RW is not an AI reviewer. It doesn't hunt for bugs. It organizes, explains and r
 
 ## Status
 
-Early development. Milestone M0 (Foundations) is built: one `rw` binary, diffs RW computes itself, and hunk IDs that come out the same on every machine. Milestone M1 (maps written by the agent or person who made the change) is under way: the map format, its checks and stored revisions are in, and the map view, review state and comments are still to come. The plan is in [the RW Bible](docs/bible.md).
+Early development. Milestone M0 (Foundations) is built: one `rw` binary, diffs RW computes itself, and hunk IDs that come out the same on every machine. Milestone M1 (maps written by the agent or person who made the change) is under way: the map format, its checks, stored revisions and the map view are in, and review state and comments are still to come. The plan is in [the RW Bible](docs/bible.md).
 
 What works today:
 
@@ -14,7 +14,8 @@ What works today:
 | --- | --- |
 | `rw diff [subject]` | Prints the subject's diff, with a hunk ID after each hunk header. `--json` prints files, hunks, IDs and lines. |
 | `rw hunks [subject]` | Lists the subject's hunks and their IDs. `--json` prints them without their lines. |
-| `rw serve [subject]` | Starts a server on 127.0.0.1 and prints a one-time link that shows the diff in your browser. |
+| `rw review [subject]` | Opens the subject in your browser, through its map: an overview, chapters, sketches and the source, with every hunk accounted for. With no map yet, it shows the files. |
+| `rw serve [subject]` | Starts the same server on 127.0.0.1 and prints its one-time link, without opening a browser. |
 | `rw doctor` | Checks the setup `rw` depends on. `--bundle <file>` writes the report to a file; nothing is sent anywhere. |
 | `rw snapshot` | Records the working tree as a commit under `refs/rw/`, without touching your index, HEAD or branches, and prints its name. A map needs a head that stays put, so this is how uncommitted work gets one. |
 | `rw map init <subject>` | Writes the starting map of a change: valid, with every hunk listed as unmapped, for a person or an agent to edit. |

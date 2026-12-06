@@ -1184,6 +1184,7 @@ dependencies = [
  "http-body-util",
  "rust-embed",
  "rw-core",
+ "rw-map",
  "rw-protocol",
  "serde",
  "serde_json",

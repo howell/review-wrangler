@@ -33,7 +33,16 @@ function hunkRange(hunk: FileDiff['hunks'][number]): string {
   return `old lines ${range(hunk.oldStart, hunk.oldLines)}, new lines ${range(hunk.newStart, hunk.newLines)}`
 }
 
-export function FileView({ file }: { file: FileDiff }) {
+export interface FileViewProps {
+  file: FileDiff
+  /** Where the map puts each hunk, by hunk ID, such as `1.2 The limit`. Shown beside the hunk. */
+  places?: ReadonlyMap<string, string>
+  /** The level of the file's heading: 2 on the page of files, deeper under a chapter's own headings. */
+  headingLevel?: 2 | 4
+}
+
+export function FileView({ file, places, headingLevel = 2 }: FileViewProps) {
+  const Heading = `h${headingLevel}` as const
   const changedLines = file.hunks.reduce((total, hunk) => total + hunk.added + hunk.removed, 0)
   const [open, setOpen] = useState(changedLines <= LARGE_FILE_LINES)
   const drawable = hasLines(file)
@@ -53,7 +62,7 @@ export function FileView({ file }: { file: FileDiff }) {
   return (
     <section className="file" aria-label={path.text}>
       <header className="file-header">
-        <h2 className="file-path">
+        <Heading className="file-path">
           {moved && file.oldPath != null ? (
             <>
               <span className="file-old-path">{oldPath.text}</span>
@@ -61,7 +70,7 @@ export function FileView({ file }: { file: FileDiff }) {
             </>
           ) : null}
           {path.text}
-        </h2>
+        </Heading>
         <p className="file-facts">
           <span className={`status status-${file.status}`}>{statusLabel(file)}</span>
           {drawable ? (
@@ -112,6 +121,7 @@ export function FileView({ file }: { file: FileDiff }) {
                 <li key={hunk.id}>
                   <code className="hunk-id">{hunk.id}</code>{' '}
                   {hunk.lines.length > 0 ? hunkRange(hunk) : describeHunkWithoutLines(file, hunk)}
+                  {places?.has(hunk.id) ? <span className="hunk-place"> · in {places.get(hunk.id)}</span> : null}
                 </li>
               ))}
             </ul>

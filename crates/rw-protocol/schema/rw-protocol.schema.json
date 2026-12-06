@@ -735,6 +735,37 @@
       ],
       "type": "object"
     },
+    "MapParams": {
+      "additionalProperties": false,
+      "description": "Params of `map.validate` and `map.putDraft`: a subject, and a map to hold\nagainst it.",
+      "properties": {
+        "base": {
+          "description": "A branch or revision to compare against instead of the default branch.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "map": {
+          "description": "The map, as the JSON document it was written as. It is checked as a\nfile would be, so anything may be sent here."
+        },
+        "spec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubjectSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The subject to look up. When absent, the subject `rw serve` was started with."
+        }
+      },
+      "required": [
+        "map"
+      ],
+      "type": "object"
+    },
     "MapProblem": {
       "description": "One reason a map is not valid.",
       "properties": {
@@ -912,6 +943,26 @@
       ],
       "type": "object"
     },
+    "MapSource": {
+      "description": "Where the map RW shows for a subject came from.",
+      "oneOf": [
+        {
+          "const": "written",
+          "description": "A person or an agent wrote it, and RW holds it as a revision.",
+          "type": "string"
+        },
+        {
+          "const": "starting",
+          "description": "Nobody has written one: RW computed the starting map from the diff.",
+          "type": "string"
+        },
+        {
+          "const": "none",
+          "description": "The subject has no map, such as the working tree, which changes under one.",
+          "type": "string"
+        }
+      ]
+    },
     "MapSubject": {
       "additionalProperties": true,
       "description": "The change a map describes.\n\nA map belongs to a pair of trees (D-18): hunk IDs depend on nothing else, so\nRW checks a map against the two trees and files it under them. The\nrevisions are kept for the record.",
@@ -952,6 +1003,63 @@
         "headTree",
         "base",
         "head"
+      ],
+      "type": "object"
+    },
+    "MapView": {
+      "description": "The map RW shows for a subject: what `map.get` returns.",
+      "properties": {
+        "map": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RwMap"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The map. Absent when `source` is `none`."
+        },
+        "reason": {
+          "description": "Why the subject has no map, in words, when `source` is `none`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "report": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MapReport"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What checking a written map against the subject found. A map RW\nstored was valid then; this says whether it still is."
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MapRevision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The map's revision ID. Absent when `source` is `none`."
+        },
+        "source": {
+          "$ref": "#/$defs/MapSource"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject",
+          "description": "The subject RW resolved. The page holds its diff from `subject.hunks`\nand checks that both answers are for the same two trees."
+        }
+      },
+      "required": [
+        "subject",
+        "source"
       ],
       "type": "object"
     },

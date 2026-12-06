@@ -163,3 +163,277 @@ main {
   border: 1px solid var(--border, currentColor);
   border-radius: 6px;
 }
+
+/* --- The map view ---------------------------------------------------------- */
+
+.view-toggle {
+  display: inline-flex;
+}
+
+.view-toggle button:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.view-toggle button:last-child {
+  border-radius: 0 6px 6px 0;
+  border-left: 0;
+}
+
+button[aria-pressed='true'] {
+  background: var(--text);
+  color: var(--surface);
+  border-color: var(--text);
+}
+
+.map {
+  display: grid;
+  grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr);
+  grid-template-areas: 'levels levels' 'outline page';
+  gap: 1rem;
+}
+
+@media (max-width: 760px) {
+  .map {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'levels' 'outline' 'page';
+  }
+}
+
+.map-levels {
+  grid-area: levels;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.map-keys {
+  margin-left: 0.75rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+kbd {
+  padding: 0 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+}
+
+.map-outline {
+  grid-area: outline;
+  align-self: start;
+}
+
+.map-outline ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-outline li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.15rem;
+}
+
+.map-outline li.depth-2 {
+  padding-left: 1.25rem;
+  font-size: 0.9rem;
+}
+
+.map-outline button {
+  flex: 1;
+  padding: 0.3rem 0.5rem;
+  border-color: transparent;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.map-outline button[aria-current='true'] {
+  background: var(--surface);
+  border-color: var(--border);
+  color: inherit;
+  font-weight: 600;
+}
+
+.map-page {
+  grid-area: page;
+  min-width: 0;
+}
+
+.map-page h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.4rem;
+  overflow-wrap: anywhere;
+}
+
+.map-page h2:focus {
+  outline: none;
+}
+
+.map-page h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 1rem;
+}
+
+.map-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0 0 1rem;
+}
+
+.map-byline,
+.map-totals,
+.map-quiet,
+.snippet-facts {
+  color: var(--muted);
+}
+
+.map-totals,
+.map-facts {
+  margin: 0.25rem 0;
+}
+
+.map-facts {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.risk,
+.map-kind,
+.trust {
+  padding: 0 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.risk-high {
+  border-color: var(--removed);
+  color: var(--removed);
+}
+
+.map-failing {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--removed);
+  border-radius: 6px;
+}
+
+.prose {
+  max-width: 46rem;
+  margin: 0 0 0.75rem;
+}
+
+.cite-marker {
+  margin: 0 0.1rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  vertical-align: 0.1rem;
+}
+
+.cites {
+  max-width: 46rem;
+  margin: 0.5rem 0 0;
+  padding-left: 1.5rem;
+  font-size: 0.9rem;
+}
+
+.quote,
+.diagram pre {
+  margin: 0.25rem 0 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85rem;
+}
+
+.diagram {
+  margin: 0 0 0.75rem;
+}
+
+.diagram figcaption {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.snippet {
+  max-width: 46rem;
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.snippet p {
+  margin: 0;
+}
+
+.snippet-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.snippet-text {
+  white-space: pre-wrap;
+}
+
+.map-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-card {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.map-card h3 {
+  margin: 0 0 0.25rem;
+}
+
+.map-card p {
+  margin: 0.25rem 0 0;
+}
+
+.map-card-title {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+
+.map-hunks,
+.map-claims {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.map-hunks li {
+  margin-bottom: 0.15rem;
+  overflow-wrap: anywhere;
+}
+
+.hunk-place {
+  color: var(--text);
+}

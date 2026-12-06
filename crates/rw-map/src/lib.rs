@@ -9,6 +9,7 @@ pub mod rules;
 pub mod starting;
 pub mod store;
 pub mod trees;
+pub mod view;
 
 pub use canonical::{canonical_json, revision_of};
 pub use check::{

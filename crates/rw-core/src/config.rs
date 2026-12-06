@@ -38,8 +38,9 @@ pub const ENV_DEFAULT_BRANCH: &str = "RW_DEFAULT_BRANCH";
 pub const ENV_REMOTE: &str = "RW_REMOTE";
 pub const ENV_SERVE_PORT: &str = "RW_SERVE_PORT";
 pub const ENV_SERVE_OPEN: &str = "RW_SERVE_OPEN";
-pub const ENV_VARIABLES: [&str; 4] =
-    [ENV_DEFAULT_BRANCH, ENV_REMOTE, ENV_SERVE_PORT, ENV_SERVE_OPEN];
+pub const ENV_LOG: &str = "RW_LOG";
+pub const ENV_VARIABLES: [&str; 5] =
+    [ENV_DEFAULT_BRANCH, ENV_REMOTE, ENV_SERVE_PORT, ENV_SERVE_OPEN, ENV_LOG];
 
 /// RW's settings once every source has been merged.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +51,9 @@ pub struct Config {
     /// The remote pull requests are fetched from.
     pub remote: String,
     pub serve: ServeConfig,
+    /// Whether RW keeps its local log of what happened in reviews, in
+    /// `.git/rw/log.jsonl`. Off unless the user turns it on (D-05).
+    pub log: bool,
 }
 
 /// Settings for `rw serve`.
@@ -67,6 +71,7 @@ impl Default for Config {
             default_branch: None,
             remote: "origin".into(),
             serve: ServeConfig { port: 0, open: false },
+            log: false,
         }
     }
 }
@@ -90,6 +95,7 @@ impl Config {
                     .find_map(|layer| layer.serve.open)
                     .unwrap_or(defaults.serve.open),
             },
+            log: layers.iter().find_map(|layer| layer.log).unwrap_or(defaults.log),
         }
     }
 
@@ -110,6 +116,7 @@ pub struct Layer {
     pub default_branch: Option<String>,
     pub remote: Option<String>,
     pub serve: ServeLayer,
+    pub log: Option<bool>,
 }
 
 /// The `[serve]` table of a config file.
@@ -142,7 +149,7 @@ impl Layer {
         let mut unknown_keys = Vec::new();
         for (key, value) in &table {
             match (key.as_str(), value) {
-                ("default_branch" | "remote", _) => {}
+                ("default_branch" | "remote" | "log", _) => {}
                 ("serve", toml::Value::Table(serve)) => {
                     for key in serve.keys().filter(|key| !matches!(key.as_str(), "port" | "open")) {
                         unknown_keys.push(format!("serve.{key}"));
@@ -171,6 +178,9 @@ impl Layer {
         refuse(self.remote.is_some(), "remote");
         refuse(self.serve.port.is_some(), "serve.port");
         refuse(self.serve.open.is_some(), "serve.open");
+        // The log is opt-in (D-05): the person reviewing turns it on, not a
+        // repository on their behalf.
+        refuse(self.log.is_some(), "log");
         (Layer::default(), refused)
     }
 
@@ -189,18 +199,21 @@ impl Layer {
                 })?),
                 None => None,
             };
-        let open = match non_empty(ENV_SERVE_OPEN) {
-            Some(value) => Some(match value.to_ascii_lowercase().as_str() {
-                "1" | "true" | "yes" | "on" => true,
-                "0" | "false" | "no" | "off" => false,
-                _ => return Err(invalid(ENV_SERVE_OPEN, &value, "true or false")),
-            }),
-            None => None,
+        let switch = |name: &str| -> Result<Option<bool>> {
+            match non_empty(name) {
+                Some(value) => match value.to_ascii_lowercase().as_str() {
+                    "1" | "true" | "yes" | "on" => Ok(Some(true)),
+                    "0" | "false" | "no" | "off" => Ok(Some(false)),
+                    _ => Err(invalid(name, &value, "true or false")),
+                },
+                None => Ok(None),
+            }
         };
         Ok(Layer {
             default_branch: non_empty(ENV_DEFAULT_BRANCH),
             remote: non_empty(ENV_REMOTE),
-            serve: ServeLayer { port, open },
+            serve: ServeLayer { port, open: switch(ENV_SERVE_OPEN)? },
+            log: switch(ENV_LOG)?,
         })
     }
 }
@@ -432,6 +445,7 @@ mod tests {
             r#"
             default_branch = "trunk"
             remote = "upstream"
+            log = true
 
             [serve]
             port = 4100
@@ -442,6 +456,19 @@ mod tests {
         assert_eq!(config.default_branch.as_deref(), Some("trunk"));
         assert_eq!(config.remote, "upstream");
         assert_eq!(config.serve, ServeConfig { port: 4100, open: true });
+        assert!(config.log);
+    }
+
+    #[test]
+    fn the_log_is_off_until_the_user_turns_it_on() {
+        assert!(!Config::default().log);
+        let on = Layer::from_env(&env(&[(ENV_LOG, "true")])).expect("valid");
+        assert!(Config::from_layers(&[&on]).log);
+        // The environment can turn off what the user's file turned on.
+        let off = Layer::from_env(&env(&[(ENV_LOG, "0")])).expect("valid");
+        assert!(!Config::from_layers(&[&off, &file("log = true\n")]).log);
+        let error = Layer::from_env(&env(&[(ENV_LOG, "maybe")])).expect_err("not a switch");
+        assert!(error.to_string().contains("RW_LOG"), "{error}");
     }
 
     #[test]
@@ -469,11 +496,12 @@ mod tests {
         // D-10: each of them decides what is compared, where pull requests
         // come from or how the server starts.
         let repo = file(
-            "remote = \"from-repo\"\ndefault_branch = \"repo-branch\"\n[serve]\nport = 1111\nopen = true\n",
+            "remote = \"from-repo\"\ndefault_branch = \"repo-branch\"\nlog = true\n[serve]\nport = 1111\nopen = true\n",
         );
         let (kept, refused) = repo.for_repository();
         assert_eq!(kept, Layer::default());
-        assert_eq!(refused, ["default_branch", "remote", "serve.port", "serve.open"]);
+        // The log is opt-in: a repository cannot opt its reviewers in.
+        assert_eq!(refused, ["default_branch", "remote", "serve.port", "serve.open", "log"]);
 
         let (kept, refused) = file("[serve]\nopen = false\n").for_repository();
         assert_eq!(kept, Layer::default());

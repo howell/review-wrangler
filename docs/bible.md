@@ -274,7 +274,7 @@ RW's first users are individual developers reviewing their own coding agents' ch
 
 ### Setting up the RW repository
 
-- `.rw/config.toml` with the reviewer's identity and, from M4, model settings.
+- From M4, `.rw/config.toml` with model settings. The reviewer's identity and the choice to keep a log are each person's own, and live in their own config file (D-10).
 - `.rw/goals.md`, a short statement of what RW is for. It becomes a source of claims from M4.
 - Sections in `AGENTS.md` and `CLAUDE.md` that require a draft map for every change and point at the draft-map skill.
 - A PR template with two checkboxes: "Map attached" and "Reviewed in RW".
@@ -301,7 +301,7 @@ If RW is broken, fall back to GitHub and log the failure. Shipping RW is never b
 
 ### Measuring it
 
-RW keeps an opt-in local log in `.git/rw/log.jsonl`. It is never sent anywhere (see D-05). It records:
+RW keeps an opt-in local log in `.git/rw/log.jsonl`. It is never sent anywhere (see D-05). It is off until the user sets `log = true` in their own config file or `RW_LOG=1` in the environment; a repository's config file cannot turn it on. `rw note` is the exception: asking for a note is opting in to that note, so it is written whatever the setting. Each line of the file is one JSON object with the time (`at`), what happened (`event`), the version of RW that wrote it (`rw`) and that event's own members. The log holds what happened and never a map's words or a file's content. It records:
 
 - time spent per review, and which snippets were opened or muted, per provider
 - Unmapped hunks per map
@@ -313,6 +313,13 @@ RW keeps an opt-in local log in `.git/rw/log.jsonl`. It is never sent anywhere (
 - friction notes captured with `rw note "…"`
 
 The log is also the only measure of whether maps help. Nothing in the plan compares a review made with a map against one made without (see Risks).
+
+The events so far, with later milestones adding theirs:
+
+| Event | Written by | Carries |
+| --- | --- | --- |
+| `map.draft` | Every `rw map draft`, stored or refused | The subject, whether the map was valid and stored, its revision ID, its authors, the rule and short name of each problem, and the coverage counts |
+| `note` | `rw note` | The text, and the branch and commit it was written on |
 
 Once a week, a short look at the log picks the next week's top fix. Every bug found after merge that RW should have surfaced becomes an eval case in `evals/` and a regression fixture.
 
@@ -1039,11 +1046,12 @@ Subjects, as every command that takes one reads them:
 
 Maps need a head that stays put. Every `rw map` command therefore takes a branch, a range, a pull request or a snapshot, and given the working tree it stops and says so.
 
-- **`rw map validate` and `rw map draft`** read the map named by `--from <file>`, or standard input for `-`. Both print the same report and exit with 1 when the map breaks a rule. `validate` stores nothing and can be run as often as wanted; without `--from` it checks the map RW holds. `draft` stores a valid map as a new revision, which makes it canonical.
+- **`rw map validate` and `rw map draft`** read the map named by `--from <file>`, or standard input for `-`. Both print the same report and exit with 1 when the map breaks a rule. `validate` stores nothing and can be run as often as wanted; without `--from` it checks the map RW holds. `draft` stores a valid map as a new revision, which makes it canonical, and is what the dogfood log counts.
 - **`rw map cite`** takes the lines to cite as its arguments, as `<file>:<line>` or `<file>:<first>-<last>`, so it takes its subject as `--subject <subject>`, and `--side base` reads the file as it was before the change. It prints one anchor to a line, as JSON.
 - **`rw map show`** prints the canonical map as an outline: chapters, prose, citations and the hunks each leaf covers. With `--json` it prints the map itself, byte for byte as it was stored, which is the file to edit and hand back. When nobody has written a map it shows the starting map, and keeps it. `--revision <id>` shows an earlier revision.
 - **`rw map log`** lists the revisions RW holds for the change: the canonical map's history, newest first, then any other, such as the starting map.
 - **`rw map export`** prints a map as it may leave this machine: the `data` of every snippet marked private is taken out, which leaves its revision ID unchanged.
+- **`rw note "<text>"`** adds a note to the local log (see Dogfooding → Measuring it).
 
 | Command | Does | Milestone |
 | --- | --- | --- |
@@ -1073,6 +1081,7 @@ Settings are TOML, merged in the order D-10 gives: flags, then environment, then
 | `remote` | `RW_REMOTE` | `--remote` | No | `origin` | The remote pull requests are fetched from |
 | `serve.port` | `RW_SERVE_PORT` | `--port` | No | `0` | The port `rw serve` listens on; 0 means any free port |
 | `serve.open` | `RW_SERVE_OPEN` | `--open`, `--no-open` | No | `false` | Whether `rw serve` opens the browser |
+| `log` | `RW_LOG` | | No | `false` | Whether RW keeps its local log in `.git/rw/log.jsonl` (D-05). The log is opt-in, so the person reviewing turns it on, never a repository on their behalf |
 
 Later milestones add keys here: the reviewer's identity (M1) and model settings (M4). With no model settings, RW calls no model (D-35).
 

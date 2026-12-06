@@ -10,11 +10,13 @@ use std::path::Path;
 
 use rw_core::config::Layer;
 use rw_core::diff::{FileChange, Hunk, diff_trees};
+use rw_core::log::Log;
 use rw_map::rules::describe_hunk;
 use rw_map::store::{describe_authors, history, written_tip};
 use rw_map::{Change, Fault, GitTrees, Store, Stored};
 use rw_protocol::map::{BodyItem, MapNode, Risk, Side, SnippetAnchor, Trust};
 use rw_protocol::{HunkId, MapProblem, MapReport, MapRevision, MapRevisionSummary, MapRevisions};
+use serde_json::json;
 
 use crate::cli::{
     CiteSide, MapCiteArgs, MapCommand, MapDraftArgs, MapExportArgs, MapInitArgs, MapLogArgs,
@@ -174,6 +176,28 @@ fn draft(directory: Option<&Path>, args: &MapDraftArgs) -> Result<bool> {
     let mapped = mapped(directory, &args.subject)?;
     let drafted = rw_map::draft(&text, &mapped.change(), &mapped.store(), &mut mapped.trees())?;
     let report = &drafted.report;
+
+    // Gate D1 counts drafts and how many passed, so every attempt is logged.
+    let log = Log::new(&mapped.resolved.git, mapped.resolved.config.log);
+    let authors = serde_json::from_slice::<serde_json::Value>(&text)
+        .ok()
+        .and_then(|document| document.pointer("/provenance/authors").cloned());
+    let recorded = log.record(
+        "map.draft",
+        json!({
+            "subject": &report.subject,
+            "valid": report.valid,
+            "stored": report.stored,
+            "alreadyHeld": drafted.already_held,
+            "revision": &report.revision,
+            "authors": authors,
+            "problems": report.problems.iter().map(|problem| json!({ "rule": problem.rule, "code": problem.code })).collect::<Vec<_>>(),
+            "coverage": &report.coverage,
+        }),
+    );
+    if let Err(error) = recorded {
+        eprintln!("rw: note: this draft was not logged: {error}");
+    }
 
     let mut out = std::io::stdout().lock();
     if args.json {

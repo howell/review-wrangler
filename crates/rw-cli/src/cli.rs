@@ -28,6 +28,8 @@ pub enum Command {
     Doctor(DoctorArgs),
     /// Write, check, store and read maps
     Map(MapArgs),
+    /// Write a note to RW's local log, such as something that got in your way
+    Note(NoteArgs),
 }
 
 /// How every command that takes a subject reads it.
@@ -205,6 +207,13 @@ pub struct MapExportArgs {
     /// Write the map to this file instead of printing it
     #[arg(short, long, value_name = "FILE")]
     pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct NoteArgs {
+    /// The note
+    #[arg(value_name = "TEXT")]
+    pub text: String,
 }
 
 #[derive(Debug, Args)]

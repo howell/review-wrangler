@@ -3,8 +3,8 @@
 //!
 //! Whether a map is valid is decided by `rw-map` and tested there, case by
 //! case. These tests cover what the commands add: reading a subject and a
-//! file, exit codes, what is printed, storing revisions, and leaving the rest
-//! of the repository alone.
+//! file, exit codes, what is printed, storing revisions, the log, and leaving
+//! the rest of the repository alone.
 
 #[path = "../../rw-core/tests/support/mod.rs"]
 mod support;
@@ -331,6 +331,16 @@ fn the_working_tree_has_no_map() {
 
 // --- Storing maps: rw map draft, show, log and export ------------------------
 
+/// The lines of RW's log, as JSON. Empty when there is no log.
+fn log_entries(repo: &Path) -> Vec<Value> {
+    let Ok(text) = std::fs::read_to_string(repo.join(".git/rw/log.jsonl")) else {
+        return Vec::new();
+    };
+    text.lines()
+        .map(|line| serde_json::from_str(line).expect("each line of the log is JSON"))
+        .collect()
+}
+
 /// The revisions `rw map log --json` lists, newest first.
 fn revisions(repo: &Path) -> Vec<Value> {
     let listed: Value = serde_json::from_str(&ok(rw(repo).args(["map", "log", "--json", SUBJECT])))
@@ -445,8 +455,9 @@ fn the_life_of_a_map() {
         text(&output.stderr)
     );
 
-    // Everything RW wrote is under .git/rw.
+    // Everything RW wrote is under .git/rw. The log is off, so there is none.
     assert_eq!(state_of(repo), before, "storing maps changed the repository outside .git/rw");
+    assert!(log_entries(repo).is_empty(), "the log is opt-in");
     let unknown =
         fails(rw(repo).args(["map", "show", SUBJECT, "--revision", &starting.replace('1', "2")]));
     assert!(
@@ -502,4 +513,70 @@ fn export_takes_out_the_data_of_private_snippets() {
     .expect("JSON");
     assert_eq!(report["valid"], true);
     assert_eq!(report["revision"], "m1_5e5494f8efe6be0ec477cd5b4a42bfae");
+}
+
+/// The log is opt-in. When it is on, every draft is recorded with whether it
+/// passed, which is what gate D1 counts.
+#[test]
+fn the_log_records_every_draft_once_it_is_turned_on() {
+    let built = build_conformance();
+    let repo = &built.root;
+    let good = map_file(&built, "full.json", &full_map());
+    let mut broken = full_map();
+    broken["root"]["cites"][0]["quote"] = json!("not the text");
+    let bad = map_file(&built, "broken.json", &broken);
+
+    // Off by default: nothing is written, whatever happens.
+    fails(rw(repo).args(["map", "draft", SUBJECT, "--from"]).arg(&bad));
+    assert!(log_entries(repo).is_empty());
+
+    fails(rw(repo).env("RW_LOG", "1").args(["map", "draft", SUBJECT, "--from"]).arg(&bad));
+    ok(rw(repo).env("RW_LOG", "1").args(["map", "draft", SUBJECT, "--from"]).arg(&good));
+    // Checking is not drafting, and is not counted.
+    ok(rw(repo).env("RW_LOG", "1").args(["map", "validate", SUBJECT, "--from"]).arg(&good));
+
+    let entries = log_entries(repo);
+    assert_eq!(entries.len(), 2, "{entries:?}");
+    for entry in &entries {
+        assert_eq!(entry["event"], "map.draft");
+        assert!(entry["at"].as_str().expect("a time").ends_with('Z'));
+        assert_eq!(entry["rw"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(entry["subject"]["head"]["name"], "spec-head");
+        assert_eq!(entry["authors"][0]["kind"], "agent");
+    }
+    assert_eq!((&entries[0]["valid"], &entries[0]["stored"]), (&json!(false), &json!(false)));
+    assert_eq!(entries[0]["problems"], json!([{ "rule": 3, "code": "other-text" }]));
+    assert_eq!((&entries[1]["valid"], &entries[1]["stored"]), (&json!(true), &json!(true)));
+    assert_eq!(entries[1]["revision"], "m1_5e5494f8efe6be0ec477cd5b4a42bfae");
+    assert_eq!(entries[1]["coverage"], json!({ "hunks": 11, "covered": 10, "unmapped": 1 }));
+    // The log holds what happened, never the map's own words.
+    let log = std::fs::read_to_string(repo.join(".git/rw/log.jsonl")).expect("the log");
+    assert!(!log.contains("Retry failed fetches") && !log.contains("not the text"));
+}
+
+/// A note is written whether or not the log is on: asking is opting in.
+#[test]
+fn note_writes_a_line_to_the_log() {
+    let built = build_conformance();
+    let repo = &built.root;
+    let before = state_of(repo);
+    let output = rw(repo)
+        .args(["note", "  the citation error did not say which file  "])
+        .output()
+        .expect("rw runs");
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    assert!(output.stdout.is_empty());
+    assert!(text(&output.stderr).contains("Nothing was sent anywhere"), "{}", text(&output.stderr));
+
+    let entries = log_entries(repo);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["event"], "note");
+    assert_eq!(entries[0]["text"], "the citation error did not say which file");
+    assert_eq!(entries[0]["branch"], "main");
+    assert_eq!(entries[0]["commit"], git(repo, &["rev-parse", "HEAD"]));
+    assert_eq!(state_of(repo), before, "a note changed the repository outside .git/rw");
+
+    let empty = fails(rw(repo).args(["note", "   "]));
+    assert!(text(&empty.stderr).contains("the note is empty"));
+    assert_eq!(log_entries(repo).len(), 1);
 }

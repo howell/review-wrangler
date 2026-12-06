@@ -22,6 +22,7 @@ What works today:
 | `rw map draft <subject> --from <file>` | Checks a map the same way and, if it is valid, stores it as the map of the change. A later draft says which revision it replaces. |
 | `rw map show <subject>`, `rw map log <subject>` | Print the map RW holds for the change, as an outline or as JSON, and list its revisions. |
 | `rw map export <subject>` | Prints the map for sharing, without the data of snippets marked private. |
+| `rw note "<text>"` | Adds a note to RW's local log in `.git/rw/`. Nothing is sent anywhere. |
 
 A subject is what you are reviewing:
 

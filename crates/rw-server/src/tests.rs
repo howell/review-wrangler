@@ -55,6 +55,24 @@ impl Harness {
         Self::new("worktree", "", SubjectSpec::Worktree)
     }
 
+    /// The repository of the map conformance suite, serving its one change.
+    fn conformance() -> Self {
+        let built = support::build_conformance();
+        let git = Git::discover(&built.root).expect("the script made a repository");
+        let spec = SubjectSpec::Range { base: "spec-base".into(), head: "spec-head".into() };
+        let options =
+            ServeOptions { git, spec, sources: Sources::default(), base: None, port: PORT };
+        let (router, token) = router(options, PORT);
+        Self { router: router.into_router(), token, _built: built }
+    }
+
+    /// Calls a method and returns its result, which must not be an error.
+    async fn result(&self, cookie: &str, method: &str, params: Value) -> Value {
+        let response = self.rpc(cookie, call(1, method, params)).await.json();
+        assert!(response.get("error").is_none(), "{method} failed: {response}");
+        response["result"].clone()
+    }
+
     async fn send(&self, request: Request<Body>) -> Reply {
         let response = self.router.clone().oneshot(request).await.expect("the router never fails");
         let (parts, body) = response.into_parts();
@@ -492,9 +510,9 @@ async fn protocol_errors_are_json_rpc_errors() {
     );
     assert_eq!(code, -32600);
 
-    let (code, id, message) = error(harness.rpc(&cookie, call(9, "map.get", json!({}))).await);
+    let (code, id, message) = error(harness.rpc(&cookie, call(9, "tests.run", json!({}))).await);
     assert_eq!((code, id), (-32601, json!(9)));
-    assert!(message.contains("map.get"));
+    assert!(message.contains("tests.run"));
 
     let (code, _, _) = error(
         harness
@@ -646,4 +664,127 @@ async fn the_server_listens_on_loopback_and_speaks_http() {
 
     stop.send(()).expect("the server is still running");
     running.await.expect("the server task finishes").expect("the server stops cleanly");
+}
+
+// --- Maps ------------------------------------------------------------------
+
+/// The fully valid map of the conformance suite.
+fn full_map() -> Value {
+    let path = support::spec_dir().join("conformance/maps/full.json");
+    serde_json::from_str(&std::fs::read_to_string(path).expect("the map")).expect("JSON")
+}
+
+const FULL_REVISION: &str = "m1_5e5494f8efe6be0ec477cd5b4a42bfae";
+
+#[tokio::test]
+async fn the_working_tree_has_no_map_and_the_answer_says_why() {
+    let harness = Harness::worktree();
+    let cookie = harness.sign_in().await;
+    let view = harness.result(&cookie, "map.get", json!({})).await;
+    assert_eq!(view["source"], "none");
+    assert!(view.get("map").is_none() && view.get("revision").is_none(), "{view}");
+    assert!(view["reason"].as_str().expect("a reason").contains("`rw snapshot`"), "{view}");
+    assert_eq!(view["subject"]["kind"], "worktree");
+
+    // Storing or listing a map for it is refused in words.
+    for (method, params) in [
+        ("map.revisions", json!({})),
+        ("map.validate", json!({ "map": {} })),
+        ("map.putDraft", json!({ "map": {} })),
+    ] {
+        let response = harness.rpc(&cookie, call(1, method, params)).await.json();
+        assert_eq!(response["error"]["code"], -32000, "{method}: {response}");
+        let message = response["error"]["message"].as_str().expect("a message");
+        assert!(message.contains("the working tree has no map"), "{method}: {message}");
+    }
+}
+
+#[tokio::test]
+async fn a_change_nobody_has_mapped_gets_the_starting_map() {
+    let harness = Harness::conformance();
+    let cookie = harness.sign_in().await;
+    let view = harness.result(&cookie, "map.get", json!({})).await;
+    assert_eq!(view["source"], "starting");
+    assert_eq!(view["map"]["provenance"]["authors"], json!([{ "kind": "rw" }]));
+    assert_eq!(view["map"]["unmapped"].as_array().expect("a list").len(), 11);
+    assert!(view.get("report").is_none(), "RW's own map is not checked as a draft: {view}");
+    // It is for the trees of the subject in the same answer.
+    assert_eq!(view["map"]["subject"]["headTree"], view["subject"]["head"]["tree"]);
+
+    // Asked again, it is the same revision, and the one `map.revisions` lists.
+    let again = harness.result(&cookie, "map.get", json!({})).await;
+    assert_eq!(again["revision"], view["revision"]);
+    let listed = harness.result(&cookie, "map.revisions", json!({})).await;
+    assert_eq!(listed["revisions"].as_array().expect("a list").len(), 1);
+    assert_eq!(listed["revisions"][0]["revision"], view["revision"]);
+    assert_eq!(listed["revisions"][0]["canonical"], true);
+}
+
+#[tokio::test]
+async fn a_draft_put_through_the_server_becomes_the_map() {
+    let harness = Harness::conformance();
+    let cookie = harness.sign_in().await;
+
+    // Checking stores nothing.
+    let report = harness.result(&cookie, "map.validate", json!({ "map": full_map() })).await;
+    assert_eq!((&report["valid"], &report["revision"]), (&json!(true), &json!(FULL_REVISION)));
+    assert!(report.get("stored").is_none(), "{report}");
+    let listed = harness.result(&cookie, "map.revisions", json!({})).await;
+    assert_eq!(listed["revisions"], json!([]));
+
+    let report = harness.result(&cookie, "map.putDraft", json!({ "map": full_map() })).await;
+    assert_eq!((&report["valid"], &report["stored"]), (&json!(true), &json!(true)));
+    assert_eq!(report["coverage"], json!({ "hunks": 11, "covered": 10, "unmapped": 1 }));
+
+    let view = harness.result(&cookie, "map.get", json!({})).await;
+    assert_eq!((&view["source"], &view["revision"]), (&json!("written"), &json!(FULL_REVISION)));
+    assert_eq!(view["map"], full_map(), "the map comes back as it was written");
+    assert_eq!(view["report"]["valid"], true);
+
+    // The same subject named in the request gives the same answer.
+    let named = json!({ "spec": { "kind": "range", "base": "spec-base", "head": "spec-head" } });
+    assert_eq!(harness.result(&cookie, "map.get", named).await["revision"], FULL_REVISION);
+    // Held against another subject, it is a map of another change.
+    let other = json!({ "spec": { "kind": "range", "base": "spec-head", "head": "spec-base" } });
+    let elsewhere = harness.result(&cookie, "map.get", other).await;
+    assert_eq!(elsewhere["source"], "starting");
+}
+
+#[tokio::test]
+async fn a_draft_that_breaks_a_rule_is_reported_and_not_stored() {
+    let harness = Harness::conformance();
+    let cookie = harness.sign_in().await;
+    let mut broken = full_map();
+    broken["unmapped"] = json!([]);
+    let report = harness.result(&cookie, "map.putDraft", json!({ "map": broken })).await;
+    assert_eq!(report["valid"], false);
+    assert!(report.get("stored").is_none(), "{report}");
+    assert_eq!(report["problems"][0]["rule"], 2);
+    assert_eq!(report["problems"][0]["code"], "hunk-not-placed");
+    let listed = harness.result(&cookie, "map.revisions", json!({})).await;
+    assert_eq!(listed["revisions"], json!([]));
+
+    // Anything may be sent as a map. What is not one is a report, not a crash.
+    for not_a_map in [json!(null), json!("text"), json!([1, 2]), json!({ "format": "rw-map/9" })] {
+        let report = harness.result(&cookie, "map.validate", json!({ "map": not_a_map })).await;
+        assert_eq!(report["valid"], false);
+        assert_eq!(report["problems"][0]["rule"], 1, "{report}");
+    }
+}
+
+#[tokio::test]
+async fn the_map_methods_take_named_params_and_nothing_else() {
+    let harness = Harness::conformance();
+    let cookie = harness.sign_in().await;
+    for (method, params) in [
+        ("map.validate", json!({})),
+        ("map.putDraft", json!({ "spec": { "kind": "worktree" } })),
+        ("map.validate", json!({ "map": {}, "mapp": {} })),
+        ("map.get", json!({ "revision": "latest" })),
+        ("map.revisions", json!([])),
+        ("map.putDraft", Value::Null),
+    ] {
+        let response = harness.rpc(&cookie, call(1, method, params.clone())).await.json();
+        assert_eq!(response["error"]["code"], -32602, "{method} {params}: {response}");
+    }
 }

@@ -22,7 +22,9 @@ pub enum Command {
     Diff(DiffArgs),
     /// List the subject's hunks and their IDs
     Hunks(HunksArgs),
-    /// Start the local server and show the subject's diff in a browser
+    /// Review the subject in a browser, through its map
+    Review(ReviewArgs),
+    /// Start the local server and print the link to it, without opening a browser
     Serve(ServeArgs),
     /// Check the setup rw depends on, and optionally write a diagnostic bundle
     Doctor(DoctorArgs),
@@ -96,6 +98,20 @@ pub struct ServeArgs {
 
     /// Do not open a browser, even if config says to
     #[arg(long, overrides_with = "open")]
+    pub no_open: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ReviewArgs {
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// The port to listen on, on 127.0.0.1 [default: any free port]
+    #[arg(long, value_name = "PORT")]
+    pub port: Option<u16>,
+
+    /// Print the sign-in link without opening a browser
+    #[arg(long)]
     pub no_open: bool,
 }
 

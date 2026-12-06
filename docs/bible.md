@@ -318,7 +318,8 @@ The events so far, with later milestones adding theirs:
 
 | Event | Written by | Carries |
 | --- | --- | --- |
-| `map.draft` | Every `rw map draft`, stored or refused | The subject, whether the map was valid and stored, its revision ID, its authors, the rule and short name of each problem, and the coverage counts |
+| `map.draft` | Every `rw map draft` and `map.putDraft`, stored or refused | The subject, whether the map was valid and stored, its revision ID, its authors, the rule and short name of each problem, and the coverage counts |
+| `review.opened` | `rw review` | The subject, whether its map was written, the starting map or none, and the map's revision ID |
 | `note` | `rw note` | The text, and the branch and commit it was written on |
 
 Once a week, a short look at the log picks the next week's top fix. Every bug found after merge that RW should have surfaced becomes an eval case in `evals/` and a regression fixture.
@@ -539,7 +540,7 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 
 **D-27 · Local server hardening**
 
-- **Decision:** bind to 127.0.0.1 on a random port. `rw review` opens a URL with a one-time token, which is swapped for an HttpOnly, SameSite=Strict cookie; until M1, `rw serve` prints that URL. Host and Origin headers are checked to block DNS rebinding. A strict Content Security Policy, and no CORS. The policy allows only the app's own files: nothing from another origin, no inline or evaluated script, no WebAssembly and no framing. Inline styles are the one exception, because the diff renderer (D-28) writes `<style>` elements and `style` attributes and offers no nonce; they cannot run code or load anything from elsewhere.
+- **Decision:** bind to 127.0.0.1 on a random port. `rw review` opens a URL with a one-time token, which is swapped for an HttpOnly, SameSite=Strict cookie; it prints that URL too, and `rw serve` only prints it. Host and Origin headers are checked to block DNS rebinding. A strict Content Security Policy, and no CORS. The policy allows only the app's own files: nothing from another origin, no inline or evaluated script, no WebAssembly and no framing. Inline styles are the one exception, because the diff renderer (D-28) writes `<style>` elements and `style` attributes and offers no nonce; they cannot run code or load anything from elsewhere.
 - **Why:** web pages can attack local dev servers through DNS rebinding and cross-site requests.
 - **Instead of:** an open localhost port.
 - **Revisit:** not planned.
@@ -1033,6 +1034,7 @@ Events: `map.updated`, `brain.updated`, `comments.updated`, `job.progress`.
 
 ### CLI
 
+- The map methods answer from the same code as `rw map`, so the page and the command line cannot disagree about which map is the map of a change. `map.get` and `map.revisions` take the same params as the subject methods. `map.get` says where the map came from: `written` by a person or an agent, RW's `starting` map, or `none` with the reason, as for the working tree, which is not an error. For a written map it also carries what checking the map against the subject finds now. `map.validate` and `map.putDraft` take a `map` as well, as the JSON document it was written as, and return the same report `rw map validate` prints; `map.putDraft` stores a valid map and is logged as `rw map draft` is. A request body is limited to 2 MiB, so a larger map is handed over with `rw map draft`.
 Subjects, as every command that takes one reads them:
 
 - **No argument** means the working tree against HEAD. Untracked files count unless they are ignored. In a repository with no commits, the base is the empty tree.
@@ -1065,7 +1067,7 @@ Maps need a head that stays put. Every `rw map` command therefore takes a branch
 | Command | Does | Milestone |
 | --- | --- | --- |
 | `rw diff`, `rw hunks` | Print the subject's diff or hunks, with `--json` | M0 |
-| `rw serve`, `rw doctor` | Start the server; check setup and write a diagnostic bundle | M0 |
+| `rw serve`, `rw doctor` | Start the server and print its link; check setup and write a diagnostic bundle | M0 |
 | `rw review [subject]` | Find or build the map and open the browser | M1 |
 | `rw map init \| validate \| draft \| cite \| show \| export` | Work with maps from the shell or an agent | M1 |
 | `rw snapshot` | Record the working tree so it can be reviewed before it is committed | M1 |
@@ -1081,6 +1083,8 @@ Maps need a head that stays put. Every `rw map` command therefore takes a branch
 ### Configuration
 
 Settings are TOML, merged in the order D-10 gives: flags, then environment, then `.rw/config.toml`, then the user's `config.toml`, then defaults. When the subject is someone else's change (in M0, a pull request), `.rw/config.toml` is read from the subject's base revision, never from its head or the working tree. Keys RW does not know are ignored and reported by `rw doctor`, so a file written for a newer RW still loads. A file that does not parse is an error.
+`rw review [subject]` is the command for reviewing. It resolves the subject, says which map it has (the revision and its authors, or that RW will show its starting map, or that the working tree has none), starts the server and opens the browser. `--no-open` prints the link without opening one. `rw serve` only serves.
+
 
 **What the repository's file may set.** None of the keys below (D-10). Each decides what is compared, where pull requests come from or how the local server starts, and a branch that is checked out brings its own copy of that file. So what is compared is settled from the user's own settings before the repository's file is read. A key it sets anyway is ignored: the subject carries a note saying so, which every surface shows, and `rw doctor` lists it.
 

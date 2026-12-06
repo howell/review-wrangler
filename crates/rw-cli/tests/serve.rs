@@ -1,6 +1,6 @@
-//! `rw serve`, end to end: start the binary, sign in with the link it prints,
-//! and fetch a diff over HTTP (D-07, D-27; M0 exit: "`rw serve` shows the
-//! working-tree diff").
+//! `rw serve` and `rw review`, end to end: start the binary, sign in with the
+//! link it prints, and fetch a diff or a map over HTTP (D-07, D-27; M0 exit:
+//! "`rw serve` shows the working-tree diff").
 
 #[path = "../../rw-core/tests/support/mod.rs"]
 mod support;
@@ -27,7 +27,30 @@ impl Drop for Serving {
     }
 }
 
+impl Serving {
+    /// Stops the server and returns what it wrote to standard error.
+    fn stop(mut self) -> String {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let mut said = String::new();
+        if let Some(mut stderr) = self.child.stderr.take() {
+            let _ = stderr.read_to_string(&mut said);
+        }
+        said
+    }
+}
+
 fn serve(directory: &Path, arguments: &[&str]) -> Serving {
+    launch(directory, "serve", arguments, &[])
+}
+
+/// Starts `rw serve` or `rw review` and waits for the link it prints.
+fn launch(
+    directory: &Path,
+    command_name: &str,
+    arguments: &[&str],
+    env: &[(&str, &str)],
+) -> Serving {
     let nowhere = directory.join("no-such-config-home");
     let mut command = Command::new(env!("CARGO_BIN_EXE_rw"));
     for (name, _) in std::env::vars() {
@@ -38,15 +61,16 @@ fn serve(directory: &Path, arguments: &[&str]) -> Serving {
     let mut child = command
         .arg("-C")
         .arg(directory)
-        .arg("serve")
+        .arg(command_name)
         .args(arguments)
         .env("HOME", &nowhere)
         .env("XDG_CONFIG_HOME", &nowhere)
         .env("GIT_CONFIG_GLOBAL", "/dev/null")
         .env("GIT_CONFIG_NOSYSTEM", "1")
+        .envs(env.iter().copied())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .expect("rw starts");
 
@@ -296,4 +320,90 @@ fn a_pull_request_asked_for_over_rpc_ignores_the_working_trees_settings() {
         .filter_map(|file| file["newPath"].as_str())
         .collect();
     assert_eq!(paths, ["app.txt"], "the pull request from origin, not from `elsewhere`");
+}
+
+/// The `result` of a JSON-RPC call, which must not be an error.
+fn result(serving: &Serving, cookie: &str, method: &str) -> serde_json::Value {
+    let body = format!(r#"{{"jsonrpc":"2.0","id":1,"method":"{method}","params":{{}}}}"#);
+    let reply = rpc(serving, cookie, &body);
+    assert_eq!(reply.status, 200, "{}", reply.body);
+    let response: serde_json::Value = serde_json::from_str(&reply.body).expect("JSON");
+    assert!(response.get("error").is_none(), "{method}: {response}");
+    response["result"].clone()
+}
+
+/// `rw review` finds the subject's map, says which map it is before the
+/// browser opens, and serves it.
+#[test]
+fn review_finds_the_map_says_which_it_is_and_serves_it() {
+    let built = support::build_conformance();
+    let repo = &built.root;
+    let subject = "spec-base..spec-head";
+    let full = support::spec_dir().join("conformance/maps/full.json");
+    let rw = |arguments: &[&str]| {
+        let nowhere = repo.join("no-such-config-home");
+        let output = Command::new(env!("CARGO_BIN_EXE_rw"))
+            .arg("-C")
+            .arg(repo)
+            .args(arguments)
+            .env("HOME", &nowhere)
+            .env("XDG_CONFIG_HOME", &nowhere)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .expect("rw runs");
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    };
+
+    // Nobody has written a map yet: the starting map, and RW says so.
+    let serving = launch(repo, "review", &["--no-open", subject], &[]);
+    let cookie = sign_in(&serving);
+    let view = result(&serving, &cookie, "map.get");
+    assert_eq!(view["source"], "starting");
+    assert_eq!(view["map"]["unmapped"].as_array().expect("a list").len(), 11);
+    let said = serving.stop();
+    assert!(said.contains("rw: reviewing spec-head"), "{said}");
+    assert!(said.contains("nobody has written a map of it yet"), "{said}");
+    assert!(!repo.join(".git/rw/log.jsonl").exists(), "the log is opt-in");
+
+    // Once one is stored, that is the map, and with the log on the review is recorded.
+    rw(&["map", "draft", subject, "--from", full.to_str().expect("UTF-8")]);
+    let serving = launch(repo, "review", &["--no-open", subject], &[("RW_LOG", "1")]);
+    let cookie = sign_in(&serving);
+    let view = result(&serving, &cookie, "map.get");
+    assert_eq!(view["source"], "written");
+    assert_eq!(view["revision"], "m1_5e5494f8efe6be0ec477cd5b4a42bfae");
+    assert_eq!(view["report"]["valid"], true);
+    // The diff comes from the same server, for the same two trees.
+    let diff = result(&serving, &cookie, "subject.hunks");
+    assert_eq!(diff["subject"]["head"]["tree"], view["map"]["subject"]["headTree"]);
+    let said = serving.stop();
+    assert!(
+        said.contains("its map is revision m1_5e5494f8efe6be0ec477cd5b4a42bfae, by example-agent (example-model), Ada"),
+        "{said}"
+    );
+    let log = std::fs::read_to_string(repo.join(".git/rw/log.jsonl")).expect("the log");
+    let entry: serde_json::Value =
+        serde_json::from_str(log.lines().last().expect("an entry")).expect("JSON");
+    assert_eq!(entry["event"], "review.opened");
+    assert_eq!(
+        (&entry["map"], &entry["revision"]),
+        (&"written".into(), &"m1_5e5494f8efe6be0ec477cd5b4a42bfae".into())
+    );
+}
+
+/// The working tree has no map. `rw review` shows its diff and says how to
+/// get one.
+#[test]
+fn review_of_the_working_tree_shows_its_diff_and_names_rw_snapshot() {
+    let built = support::build("worktree");
+    let serving = launch(&built.root, "review", &["--no-open"], &[]);
+    let cookie = sign_in(&serving);
+    let view = result(&serving, &cookie, "map.get");
+    assert_eq!(view["source"], "none");
+    let diff = result(&serving, &cookie, "subject.hunks");
+    assert!(!diff["files"].as_array().expect("a list").is_empty());
+    let said = serving.stop();
+    assert!(said.contains("the working tree has no map"), "{said}");
+    assert!(said.contains("`rw snapshot`"), "{said}");
 }

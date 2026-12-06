@@ -167,6 +167,33 @@ pub fn draft(
     Ok(Drafted { report, already_held })
 }
 
+impl Drafted {
+    /// What RW's log records about this draft: what happened, never the
+    /// map's own words (the Bible, Dogfooding → Measuring it).
+    pub fn log_entry(&self, text: &[u8]) -> serde_json::Value {
+        let report = &self.report;
+        // The authors as the draft states them, whether or not it is a map.
+        let authors = serde_json::from_slice::<serde_json::Value>(text)
+            .ok()
+            .and_then(|document| document.pointer("/provenance/authors").cloned());
+        let problems: Vec<serde_json::Value> = report
+            .problems
+            .iter()
+            .map(|problem| serde_json::json!({ "rule": problem.rule, "code": problem.code }))
+            .collect();
+        serde_json::json!({
+            "subject": &report.subject,
+            "valid": report.valid,
+            "stored": report.stored,
+            "alreadyHeld": self.already_held,
+            "revision": &report.revision,
+            "authors": authors,
+            "problems": problems,
+            "coverage": &report.coverage,
+        })
+    }
+}
+
 /// A citation of lines `first` to `last` of the file at `path`, as that side
 /// of the subject has it: the blob ID and the exact quote (`rw map cite`).
 pub fn cite(

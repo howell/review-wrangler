@@ -43,6 +43,7 @@ fn run(cli: &Cli) -> Result<ExitCode> {
     match &cli.command {
         Command::Diff(args) => diff(directory, args)?,
         Command::Hunks(args) => hunks(directory, args)?,
+        Command::Review(args) => serve::review(directory, args)?,
         Command::Serve(args) => serve::run(directory, args)?,
         Command::Doctor(args) => {
             if !doctor::run(directory, args)? {

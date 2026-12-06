@@ -12,11 +12,10 @@ use rw_core::config::Layer;
 use rw_core::diff::{FileChange, Hunk, diff_trees};
 use rw_core::log::Log;
 use rw_map::rules::describe_hunk;
-use rw_map::store::{describe_authors, history, written_tip};
+use rw_map::store::{describe_authors, written_tip};
 use rw_map::{Change, Fault, GitTrees, Store, Stored};
 use rw_protocol::map::{BodyItem, MapNode, Risk, Side, SnippetAnchor, Trust};
-use rw_protocol::{HunkId, MapProblem, MapReport, MapRevision, MapRevisionSummary, MapRevisions};
-use serde_json::json;
+use rw_protocol::{HunkId, MapProblem, MapReport, MapRevision, MapRevisions};
 
 use crate::cli::{
     CiteSide, MapCiteArgs, MapCommand, MapDraftArgs, MapExportArgs, MapInitArgs, MapLogArgs,
@@ -68,11 +67,7 @@ impl Mapped {
     /// The map RW shows for this change: the one a person or an agent wrote,
     /// or the starting map, which is stored when it is first shown.
     fn canonical(&self) -> Result<Stored> {
-        let revisions = self.revisions()?;
-        match written_tip(&revisions) {
-            Some(written) => Ok(written.clone()),
-            None => Ok(self.store().starting(&self.change())?),
-        }
+        Ok(rw_map::view::canonical(&self.store(), &self.change())?)
     }
 
     /// The canonical map, or the revision named on the command line.
@@ -179,22 +174,7 @@ fn draft(directory: Option<&Path>, args: &MapDraftArgs) -> Result<bool> {
 
     // Gate D1 counts drafts and how many passed, so every attempt is logged.
     let log = Log::new(&mapped.resolved.git, mapped.resolved.config.log);
-    let authors = serde_json::from_slice::<serde_json::Value>(&text)
-        .ok()
-        .and_then(|document| document.pointer("/provenance/authors").cloned());
-    let recorded = log.record(
-        "map.draft",
-        json!({
-            "subject": &report.subject,
-            "valid": report.valid,
-            "stored": report.stored,
-            "alreadyHeld": drafted.already_held,
-            "revision": &report.revision,
-            "authors": authors,
-            "problems": report.problems.iter().map(|problem| json!({ "rule": problem.rule, "code": problem.code })).collect::<Vec<_>>(),
-            "coverage": &report.coverage,
-        }),
-    );
+    let recorded = log.record("map.draft", drafted.log_entry(&text));
     if let Err(error) = recorded {
         eprintln!("rw: note: this draft was not logged: {error}");
     }
@@ -538,37 +518,7 @@ fn write_hunks(
 /// `rw map log`: the revisions RW holds for the subject's map.
 fn log(directory: Option<&Path>, args: &MapLogArgs) -> Result<()> {
     let mapped = mapped(directory, &args.subject)?;
-    let revisions = mapped.revisions()?;
-    let canonical = written_tip(&revisions);
-
-    // The canonical map's history, newest first, then whatever else is held.
-    let mut ordered: Vec<&Stored> =
-        canonical.map(|tip| history(tip, &revisions)).unwrap_or_default();
-    for held in &revisions {
-        if !ordered.iter().any(|listed| listed.revision == held.revision) {
-            ordered.push(held);
-        }
-    }
-    // With no written map, the starting map RW would show is the canonical one.
-    let shown = match canonical {
-        Some(tip) => Some(tip.revision.clone()),
-        None => ordered.iter().find(|held| !held.is_written()).map(|held| held.revision.clone()),
-    };
-    let summaries: Vec<MapRevisionSummary> = ordered
-        .iter()
-        .map(|held| {
-            let chapters = held.map.root.children.iter().map(|chapter| 1 + chapter.children.len());
-            MapRevisionSummary {
-                revision: held.revision.clone(),
-                replaces: held.map.provenance.replaces.clone(),
-                created_at: held.map.provenance.created_at.clone(),
-                authors: held.map.provenance.authors.clone(),
-                canonical: shown.as_ref() == Some(&held.revision),
-                chapters: chapters.sum::<usize>() as u32,
-                unmapped: held.map.unmapped.len() as u32,
-            }
-        })
-        .collect();
+    let summaries = rw_map::view::revisions(&mapped.store(), &mapped.change())?;
 
     let mut out = std::io::stdout().lock();
     if args.json {

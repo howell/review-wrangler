@@ -8,7 +8,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::map::{MapAuthor, MapRevision};
+use crate::map::{MapAuthor, MapRevision, RwMap};
 use crate::subject::Subject;
 
 /// The result of checking one map against one subject.
@@ -101,6 +101,41 @@ pub struct MapRevisionSummary {
     pub chapters: u32,
     /// How many hunks it leaves unmapped.
     pub unmapped: u32,
+}
+
+/// The map RW shows for a subject: what `map.get` returns.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct MapView {
+    /// The subject RW resolved. The page holds its diff from `subject.hunks`
+    /// and checks that both answers are for the same two trees.
+    pub subject: Subject,
+    pub source: MapSource,
+    /// The map. Absent when `source` is `none`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub map: Option<RwMap>,
+    /// The map's revision ID. Absent when `source` is `none`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<MapRevision>,
+    /// Why the subject has no map, in words, when `source` is `none`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// What checking a written map against the subject found. A map RW
+    /// stored was valid then; this says whether it still is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<MapReport>,
+}
+
+/// Where the map RW shows for a subject came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum MapSource {
+    /// A person or an agent wrote it, and RW holds it as a revision.
+    Written,
+    /// Nobody has written one: RW computed the starting map from the diff.
+    Starting,
+    /// The subject has no map, such as the working tree, which changes under one.
+    None,
 }
 
 /// How a map accounts for a subject's hunks.

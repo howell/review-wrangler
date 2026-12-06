@@ -21,6 +21,7 @@ pub use diff::{
 };
 pub use map::{MapRevision, REVISION_FORMAT, RwMap};
 pub use report::{
-    MapCoverage, MapProblem, MapReport, MapRevisionSummary, MapRevisions, MapWarning,
+    MapCoverage, MapProblem, MapReport, MapRevisionSummary, MapRevisions, MapSource, MapView,
+    MapWarning,
 };
 pub use subject::{Revision, RevisionKind, Subject, SubjectKind, SubjectSpec};

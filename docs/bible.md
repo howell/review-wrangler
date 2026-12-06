@@ -164,6 +164,16 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 
 **Deferred:** fuzzy brain matching, editing maps in the web UI, MCP, GitHub, RW's own synthesis.
 
+**Follow-up from its review.** The maintainer began reviewing M1's pull requests in RW on December 6, 2026. Those were the first maps of real size the page had shown: eight chapters, titles of eighty letters, thousands of changed lines. It was hard to read at length, and no milestone covered how the page looks and responds. So its presentation was reworked then, before the rest of that review, so that M1 and every later change is reviewed in the better page. Nothing was added that the page can do. The same things are shown and done, in other places and with another look, and each change came with its edit to Specifications → The map view:
+
+- **The accessibility check** that Testing RW itself already named (D-28): axe scans every kind of page, in the light scheme and the dark one, on every pull request. Code is drawn in colours of the page's own, because the renderer's themes do not pass it.
+- **A hunk is acted on where it is read.** Its row, with Accept and Comment, is beneath its last line and no longer in a list above the file. A comment is beneath the lines it is about, and is written, saved and left from the keyboard.
+- **What stays in view** while a long page scrolls: the header with the progress, the outline with the reader's place in it, and the name of the file being read.
+- **Long lines wrap**, so that a paragraph of a markdown file is read where it stands.
+- **Layout.** A very wide window shows a page's words beside its parts. Up, Deeper, Previous and Next keep their places from page to page. A move lands at the top of the new page.
+- **Controls and colour.** Every control has the same states, each group has one usual action, and low, medium and high risk are three looks.
+- **Accepting a hunk or writing a comment draws no diff again.**
+
 ### M2 · Grouping, brains and the agent loop (weeks 4–7)
 
 **Goal:** RW groups what it can with no model, and after review feedback is applied, to the code or to the map, the second pass shows only what changed.

@@ -465,6 +465,18 @@ test('a hunk is accepted and commented on beneath its last line, and a comment i
     await row.getByRole('button', { name: 'Comment' }).click()
     const box = await row.getByRole('textbox', { name: 'Comment' }).boundingBox()
     expect(box!.y, 'the box is beneath the hunk').toBeGreaterThanOrEqual((await measure()).lines.at(-1)!.bottom - 1)
+
+    // It is written and left from the keyboard, which goes back to the button that opened it.
+    await expect(row.getByRole('textbox', { name: 'Comment' })).toBeFocused()
+    await page.keyboard.type('n is a letter here, not a move')
+    await page.keyboard.press('Escape')
+    await expect(row.getByRole('button', { name: 'Comment' })).toBeFocused()
+    await expect(pageHeading(page)).toHaveText('Source of 1.1 The call site')
+    await page.keyboard.press('Enter')
+    await expect(row.getByRole('textbox', { name: 'Comment' })).toHaveValue('n is a letter here, not a move')
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await expect(file.getByRole('list', { name: 'Comments on src/fetch.txt, new line 2' })).toContainText('n is a letter here, not a move')
+    await expect(row.getByRole('button', { name: 'Comment' })).toBeFocused()
   } finally {
     serving.stop()
     await built.remove()

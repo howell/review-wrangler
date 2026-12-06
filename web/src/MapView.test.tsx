@@ -544,6 +544,43 @@ test('a comment on a chapter is written and read on that chapter', async () => {
   expect(screen.getByRole('region', { name: 'Comments on this chapter' }).textContent).not.toContain('failure')
 })
 
+test('a comment is written without leaving the keyboard, which ends up where it began', async () => {
+  window.location.hash = '#/node/retry'
+  await show()
+  const section = await screen.findByRole('region', { name: 'Comments on this chapter' })
+  const opener = () => within(section).getByRole('button', { name: 'Comment on this chapter' })
+  fireEvent.click(opener())
+  const box = () => within(section).getByRole('textbox')
+  expect(document.activeElement).toBe(box())
+
+  // Escape leaves the box, and the keyboard is back on the button that opened it.
+  fireEvent.change(box(), { target: { value: 'Half a thought' } })
+  fireEvent.keyDown(box(), { key: 'Escape' })
+  expect(within(section).queryByRole('textbox')).toBeNull()
+  expect(document.activeElement).toBe(opener())
+  expect(commentCalls()).toEqual([])
+
+  // What was typed is still there. Enter alone is a new line; with Ctrl it saves.
+  fireEvent.click(opener())
+  expect((box() as HTMLTextAreaElement).value).toBe('Half a thought')
+  fireEvent.keyDown(box(), { key: 'Enter' })
+  expect(commentCalls()).toEqual([])
+  fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true })
+  expect(document.activeElement).toBe(opener())
+  await waitFor(() => expect(section.textContent).toContain('Half a thought'))
+  expect(commentCalls()).toEqual([['comments.create', { body: 'Half a thought', anchor: { node: 'retry' } }]])
+
+  // The same with ⌘, in a reply. An empty box saves nothing.
+  fireEvent.click(within(section).getByRole('button', { name: 'Reply' }))
+  fireEvent.keyDown(within(section).getByRole('textbox', { name: 'Reply' }), { key: 'Enter', metaKey: true })
+  expect(commentCalls().map(([method]) => method)).toEqual(['comments.create'])
+  fireEvent.change(within(section).getByRole('textbox', { name: 'Reply' }), { target: { value: 'And the other half.' } })
+  fireEvent.keyDown(within(section).getByRole('textbox', { name: 'Reply' }), { key: 'Enter', metaKey: true })
+  expect(document.activeElement).toBe(within(section).getByRole('button', { name: 'Reply' }))
+  await waitFor(() => expect(section.textContent).toContain('And the other half.'))
+  expect(commentCalls().map(([method]) => method)).toEqual(['comments.create', 'comments.reply'])
+})
+
 test('comments about an earlier revision are kept, and the overview lists them', async () => {
   const earlier: PlacedComment = {
     placed: false,

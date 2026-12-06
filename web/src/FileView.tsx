@@ -53,10 +53,11 @@ function hunkRange(hunk: FileDiff['hunks'][number]): string {
  * What the page puts between the lines of a diff, through the renderer's
  * annotations: a hunk's own row after its last line, where it is accepted
  * and commented on, and a thread of comments after the lines it is about.
- * Each names its hunk or its comment by ID, so a row keeps what the reader
- * has typed into it while the rest of the page is drawn again.
+ * Each names its hunk or its comments by ID, so a row keeps what the reader
+ * has typed into it while the rest of the page is drawn again. Threads that
+ * end at one line are one list there.
  */
-type Mark = { hunk: string } | { thread: string }
+type Mark = { hunk: string } | { threads: string[] }
 
 /** The line a hunk ends at, as the renderer names lines: by side and number. */
 function lastLine(hunk: Hunk): Pick<DiffLineAnnotation<Mark>, 'side' | 'lineNumber'> | undefined {
@@ -190,9 +191,19 @@ export function FileView({ file, places, headingLevel = 2, reviewing, commenting
         if (line) found.push({ ...line, metadata: { hunk: hunk.id } })
       }
     }
+    const lists = new Map<string, string[]>()
     for (const placed of threads) {
       const line = lineOfThread(file, placed)
-      if (line) found.push({ ...line, metadata: { thread: placed.comment.id } })
+      if (!line) continue
+      const key = `${line.side} ${line.lineNumber}`
+      const list = lists.get(key)
+      if (list) {
+        list.push(placed.comment.id)
+      } else {
+        const ids = [placed.comment.id]
+        lists.set(key, ids)
+        found.push({ ...line, metadata: { threads: ids } })
+      }
     }
     return found
   }, [drawn, acting, file, threads])
@@ -320,12 +331,12 @@ export function FileView({ file, places, headingLevel = 2, reviewing, commenting
               const hunk = file.hunks.find((each) => each.id === about.hunk)
               return hunk ? <div className="diff-mark">{row(hunk, true)}</div> : null
             }
-            const placed = threads.find((each) => each.comment.id === about.thread)
-            return placed && commenting ? (
+            const here = threads.filter((each) => about.threads.includes(each.comment.id))
+            return here.length > 0 && commenting ? (
               <div className="diff-mark">
                 <Threads
                   commenting={commenting}
-                  comments={[placed]}
+                  comments={here}
                   label={`Comments on ${path.text}, ${mark.side === 'additions' ? 'new' : 'old'} line ${mark.lineNumber}`}
                 />
               </div>

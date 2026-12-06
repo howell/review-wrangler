@@ -340,6 +340,8 @@ function Source({ diff, entries, entry, reviewing, commenting }: PageProps) {
     <>
       {parts.map((part) => {
         const calledFor = scrutinyCalledFor(entries, part)
+        const progress = reviewing ? progressOf(reviewing.byHunk, part.hunks) : undefined
+        const done = progress !== undefined && progress.total > 0 && progress.accepted === progress.total
         return (
           <section key={placeKey(part.place)} className="map-source-part" aria-label={shown(label(part))}>
             {parts.length > 1 ? <h3>{shown(label(part))}</h3> : null}
@@ -356,6 +358,8 @@ function Source({ diff, entries, entry, reviewing, commenting }: PageProps) {
                   <button
                     key={name}
                     type="button"
+                    // The one this place calls for is the usual one, until it has been done.
+                    className={scrutiny === Math.max(READ, calledFor) && !done ? 'primary' : undefined}
                     disabled={reviewing.busy}
                     onClick={() => reviewing.accept(part.hunks, scrutiny)}
                   >
@@ -363,7 +367,7 @@ function Source({ diff, entries, entry, reviewing, commenting }: PageProps) {
                     {scrutiny === Math.max(READ, calledFor) ? ' all here' : ''}
                   </button>
                 ))}
-                <button type="button" disabled={reviewing.busy} onClick={() => reviewing.forget(part.hunks)}>
+                <button type="button" className="quiet" disabled={reviewing.busy} onClick={() => reviewing.forget(part.hunks)}>
                   Forget
                 </button>
                 {calledFor > READ ? <span className="map-quiet">This chapter is high risk: it calls for care.</span> : null}

@@ -1,14 +1,40 @@
 /* The page around the diffs. The diffs themselves are drawn by @pierre/diffs. */
 
+/* Every colour on the page is one of these roles, with a value for the light
+   scheme and one for the dark. A text colour has a contrast of 4.5 to 1 or
+   more on each background it is used on (D-28). The accessibility test in
+   web/e2e reads every page in both schemes and holds them to it.
+
+   --bg, --surface, --raised   the page; quiet panels and controls; a control under the pointer
+   --border, --border-strong   lines between things; the edge of a control under the pointer
+   --text, --muted             what is read; what is looked up
+   --accent, --accent-ink, --accent-soft
+                               the focus ring; text on the tint; the tint of what is current or pressed
+   --primary, --primary-strong the fill of the usual action in a group, under white text
+   --added, --removed          lines added and removed; accepted; an error or a high risk
+   --attention                 a medium risk, a warning, a page that is out of date
+   …-soft                      the tint behind text of that colour */
 :root {
   color-scheme: light dark;
   --bg: #ffffff;
+  --surface: #f6f8fa;
+  --raised: #eaeef2;
+  --border: #d1d9e0;
+  --border-strong: #afb8c1;
   --text: #1f2328;
   --muted: #59636e;
-  --border: #d1d9e0;
-  --surface: #f6f8fa;
+  --accent: #0969da;
+  --accent-ink: #0550ae;
+  --accent-soft: #ddf4ff;
+  --primary: #0969da;
+  --primary-strong: #0757ba;
   --added: #1a7f37;
+  --added-soft: #dafbe1;
   --removed: #cf222e;
+  --removed-soft: #ffebe9;
+  --attention: #7d4e00;
+  --attention-soft: #fff8c5;
+  --attention-border: #d4a72c;
   font-family: system-ui, sans-serif;
   font-size: 15px;
   line-height: 1.5;
@@ -45,12 +71,24 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0d1117;
+    --surface: #151b23;
+    --raised: #212830;
+    --border: #3d444d;
+    --border-strong: #656c76;
     --text: #f0f6fc;
     --muted: #9198a1;
-    --border: #3d444d;
-    --surface: #151b23;
+    --accent: #4493f8;
+    --accent-ink: #79c0ff;
+    --accent-soft: #132339;
+    --primary: #1f6feb;
+    --primary-strong: #1a5fcc;
     --added: #3fb950;
+    --added-soft: #12261e;
     --removed: #f85149;
+    --removed-soft: #2a1418;
+    --attention: #d29922;
+    --attention-soft: #2a2110;
+    --attention-border: #9e6a03;
 
     --diffs-foreground: #f0f6fc;
     --diffs-token-comment: #a3abb5;
@@ -119,14 +157,32 @@ code,
   color: var(--removed);
 }
 
+/* --- Controls --------------------------------------------------------------- */
+
+/* A control looks the same wherever it is, in each of its states: at rest,
+   under the pointer, held down, with the keyboard on it, pressed or
+   current, busy, and unavailable. */
 button {
   font: inherit;
   padding: 0.15rem 0.6rem;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface);
-  color: inherit;
+  color: var(--text);
   cursor: pointer;
+  transition:
+    background-color 120ms,
+    border-color 120ms,
+    color 120ms;
+}
+
+button:hover:not(:disabled) {
+  background: var(--raised);
+  border-color: var(--border-strong);
+}
+
+button:active:not(:disabled) {
+  background: var(--border);
 }
 
 button:disabled {
@@ -134,12 +190,117 @@ button:disabled {
   color: var(--muted);
 }
 
+/* Waiting for the server: it stays where it is and says so to the pointer. */
+button[aria-busy='true'] {
+  cursor: progress;
+}
+
+/* The keyboard's place is ringed the same way on everything it can reach. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The usual action in a group: the accept a place calls for, and Save. */
+button.primary {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #ffffff;
+}
+
+button.primary:hover:not(:disabled) {
+  border-color: var(--primary-strong);
+  background: var(--primary-strong);
+}
+
+button.primary:disabled {
+  opacity: 0.55;
+}
+
+/* An action that takes something back or leaves: there, and out of the way. */
+button.quiet {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+
+button.quiet:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--raised);
+  color: var(--text);
+}
+
+/* Pressed, as a tab or a switch is: the level shown, the view shown. */
+button[aria-pressed='true'],
+button[aria-pressed='true']:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+textarea {
+  box-sizing: border-box;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+summary {
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+a {
+  color: var(--accent-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 main {
   padding: 1rem;
 }
 
-.error {
-  color: var(--removed);
+/* --- What the page has to say about itself ------------------------------------ */
+
+/* Something went wrong, or the map no longer passes: boxed, in the colour of an error. */
+.error,
+.map-failing {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--removed);
+  border-left-width: 4px;
+  border-radius: 6px;
+  background: var(--removed-soft);
+  color: var(--text);
+}
+
+.map-failing p {
+  margin: 0;
+}
+
+.map-failing ul {
+  margin: 0.35rem 0 0;
+  padding-left: 1.25rem;
+}
+
+/* The page is out of date, or has something the reader should know before reading on. */
+.not-following {
+  margin: 0;
+  padding: 0.4rem 1rem;
+  border-bottom: 1px solid var(--attention-border);
+  background: var(--attention-soft);
+  color: var(--text);
 }
 
 /* Clipped to its corners without becoming a box that scrolls, which would
@@ -238,14 +399,15 @@ main {
 }
 
 .view-toggle button:last-child {
+  margin-left: -1px;
   border-radius: 0 6px 6px 0;
-  border-left: 0;
 }
 
-button[aria-pressed='true'] {
-  background: var(--text);
-  color: var(--surface);
-  border-color: var(--text);
+/* The pressed one's edge is the one that shows where the two meet. */
+.view-toggle button[aria-pressed='true'],
+.view-toggle button:focus-visible {
+  position: relative;
+  z-index: 1;
 }
 
 .map {
@@ -331,7 +493,10 @@ html {
 kbd {
   padding: 0 0.3rem;
   border: 1px solid var(--border);
+  border-bottom-width: 2px;
   border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.8rem;
 }
@@ -352,13 +517,21 @@ kbd {
   margin: 0 0.4rem;
 }
 
-.map-trail button {
+.map-trail button,
+.map-trail button:hover:not(:disabled) {
   padding: 0;
   border: none;
+  border-radius: 3px;
   background: none;
   color: inherit;
+  text-align: left;
   text-decoration: underline;
+  text-underline-offset: 0.15em;
   overflow-wrap: anywhere;
+}
+
+.map-trail button:hover:not(:disabled) {
+  color: var(--text);
 }
 
 .map-outline {
@@ -398,15 +571,28 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+.map-outline button:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--raised);
+}
+
+/* The ring is drawn inside the row: the outline clips what leaves its box. */
+.map-outline button:focus-visible {
+  outline-offset: -2px;
+}
+
 /* Under the title's first letter: the button's padding and its border. */
 .map-outline button + * {
   margin-left: calc(0.5rem + 1px);
 }
 
-.map-outline button[aria-current='true'] {
-  background: var(--surface);
-  border-color: var(--border);
-  color: inherit;
+/* Where the reader is: tinted, with a bar at its edge, so that it is found at a glance in a long outline. */
+.map-outline button[aria-current='true'],
+.map-outline button[aria-current='true']:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+  color: var(--text);
   font-weight: 600;
 }
 
@@ -421,6 +607,8 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+/* A move puts the keyboard at the heading, which is not something to press:
+   no ring around the title of every page. */
 .map-page h2:focus {
   outline: none;
 }
@@ -464,15 +652,22 @@ kbd {
   white-space: nowrap;
 }
 
-.risk-high {
-  border-color: var(--removed);
-  color: var(--removed);
+/* Three risks, three looks: a low one recedes, a medium one is marked, a high one stands out. */
+.risk-low {
+  color: var(--muted);
 }
 
-.map-failing {
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--removed);
-  border-radius: 6px;
+.risk-medium {
+  border-color: var(--attention-border);
+  background: var(--attention-soft);
+  color: var(--attention);
+}
+
+.risk-high {
+  border-color: var(--removed);
+  background: var(--removed-soft);
+  color: var(--removed);
+  font-weight: 600;
 }
 
 .prose {
@@ -482,9 +677,11 @@ kbd {
 
 .cite-marker {
   margin: 0 0.1rem;
-  padding: 0 0.35rem;
+  padding: 0 0.4rem;
   border-radius: 999px;
+  color: var(--accent-ink);
   font-size: 0.75rem;
+  font-weight: 600;
   vertical-align: 0.1rem;
 }
 
@@ -573,14 +770,21 @@ kbd {
   margin: 0.25rem 0 0;
 }
 
-.map-card-title {
+.map-card-title,
+.map-card-title:hover:not(:disabled) {
   padding: 0;
   border: 0;
+  border-radius: 3px;
   background: none;
   font-weight: 600;
   text-align: left;
   text-decoration: underline;
+  text-underline-offset: 0.15em;
   overflow-wrap: anywhere;
+}
+
+.map-card-title:hover:not(:disabled) {
+  color: var(--accent-ink);
 }
 
 .map-hunks,
@@ -607,8 +811,27 @@ kbd {
   color: var(--muted);
 }
 
+/* The bar is drawn by the page, so that it is the same bar in every browser. */
 .progress progress {
   width: 8rem;
+  height: 0.45rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--raised);
+  overflow: hidden;
+  appearance: none;
+}
+
+.progress progress::-webkit-progress-bar {
+  background: var(--raised);
+}
+
+.progress progress::-webkit-progress-value {
+  background: var(--added);
+}
+
+.progress progress::-moz-progress-bar {
+  background: var(--added);
 }
 
 .accepted-count {
@@ -779,18 +1002,16 @@ kbd {
   border-radius: 999px;
 }
 
-.severity-error,
-.severity-warning {
+.severity-error {
   border-color: var(--removed);
+  background: var(--removed-soft);
   color: var(--removed);
 }
 
-/* --- Events ---------------------------------------------------------------- */
-
-.not-following {
-  margin: 0 0 0.75rem;
-  padding: 0.4rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  color: var(--muted);
+/* A warning is not an error, and does not look like one. */
+.severity-warning {
+  border-color: var(--attention-border);
+  background: var(--attention-soft);
+  color: var(--attention);
 }
+

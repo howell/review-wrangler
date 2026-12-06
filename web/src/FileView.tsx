@@ -121,13 +121,12 @@ function HunkRow({
         <>
           <span className="hunk-state">{describeState(progress, calledFor)}</span>
           {state === 'accepted' || state === 'skimmed' ? (
-            <button type="button" disabled={reviewing.busy} onClick={() => reviewing.forget([hunk.id])}>
+            <button type="button" className="quiet" disabled={reviewing.busy} onClick={() => reviewing.forget([hunk.id])}>
               Forget
             </button>
           ) : (
             <button
               type="button"
-              className="primary"
               disabled={reviewing.busy}
               onClick={() => reviewing.accept([hunk.id], Math.max(READ, calledFor))}
             >

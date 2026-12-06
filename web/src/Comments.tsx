@@ -92,10 +92,10 @@ export function CommentForm({ label, busy, onSave }: { label: string; busy: bool
       }}
     >
       <textarea aria-label={label} value={body} rows={3} autoFocus onChange={(event) => setBody(event.target.value)} />
-      <button type="submit" disabled={busy || body.trim() === ''}>
+      <button type="submit" className="primary" disabled={busy || body.trim() === ''}>
         Save
       </button>
-      <button type="button" onClick={() => setOpen(false)}>
+      <button type="button" className="quiet" onClick={() => setOpen(false)}>
         Cancel
       </button>
     </form>

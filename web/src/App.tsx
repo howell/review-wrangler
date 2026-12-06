@@ -17,6 +17,11 @@ function explain(error: unknown): string {
   if (error instanceof HttpFailure && error.status === 401) {
     return 'This browser is not signed in. Open the link that rw serve printed; it works once.'
   }
+  // The browser's own words for a request that reached nobody are "Failed to
+  // fetch" in one and "NetworkError when attempting to fetch resource" in another.
+  if (error instanceof TypeError) {
+    return 'rw did not answer. If it was stopped, start it again with rw review and open the link it prints.'
+  }
   if (error instanceof Error) return error.message
   return 'Something went wrong.'
 }
@@ -262,8 +267,10 @@ export function App() {
             </button>
           </span>
         ) : null}
-        <button type="button" onClick={reload} disabled={isFetching}>
-          {isFetching ? 'Loading…' : 'Reload'}
+        {/* One word whatever it is doing. The page asks again each time its tab is
+            looked at, and a button that changed its width then shifted the header. */}
+        <button type="button" onClick={reload} disabled={isFetching} aria-busy={isFetching}>
+          Reload
         </button>
       </header>
       {following ? null : (

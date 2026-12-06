@@ -6,6 +6,8 @@
 # the manifest names is present.
 #
 # $RW_CORPUS_MANIFEST names another manifest, which is how this script is tested.
+# $RW_CORPUS_RETRY_WAIT is how many seconds to wait before the second try of a
+# download that failed; the wait doubles before the third.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -31,7 +33,26 @@ git init --quiet --bare "$dir"
 corpus() {
   git --git-dir="$dir" "$@"
 }
-corpus fetch --quiet --force "$mirror" 'refs/tags/*:refs/tags/*'
+
+# A download can fail for a moment. GitHub has answered a read of the public
+# mirror by asking who is reading, and the next try was answered as usual. So
+# a failed download is tried again, three times in all. git asks nobody for a
+# name or a password meanwhile: the mirror needs neither, and in CI there is
+# nobody to ask.
+export GIT_TERMINAL_PROMPT=0
+tries=3
+wait="${RW_CORPUS_RETRY_WAIT:-5}"
+try=1
+until corpus fetch --quiet --force "$mirror" 'refs/tags/*:refs/tags/*'; do
+  if [ "$try" -ge "$tries" ]; then
+    echo "could not download the corpus from $mirror in $tries tries" >&2
+    exit 1
+  fi
+  echo "downloading the corpus failed (try $try of $tries). Trying again in $wait seconds." >&2
+  sleep "$wait"
+  try=$((try + 1))
+  wait=$((wait * 2))
+done
 
 missing=0
 for commit in $(grep -oE '"[0-9a-f]{40}"' "$manifest" | tr -d '"' | sort -u); do

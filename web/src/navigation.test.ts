@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { type Place, UNMAPPED, outline } from './mapModel.ts'
-import { type Position, deeper, fromHash, levelOf, next, previous, settle, toHash, toLevel, up } from './navigation.ts'
+import { type Position, deeper, fromHash, levelOf, next, previous, settle, toHash, toLevel, trail, up } from './navigation.ts'
 import { map } from './testing/sample.ts'
 
 const entries = outline(map)
@@ -39,6 +39,21 @@ test('deeper, up, next and previous, from every place', () => {
   expect(moves(unmapped(true))).toBe('unmapped source | unmapped | unmapped source | docs source')
   // The source of a chapter with sketches steps to the next chapter's.
   expect(moves(at('retry', true))).toBe('retry source | retry | docs source | retry source')
+})
+
+test('the breadcrumbs are the way down from the overview', () => {
+  const crumbs = (to: Position) => trail(entries, to).map(say).join(' > ')
+  expect(crumbs(at('root'))).toBe('root')
+  expect(crumbs(at('retry'))).toBe('root > retry')
+  expect(crumbs(at('retry-limit'))).toBe('root > retry > retry-limit')
+  expect(crumbs(at('retry-limit', true))).toBe('root > retry > retry-limit > retry-limit source')
+  // The source of a chapter with sketches is under the chapter, not under a sketch.
+  expect(crumbs(at('retry', true))).toBe('root > retry > retry source')
+  expect(crumbs(at('docs', true))).toBe('root > docs > docs source')
+  expect(crumbs(unmapped())).toBe('root > unmapped')
+  expect(crumbs(unmapped(true))).toBe('root > unmapped > unmapped source')
+  // A place the map does not have has no way down to it.
+  expect(crumbs(at('nowhere', true))).toBe('')
 })
 
 test('a zoom tab leads to that level of where the reader is', () => {

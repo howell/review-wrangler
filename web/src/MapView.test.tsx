@@ -401,6 +401,29 @@ test('a accepts what the source shows, and nothing anywhere else', async () => {
   await waitFor(() => expect(progress()).toBe('Accepted at source: 3 of 15'))
 })
 
+test('breadcrumbs show the way down to a page, and each but the last leads back', async () => {
+  window.location.hash = '#/node/retry-call/source'
+  await show()
+  const crumbs = () =>
+    within(screen.getByRole('navigation', { name: 'Breadcrumbs' }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent)
+  expect(crumbs()).toEqual(['Overview', '1 Retry logic', '1.1 The call site', 'Source'])
+  // Where the reader is, is said and is not a way to anywhere.
+  const trail = screen.getByRole('navigation', { name: 'Breadcrumbs' })
+  expect(within(trail).queryByRole('button', { name: 'Source' })).toBeNull()
+  expect(trail.querySelector('[aria-current="page"]')?.textContent).toBe('Source')
+
+  fireEvent.click(within(trail).getByRole('button', { name: '1 Retry logic' }))
+  expect(heading()).toBe('1 Retry logic')
+  expect(crumbs()).toEqual(['Overview', '1 Retry logic'])
+
+  // The overview is where they start, so it shows none.
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Breadcrumbs' })).getByRole('button', { name: 'Overview' }))
+  expect(heading()).toBe('Retry failed fetches')
+  expect(screen.queryByRole('navigation', { name: 'Breadcrumbs' })).toBeNull()
+})
+
 test('a on a place with several parts sends its changes one at a time', async () => {
   window.location.hash = '#/node/retry/source'
   await show()

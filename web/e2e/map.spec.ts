@@ -155,6 +155,13 @@ test('the keyboard, the zoom levels and the Back button move through the map', a
     await expect(pageHeading(page)).toHaveText('1.2 The limit')
     await page.getByRole('button', { name: '3 Source' }).click()
     await expect(pageHeading(page)).toHaveText('Source of 1.2 The limit')
+    // The breadcrumbs say the way down to here, and each but the last leads back.
+    const crumbs = page.getByRole('navigation', { name: 'Breadcrumbs' })
+    await expect(crumbs.getByRole('listitem')).toHaveText(['Overview', '1 Retry logic', '1.2 The limit', 'Source'])
+    await crumbs.getByRole('button', { name: '1 Retry logic' }).click()
+    await expect(pageHeading(page)).toHaveText('1 Retry logic')
+    await page.goBack()
+    await expect(pageHeading(page)).toHaveText('Source of 1.2 The limit')
     await page.keyboard.press('n')
     await expect(pageHeading(page)).toHaveText('Source of 2 Files moved and removed')
     await page.goBack()

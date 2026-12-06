@@ -1116,12 +1116,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "rw-brain"
+version = "0.1.0-dev"
+dependencies = [
+ "proptest",
+ "rw-core",
+ "rw-protocol",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+]
+
+[[package]]
 name = "rw-cli"
 version = "0.1.0-dev"
 dependencies = [
  "clap",
  "insta",
  "proptest",
+ "rw-brain",
  "rw-core",
  "rw-map",
  "rw-protocol",
@@ -1183,6 +1197,7 @@ dependencies = [
  "getrandom 0.4.3",
  "http-body-util",
  "rust-embed",
+ "rw-brain",
  "rw-core",
  "rw-map",
  "rw-protocol",

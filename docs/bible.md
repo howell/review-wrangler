@@ -320,6 +320,7 @@ The events so far, with later milestones adding theirs:
 | --- | --- | --- |
 | `map.draft` | Every `rw map draft` and `map.putDraft`, stored or refused | The subject, whether the map was valid and stored, its revision ID, its authors, the rule and short name of each problem, and the coverage counts |
 | `review.opened` | `rw review` | The subject, whether its map was written, the starting map or none, and the map's revision ID |
+| `brain.accept`, `brain.forget` | Accepting or forgetting hunks, from the page or `rw brain` | The subject, how many hunks, the scrutiny, and how much of the subject is accepted afterwards |
 | `note` | `rw note` | The text, and the branch and commit it was written on |
 
 Once a week, a short look at the log picks the next week's top fix. Every bug found after merge that RW should have surfaced becomes an eval case in `evals/` and a regression fixture.
@@ -891,6 +892,7 @@ type AcceptedLine = {
   scrutiny: number;              // 1 skim, 2 read, 3 careful
   acceptedAt: string;
   coveredBy?: string;            // the exemplar, when accepted through a pattern chapter
+  hunk?: HunkId;                 // the hunk it was accepted in; breaks ties between identical lines
 };
 
 // A hunk with no lines: a binary file swapped, a submodule moved, a pure rename
@@ -900,11 +902,24 @@ type AcceptedHunk = {
   oldFileHash?: string; newFileHash?: string;
   oldBlob: string; newBlob: string;     // for a submodule, the commit it points at
   oldMode: string; newMode: string;
+  modeChange?: boolean;                 // true for the hunk that is the file's change of mode
   base: string; head: string;
   scrutiny: number;
   acceptedAt: string;
 };
 ```
+
+**What a record holds.** Each is defined so that it stays true of the line when the code around it moves, and so that it can be computed from RW's hunks alone.
+
+- **`file`** is the path on the line's own side: at head for an added line, at base for a removed one.
+- **`text`** is the line without its line ending.
+- **`context`** is the line's neighbours on its own side of the change: up to three lines before it and three after, taken from the unchanged lines and the lines that side alone holds. A hunk carries three lines of context around its changes, so these are always in the hunk. At the edge of a file there are fewer.
+- **Line numbers** are no part of a record.
+- **`hunk`** is the hunk the line was accepted in. It is no part of what the line is. The same edit made twice in one file gives lines that are identical, with identical lines around them, and an acceptance of one is given first to the line in that hunk, for as long as the hunk exists. Forgetting one such hunk then does not show as the other being forgotten. What is left is handed out in the diff's order.
+- **The brain's subject** is a line of work, not a revision. A pull request is itself. A branch, or a range that ends at one, is that branch, and `HEAD` is the branch checked out. A snapshot belongs to the branch it was taken on, so work accepted before it was committed is still accepted after. The working tree has no brain.
+- **The reviewer** is the `reviewer` setting, or the name git knows them by.
+
+**Brain v0** (M1) matches exactly, which is tier 1 below: a line is carried only when its file, kind, text and context are all unchanged. It counts the accepted lines that match nothing in the revision at hand, and cannot yet tell an edited line from one taken back. The other tiers, diffs of diffs and withdrawn lines arrive in M2.
 
 A brain stores `AcceptedLine` records (above): file, symbol, added or removed, text, three lines of context on each side, the revisions it was read against, scrutiny and time. For each changed line in a new revision, RW tries these tiers in order:
 
@@ -1038,6 +1053,7 @@ JSON-RPC 2.0 over HTTP, with server events over a WebSocket. The WebSocket arriv
 - The page asks for the diff and for the map separately. It lays a map over a diff only when both name the same two trees, so a branch that moved between the two answers shows as files until the next reload.
 
 | Method | Purpose | Milestone |
+- `brain.status` takes the same params as the subject methods and answers with how much of the subject the reviewer has accepted, hunk by hunk. `brain.accept` and `brain.forget` take `hunks`, a list of hunk IDs, and `brain.accept` an optional `scrutiny` from 1 to 3. Each answers with the status afterwards. A hunk that is not the subject's is an error, and a subject with no brain, such as the working tree, is one too.
 | --- | --- | --- |
 | `subject.resolve`, `subject.hunks` | Turn a subject spec into revisions and hunks | M0 |
 | `map.get`, `map.validate`, `map.putDraft` | Read, check and store maps, with their source | M1 |
@@ -1085,6 +1101,7 @@ Maps need a head that stays put. Every `rw map` command therefore takes a branch
 - **`rw note "<text>"`** adds a note to the local log (see Dogfooding → Measuring it).
 
 `rw review [subject]` is the command for reviewing. It resolves the subject, says which map it has (the revision and its authors, or that RW will show its starting map, or that the working tree has none), starts the server and opens the browser. `--no-open` prints the link without opening one. `rw serve` only serves.
+- **`rw brain status`** prints how much of the subject you have accepted, hunk by hunk. **`rw brain accept`** and **`rw brain forget`** take hunks by `--hunk <id>`, by `--chapter <id>` for every hunk of a chapter or sketch of the subject's map, by `--unmapped`, or `--all`. `accept` takes `--scrutiny skim`, `read` or `careful`, and reads when it is left out. Reading again more closely raises the scrutiny, and nothing lowers it. Only `forget` removes an acceptance.
 
 | Command | Does | Milestone |
 | --- | --- | --- |
@@ -1118,13 +1135,15 @@ Settings are TOML, merged in the order D-10 gives: flags, then environment, then
 
 Later milestones add keys here: the reviewer's identity (M1) and model settings (M4). With no model settings, RW calls no model (D-35).
 
+| `reviewer` | `RW_REVIEWER` | | No | git's `user.name`, or `reviewer` | Who is reviewing: the name their brains are kept under. A repository that named the reviewer would file everyone's brains under one name |
 ### Storage
 
 ```text
 .git/rw/                         # found with git rev-parse --git-common-dir
   tmp/                           # scratch files, such as the temporary index for a working-tree snapshot
   maps/<base-tree>-<head-tree>/<revision>.json  # every revision of a change's map that RW has stored or shown
-  brains/<reviewer>/<subject>.json
+  brains/<reviewer>/<subject>.json                # <subject> is pr-<number> or branch-<name>; any byte that is
+                                                  # not a letter, a digit, ".", "_" or "-" is written as %xx
   comments/<subject>/<id>.json
   overlay/<head-sha>/            # tests RW wrote (M5)
   runs/<run-id>/                 # results and coverage (M5)

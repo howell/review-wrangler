@@ -22,6 +22,7 @@ When the Bible is ambiguous, pick the simplest reading that keeps later mileston
 | `crates/rw-protocol` | Protocol and map types; JSON Schema export |
 | `crates/rw-server` | axum server, JSON-RPC, embedded UI, auth |
 | `crates/rw-map` | Map validation, coverage ledger, citations, the starting map |
+| `crates/rw-brain` | What a reviewer has accepted, kept as lines, and how it is matched to a new revision |
 | `crates/rw-cli` | The `rw` binary and its commands |
 | `web/` | React app, embedded in the binary at build time |
 | `fixtures/` | Scripts that build small git repositories, and their golden hunks |

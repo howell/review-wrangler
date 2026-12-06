@@ -39,6 +39,18 @@ pub const METHOD_MAP_VALIDATE: &str = "map.validate";
 /// whether RW kept it.
 pub const METHOD_MAP_PUT_DRAFT: &str = "map.putDraft";
 
+/// `brain.status`: how much of a subject the reviewer has accepted.
+/// Params: [`SubjectParams`]. Result: [`crate::BrainStatus`].
+pub const METHOD_BRAIN_STATUS: &str = "brain.status";
+
+/// `brain.accept`: accept hunks at source level.
+/// Params: [`crate::BrainParams`]. Result: [`crate::BrainStatus`].
+pub const METHOD_BRAIN_ACCEPT: &str = "brain.accept";
+
+/// `brain.forget`: forget that hunks were accepted.
+/// Params: [`crate::BrainParams`]. Result: [`crate::BrainStatus`].
+pub const METHOD_BRAIN_FORGET: &str = "brain.forget";
+
 /// Standard JSON-RPC 2.0 error codes, and the one RW adds.
 pub mod error_code {
     pub const PARSE_ERROR: i32 = -32700;

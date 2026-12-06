@@ -1,5 +1,173 @@
 {
   "$defs": {
+    "AcceptedHunk": {
+      "additionalProperties": true,
+      "description": "An accepted hunk that has no lines: a binary file swapped, a submodule\nmoved, a pure rename or copy, a mode change, a file too large to diff.",
+      "properties": {
+        "acceptedAt": {
+          "type": "string"
+        },
+        "base": {
+          "type": "string"
+        },
+        "head": {
+          "type": "string"
+        },
+        "modeChange": {
+          "description": "True for the hunk that is the file's change of mode, which a file with\nedits has beside its other hunks.",
+          "type": "boolean"
+        },
+        "newBlob": {
+          "type": "string"
+        },
+        "newFile": {
+          "description": "The path at head.",
+          "type": "string"
+        },
+        "newFileHash": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "newMode": {
+          "type": "string"
+        },
+        "oldBlob": {
+          "description": "The blob at base, or for a submodule the commit it points at.",
+          "type": "string"
+        },
+        "oldFile": {
+          "description": "The path at base. Empty for a side the change does not have.",
+          "type": "string"
+        },
+        "oldFileHash": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "oldMode": {
+          "description": "The mode at base, in octal. Empty for a side the change does not have.",
+          "type": "string"
+        },
+        "scrutiny": {
+          "format": "uint8",
+          "maximum": 3,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "oldFile",
+        "newFile",
+        "oldBlob",
+        "newBlob",
+        "oldMode",
+        "newMode",
+        "base",
+        "head",
+        "scrutiny",
+        "acceptedAt"
+      ],
+      "type": "object"
+    },
+    "AcceptedKind": {
+      "description": "Whether an accepted line was added or removed by the change.",
+      "enum": [
+        "added",
+        "removed"
+      ],
+      "type": "string"
+    },
+    "AcceptedLine": {
+      "additionalProperties": true,
+      "description": "One added or removed line a reviewer has read at source level.",
+      "properties": {
+        "acceptedAt": {
+          "type": "string"
+        },
+        "base": {
+          "description": "The base revision it was read against.",
+          "type": "string"
+        },
+        "context": {
+          "$ref": "#/$defs/LineContext"
+        },
+        "coveredBy": {
+          "description": "The exemplar, when it was accepted through a pattern chapter.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "file": {
+          "description": "The file's path on the line's own side: at head for an added line, at\nbase for a removed one.",
+          "type": "string"
+        },
+        "fileHash": {
+          "description": "SHA-256 of the path's bytes, in hex, when the path is not valid UTF-8.\nWhere it is present, matching compares it and not `file`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "head": {
+          "description": "The head revision it was read against.",
+          "type": "string"
+        },
+        "hunk": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/HunkId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The hunk it was accepted in. This is no part of what the line is: a\nline is matched by its content. It only settles which of several\nidentical lines, with identical lines around them, an acceptance\nbelongs to, for as long as that hunk exists."
+        },
+        "kind": {
+          "$ref": "#/$defs/AcceptedKind"
+        },
+        "scrutiny": {
+          "description": "How closely it was read: 1 skim, 2 read, 3 careful.",
+          "format": "uint8",
+          "maximum": 3,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "symbol": {
+          "description": "The enclosing function or class, once RW parses code (M2).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "description": "The line, without its line ending.",
+          "type": "string"
+        },
+        "textHash": {
+          "description": "SHA-256 of the line's bytes, in hex, when the line is not valid UTF-8.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "file",
+        "kind",
+        "text",
+        "context",
+        "base",
+        "head",
+        "scrutiny",
+        "acceptedAt"
+      ],
+      "type": "object"
+    },
     "Anchor": {
       "additionalProperties": true,
       "description": "A link to lines of code. It resolves when `file` is a path in its side's\ntree, the blob at that path is `blobSha`, the range lies inside the file,\nand the quote equals those lines.",
@@ -88,6 +256,124 @@
           "type": "object"
         }
       ]
+    },
+    "BrainParams": {
+      "additionalProperties": false,
+      "description": "Params of `brain.accept` and `brain.forget`.",
+      "properties": {
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "hunks": {
+          "description": "The hunks to accept or forget, by ID.",
+          "items": {
+            "$ref": "#/$defs/HunkId"
+          },
+          "type": "array"
+        },
+        "scrutiny": {
+          "description": "For `brain.accept`: 1 skim, 2 read, 3 careful. Read when left out.",
+          "format": "uint8",
+          "maximum": 3,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "spec": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubjectSpec"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The subject. When absent, the subject `rw serve` was started with."
+        }
+      },
+      "required": [
+        "hunks"
+      ],
+      "type": "object"
+    },
+    "BrainStatus": {
+      "description": "How much of a subject one reviewer has accepted: what `rw brain status\n--json` prints, and `brain.status`, `brain.accept` and `brain.forget` return.\n\nProgress counts only source: each changed line is one, and each hunk with\nno lines is one (D-20).",
+      "properties": {
+        "accepted": {
+          "description": "How many lines and line-less hunks are accepted.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hunks": {
+          "description": "Every hunk of the subject, in the diff's order.",
+          "items": {
+            "$ref": "#/$defs/HunkProgress"
+          },
+          "type": "array"
+        },
+        "reviewer": {
+          "type": "string"
+        },
+        "subject": {
+          "$ref": "#/$defs/Subject"
+        },
+        "total": {
+          "description": "How many there are.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "unmatched": {
+          "description": "Accepted lines and hunks in the brain that match nothing in this\nrevision: they were edited or taken back since.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "subject",
+        "reviewer",
+        "hunks",
+        "accepted",
+        "total",
+        "unmatched"
+      ],
+      "type": "object"
+    },
+    "BrainSubject": {
+      "description": "The subject a brain belongs to. It names the line of work, not one\nrevision of it, so that the brain carries across pushes.",
+      "properties": {
+        "branch": {
+          "description": "The branch under review, or the revision it was named by when that is\nnot a branch. A snapshot belongs to the branch it was taken on.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pr": {
+          "description": "The pull request, when the subject is one.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "repo": {
+          "description": "The repository, by the name of its directory.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo"
+      ],
+      "type": "object"
     },
     "Claim": {
       "additionalProperties": true,
@@ -447,6 +733,41 @@
       "pattern": "^h1_[0-9a-f]{32}$",
       "type": "string"
     },
+    "HunkProgress": {
+      "description": "How much of one hunk is accepted.",
+      "properties": {
+        "accepted": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "$ref": "#/$defs/HunkId"
+        },
+        "scrutiny": {
+          "description": "The least scrutiny among what is accepted: 1 skim, 2 read, 3 careful.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "total": {
+          "description": "Its changed lines, or 1 for a hunk with no lines.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "total",
+        "accepted"
+      ],
+      "type": "object"
+    },
     "HunkSummary": {
       "description": "A hunk without its lines.",
       "properties": {
@@ -531,6 +852,28 @@
         "newLines",
         "removed",
         "added"
+      ],
+      "type": "object"
+    },
+    "LineContext": {
+      "description": "The lines around an accepted line, on its own side of the change: up to\nthree before and three after, each without its line ending.",
+      "properties": {
+        "after": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "before": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "before",
+        "after"
       ],
       "type": "object"
     },
@@ -1159,6 +1502,50 @@
       ],
       "type": "object"
     },
+    "ReviewerBrain": {
+      "additionalProperties": true,
+      "description": "What one reviewer has accepted on one subject. It stays on this machine\nunless the reviewer exports it (D-21).",
+      "properties": {
+        "accepted": {
+          "description": "What was read, as content: one entry for each accepted line.",
+          "items": {
+            "$ref": "#/$defs/AcceptedLine"
+          },
+          "type": "array"
+        },
+        "acceptedHunks": {
+          "description": "Accepted hunks that have no lines.",
+          "items": {
+            "$ref": "#/$defs/AcceptedHunk"
+          },
+          "type": "array"
+        },
+        "map": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SeenMap"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The map the reviewer last had open."
+        },
+        "reviewer": {
+          "type": "string"
+        },
+        "subject": {
+          "$ref": "#/$defs/BrainSubject"
+        }
+      },
+      "required": [
+        "reviewer",
+        "subject",
+        "accepted",
+        "acceptedHunks"
+      ],
+      "type": "object"
+    },
     "Revision": {
       "description": "One side of a subject.",
       "properties": {
@@ -1338,6 +1725,22 @@
         "root",
         "unmapped",
         "claims"
+      ],
+      "type": "object"
+    },
+    "SeenMap": {
+      "description": "The map revision a reviewer last had open, and when.",
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/MapRevision"
+        },
+        "seenAt": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "revision",
+        "seenAt"
       ],
       "type": "object"
     },

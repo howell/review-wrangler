@@ -8,16 +8,17 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use rw_brain::Reviewed;
 use rw_core::Review;
 use rw_core::diff::diff_trees;
 use rw_core::log::Log;
 use rw_map::{Change, GitTrees, Store};
 use rw_protocol::rpc::{
-    JSONRPC_VERSION, METHOD_MAP_GET, METHOD_MAP_PUT_DRAFT, METHOD_MAP_REVISIONS,
-    METHOD_MAP_VALIDATE, METHOD_SUBJECT_HUNKS, METHOD_SUBJECT_RESOLVE, MapParams, RpcId,
-    RpcRequest, RpcResponse, SubjectParams, error_code,
+    JSONRPC_VERSION, METHOD_BRAIN_ACCEPT, METHOD_BRAIN_FORGET, METHOD_BRAIN_STATUS, METHOD_MAP_GET,
+    METHOD_MAP_PUT_DRAFT, METHOD_MAP_REVISIONS, METHOD_MAP_VALIDATE, METHOD_SUBJECT_HUNKS,
+    METHOD_SUBJECT_RESOLVE, MapParams, RpcId, RpcRequest, RpcResponse, SubjectParams, error_code,
 };
-use rw_protocol::{MapRevisions, SubjectSpec};
+use rw_protocol::{BrainParams, MapRevisions, SubjectSpec};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -152,6 +153,60 @@ async fn respond(state: &AppState, body: &[u8]) -> RpcResponse {
                 let _ = Log::new(&state.git, review.config.log)
                     .record("map.draft", drafted.log_entry(&text));
                 json(Ok(drafted.report))
+            })
+            .await
+        }
+        METHOD_BRAIN_STATUS => {
+            run(state, optional(request.params), |state, params: SubjectParams| {
+                let review = resolve(state, params.spec, params.base)?;
+                let subject = &review.subject;
+                rw_map::require_fixed_head(subject).map_err(operation)?;
+                let files = diff_trees(&state.git, &subject.base.tree, &subject.head.tree)
+                    .map_err(operation)?;
+                let reviewer =
+                    rw_brain::reviewer_name(&state.git, review.config.reviewer.as_deref())
+                        .map_err(operation)?;
+                json(rw_brain::stored_status(
+                    &state.git,
+                    &reviewer,
+                    &Reviewed { subject, files: &files },
+                ))
+            })
+            .await
+        }
+        METHOD_BRAIN_ACCEPT | METHOD_BRAIN_FORGET => {
+            let accepting = method == METHOD_BRAIN_ACCEPT;
+            run(state, required(request.params), move |state, params: BrainParams| {
+                let review = resolve(state, params.spec, params.base)?;
+                let subject = &review.subject;
+                rw_map::require_fixed_head(subject).map_err(operation)?;
+                let files = diff_trees(&state.git, &subject.base.tree, &subject.head.tree)
+                    .map_err(operation)?;
+                let reviewer =
+                    rw_brain::reviewer_name(&state.git, review.config.reviewer.as_deref())
+                        .map_err(operation)?;
+                let reviewed = Reviewed { subject, files: &files };
+                let scrutiny = params.scrutiny.unwrap_or(rw_brain::READ);
+                let status = rw_brain::update(&state.git, &reviewer, &reviewed, |brain| {
+                    if accepting {
+                        let now = rw_core::time::now();
+                        rw_brain::accept(brain, &reviewed, &params.hunks, scrutiny, &now)
+                    } else {
+                        rw_brain::forget(brain, &reviewed, &params.hunks)
+                    }
+                })
+                .map_err(operation)?;
+                let _ = Log::new(&state.git, review.config.log).record(
+                    if accepting { "brain.accept" } else { "brain.forget" },
+                    serde_json::json!({
+                        "subject": &status.subject,
+                        "hunks": params.hunks.len(),
+                        "scrutiny": accepting.then_some(scrutiny),
+                        "accepted": status.accepted,
+                        "total": status.total,
+                    }),
+                );
+                json(Ok(status))
             })
             .await
         }

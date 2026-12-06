@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+rw-brain.workspace = true
 rw-core.workspace = true
 rw-map.workspace = true
 rw-protocol.workspace = true

@@ -1,0 +1,22 @@
+[package]
+name = "rw-brain"
+description = "Review Wrangler: reviewer brains, accepted lines and line matching"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rw-core.workspace = true
+rw-protocol.workspace = true
+
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+serde.workspace = true
+tempfile.workspace = true

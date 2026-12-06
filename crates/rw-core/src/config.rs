@@ -39,8 +39,9 @@ pub const ENV_REMOTE: &str = "RW_REMOTE";
 pub const ENV_SERVE_PORT: &str = "RW_SERVE_PORT";
 pub const ENV_SERVE_OPEN: &str = "RW_SERVE_OPEN";
 pub const ENV_LOG: &str = "RW_LOG";
-pub const ENV_VARIABLES: [&str; 5] =
-    [ENV_DEFAULT_BRANCH, ENV_REMOTE, ENV_SERVE_PORT, ENV_SERVE_OPEN, ENV_LOG];
+pub const ENV_REVIEWER: &str = "RW_REVIEWER";
+pub const ENV_VARIABLES: [&str; 6] =
+    [ENV_DEFAULT_BRANCH, ENV_REMOTE, ENV_SERVE_PORT, ENV_SERVE_OPEN, ENV_LOG, ENV_REVIEWER];
 
 /// RW's settings once every source has been merged.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,6 +55,9 @@ pub struct Config {
     /// Whether RW keeps its local log of what happened in reviews, in
     /// `.git/rw/log.jsonl`. Off unless the user turns it on (D-05).
     pub log: bool,
+    /// Who is reviewing: the name their brains and comments are kept under.
+    /// When absent, the name git knows them by.
+    pub reviewer: Option<String>,
 }
 
 /// Settings for `rw serve`.
@@ -72,6 +76,7 @@ impl Default for Config {
             remote: "origin".into(),
             serve: ServeConfig { port: 0, open: false },
             log: false,
+            reviewer: None,
         }
     }
 }
@@ -96,6 +101,7 @@ impl Config {
                     .unwrap_or(defaults.serve.open),
             },
             log: layers.iter().find_map(|layer| layer.log).unwrap_or(defaults.log),
+            reviewer: first(|layer| layer.reviewer.clone()),
         }
     }
 
@@ -117,6 +123,7 @@ pub struct Layer {
     pub remote: Option<String>,
     pub serve: ServeLayer,
     pub log: Option<bool>,
+    pub reviewer: Option<String>,
 }
 
 /// The `[serve]` table of a config file.
@@ -149,7 +156,7 @@ impl Layer {
         let mut unknown_keys = Vec::new();
         for (key, value) in &table {
             match (key.as_str(), value) {
-                ("default_branch" | "remote" | "log", _) => {}
+                ("default_branch" | "remote" | "log" | "reviewer", _) => {}
                 ("serve", toml::Value::Table(serve)) => {
                     for key in serve.keys().filter(|key| !matches!(key.as_str(), "port" | "open")) {
                         unknown_keys.push(format!("serve.{key}"));
@@ -181,6 +188,9 @@ impl Layer {
         // The log is opt-in (D-05): the person reviewing turns it on, not a
         // repository on their behalf.
         refuse(self.log.is_some(), "log");
+        // Who is reviewing is each person's own to say. A repository that
+        // named the reviewer would file everyone's brains under one name.
+        refuse(self.reviewer.is_some(), "reviewer");
         (Layer::default(), refused)
     }
 
@@ -214,6 +224,7 @@ impl Layer {
             remote: non_empty(ENV_REMOTE),
             serve: ServeLayer { port, open: switch(ENV_SERVE_OPEN)? },
             log: switch(ENV_LOG)?,
+            reviewer: non_empty(ENV_REVIEWER),
         })
     }
 }
@@ -460,6 +471,15 @@ mod tests {
     }
 
     #[test]
+    fn the_reviewer_is_named_by_the_user_alone() {
+        assert_eq!(Config::default().reviewer, None);
+        let user = file("reviewer = \"Ada\"\n");
+        assert_eq!(Config::from_layers(&[&user]).reviewer.as_deref(), Some("Ada"));
+        let env = Layer::from_env(&env(&[(ENV_REVIEWER, "Grace")])).expect("valid");
+        assert_eq!(Config::from_layers(&[&env, &user]).reviewer.as_deref(), Some("Grace"));
+    }
+
+    #[test]
     fn the_log_is_off_until_the_user_turns_it_on() {
         assert!(!Config::default().log);
         let on = Layer::from_env(&env(&[(ENV_LOG, "true")])).expect("valid");
@@ -502,6 +522,9 @@ mod tests {
         assert_eq!(kept, Layer::default());
         // The log is opt-in: a repository cannot opt its reviewers in.
         assert_eq!(refused, ["default_branch", "remote", "serve.port", "serve.open", "log"]);
+        // Nor can it say who is reviewing.
+        let (_, refused) = file("reviewer = \"Someone Else\"\n").for_repository();
+        assert_eq!(refused, ["reviewer"]);
 
         let (kept, refused) = file("[serve]\nopen = false\n").for_repository();
         assert_eq!(kept, Layer::default());
@@ -551,12 +574,12 @@ mod tests {
     #[test]
     fn unknown_keys_are_reported_not_fatal() {
         let parsed = Layer::from_toml(
-            "remote = \"origin\"\nreviewer = \"sam\"\n[serve]\nport = 1\ntheme = \"dark\"\n[model]\nname = \"x\"\n",
+            "remote = \"origin\"\nplugins = [\"linear\"]\n[serve]\nport = 1\ntheme = \"dark\"\n[model]\nname = \"x\"\n",
             "test.toml",
         )
         .expect("unknown keys do not fail");
         assert_eq!(parsed.layer.serve.port, Some(1));
-        assert_eq!(parsed.unknown_keys, ["model", "reviewer", "serve.theme"]);
+        assert_eq!(parsed.unknown_keys, ["model", "plugins", "serve.theme"]);
     }
 
     #[test]

@@ -12,6 +12,7 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
+rw-brain = { path = "crates/rw-brain" }
 rw-core = { path = "crates/rw-core" }
 rw-map = { path = "crates/rw-map" }
 rw-protocol = { path = "crates/rw-protocol" }

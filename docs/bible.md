@@ -320,6 +320,7 @@ The events so far, with later milestones adding theirs:
 | --- | --- | --- |
 | `map.draft` | Every `rw map draft` and `map.putDraft`, stored or refused | The subject, whether the map was valid and stored, its revision ID, its authors, the rule and short name of each problem, and the coverage counts |
 | `review.opened` | `rw review` | The subject, whether its map was written, the starting map or none, and the map's revision ID |
+| `brain.accept`, `brain.forget` | Accepting or forgetting hunks, from the page or `rw brain` | The subject, how many hunks, the scrutiny, and how much of the subject is accepted afterwards |
 | `note` | `rw note` | The text, and the branch and commit it was written on |
 
 Once a week, a short look at the log picks the next week's top fix. Every bug found after merge that RW should have surfaced becomes an eval case in `evals/` and a regression fixture.
@@ -891,6 +892,7 @@ type AcceptedLine = {
   scrutiny: number;              // 1 skim, 2 read, 3 careful
   acceptedAt: string;
   coveredBy?: string;            // the exemplar, when accepted through a pattern chapter
+  hunk?: HunkId;                 // the hunk it was accepted in; breaks ties between identical lines
 };
 
 // A hunk with no lines: a binary file swapped, a submodule moved, a pure rename
@@ -900,11 +902,24 @@ type AcceptedHunk = {
   oldFileHash?: string; newFileHash?: string;
   oldBlob: string; newBlob: string;     // for a submodule, the commit it points at
   oldMode: string; newMode: string;
+  modeChange?: boolean;                 // true for the hunk that is the file's change of mode
   base: string; head: string;
   scrutiny: number;
   acceptedAt: string;
 };
 ```
+
+**What a record holds.** Each is defined so that it stays true of the line when the code around it moves, and so that it can be computed from RW's hunks alone.
+
+- **`file`** is the path on the line's own side: at head for an added line, at base for a removed one.
+- **`text`** is the line without its line ending.
+- **`context`** is the line's neighbours on its own side of the change: up to three lines before it and three after, taken from the unchanged lines and the lines that side alone holds. A hunk carries three lines of context around its changes, so these are always in the hunk. At the edge of a file there are fewer.
+- **Line numbers** are no part of a record.
+- **`hunk`** is the hunk the line was accepted in. It is no part of what the line is. The same edit made twice in one file gives lines that are identical, with identical lines around them, and an acceptance of one is given first to the line in that hunk, for as long as the hunk exists. Forgetting one such hunk then does not show as the other being forgotten. What is left is handed out in the diff's order.
+- **The brain's subject** is a line of work, not a revision. A pull request is itself. A branch, or a range that ends at one, is that branch, and `HEAD` is the branch checked out. A snapshot belongs to the branch it was taken on, so work accepted before it was committed is still accepted after. The working tree has no brain.
+- **The reviewer** is the `reviewer` setting, or the name git knows them by.
+
+**Brain v0** (M1) matches exactly, which is tier 1 below: a line is carried only when its file, kind, text and context are all unchanged. It counts the accepted lines that match nothing in the revision at hand, and cannot yet tell an edited line from one taken back. The other tiers, diffs of diffs and withdrawn lines arrive in M2.
 
 A brain stores `AcceptedLine` records (above): file, symbol, added or removed, text, three lines of context on each side, the revisions it was read against, scrutiny and time. For each changed line in a new revision, RW tries these tiers in order:
 
@@ -1008,6 +1023,9 @@ The page shows a subject through its map (D-19). Where the reader is has two par
 - **A map's words are text.** Titles, prose, quotes and snippet text are drawn as text and never as HTML, with the characters a browser would obey or hide shown as they are in a diff (see Showing unusual characters). A `[[cN]]` marker is a button that opens the lines it cites; a marker with no citation stays as written. A snippet's link is a link only when it is an `http` or `https` address.
 - **Snippets** of a kind RW has no view for show their fallback, with the kind, who provided it, and how far to trust it (D-32).
 - **A written map that no longer passes** RW's checks is still shown, with a warning that names the first problems.
+- **Accepting** is done where the source is shown: at level 3, and in the file view. Each hunk says where it stands and has a button to accept it or forget it, and each place has buttons for all its hunks. `a` accepts everything the source page shows. A hunk is accepted at the scrutiny its place calls for, and at least as read: low risk calls for a skim, medium for a read, high for care, and a sketch with no risk of its own takes its chapter's. Skim, read and care can also be chosen outright.
+- **Progress** is shown in the header as lines accepted of lines changed, counting each hunk with no lines as one, and beside each place in the outline. It counts only source (D-20).
+- **A hunk accepted with less scrutiny than its place calls for** stays accepted and says so. One that is partly accepted, because some of its lines were carried from an earlier revision, says how many.
 
 ### Showing unusual characters
 
@@ -1035,6 +1053,7 @@ JSON-RPC 2.0 over HTTP, with server events over a WebSocket. The WebSocket arriv
 - A request that names a `Sec-Fetch-Site` other than `same-origin` or `none` is refused, except at `/auth`. Params are named, and a param a method does not know is an error.
 - The methods' params and results are defined in `crates/rw-protocol`. `subject.resolve` and `subject.hunks` take an optional `spec` and `base`; without a `spec` they answer for the subject `rw serve` was started with, resolved afresh on each call.
 - The map methods answer from the same code as `rw map`, so the page and the command line cannot disagree about which map is the map of a change. `map.get` and `map.revisions` take the same params as the subject methods. `map.get` says where the map came from: `written` by a person or an agent, RW's `starting` map, or `none` with the reason, as for the working tree, which is not an error. For a written map it also carries what checking the map against the subject finds now. `map.validate` and `map.putDraft` take a `map` as well, as the JSON document it was written as, and return the same report `rw map validate` prints; `map.putDraft` stores a valid map and is logged as `rw map draft` is. A request body is limited to 2 MiB, so a larger map is handed over with `rw map draft`.
+- `brain.status` takes the same params as the subject methods and answers with how much of the subject the reviewer has accepted, hunk by hunk. `brain.accept` and `brain.forget` take `hunks`, a list of hunk IDs, and `brain.accept` an optional `scrutiny` from 1 to 3. Each answers with the status afterwards. A hunk that is not the subject's is an error, and a subject with no brain, such as the working tree, is one too.
 - The page asks for the diff and for the map separately. It lays a map over a diff only when both name the same two trees, so a branch that moved between the two answers shows as files until the next reload.
 
 | Method | Purpose | Milestone |
@@ -1082,6 +1101,7 @@ Maps need a head that stays put. Every `rw map` command therefore takes a branch
 - **`rw map show`** prints the canonical map as an outline: chapters, prose, citations and the hunks each leaf covers. With `--json` it prints the map itself, byte for byte as it was stored, which is the file to edit and hand back. When nobody has written a map it shows the starting map, and keeps it. `--revision <id>` shows an earlier revision.
 - **`rw map log`** lists the revisions RW holds for the change: the canonical map's history, newest first, then any other, such as the starting map.
 - **`rw map export`** prints a map as it may leave this machine: the `data` of every snippet marked private is taken out, which leaves its revision ID unchanged.
+- **`rw brain status`** prints how much of the subject you have accepted, hunk by hunk. **`rw brain accept`** and **`rw brain forget`** take hunks by `--hunk <id>`, by `--chapter <id>` for every hunk of a chapter or sketch of the subject's map, by `--unmapped`, or `--all`. `accept` takes `--scrutiny skim`, `read` or `careful`, and reads when it is left out. Reading again more closely raises the scrutiny, and nothing lowers it. Only `forget` removes an acceptance.
 - **`rw note "<text>"`** adds a note to the local log (see Dogfooding → Measuring it).
 
 `rw review [subject]` is the command for reviewing. It resolves the subject, says which map it has (the revision and its authors, or that RW will show its starting map, or that the working tree has none), starts the server and opens the browser. `--no-open` prints the link without opening one. `rw serve` only serves.
@@ -1115,6 +1135,7 @@ Settings are TOML, merged in the order D-10 gives: flags, then environment, then
 | `serve.port` | `RW_SERVE_PORT` | `--port` | No | `0` | The port `rw serve` listens on; 0 means any free port |
 | `serve.open` | `RW_SERVE_OPEN` | `--open`, `--no-open` | No | `false` | Whether `rw serve` opens the browser |
 | `log` | `RW_LOG` | | No | `false` | Whether RW keeps its local log in `.git/rw/log.jsonl` (D-05). The log is opt-in, so the person reviewing turns it on, never a repository on their behalf |
+| `reviewer` | `RW_REVIEWER` | | No | git's `user.name`, or `reviewer` | Who is reviewing: the name their brains are kept under. A repository that named the reviewer would file everyone's brains under one name |
 
 Later milestones add keys here: the reviewer's identity (M1) and model settings (M4). With no model settings, RW calls no model (D-35).
 
@@ -1124,7 +1145,8 @@ Later milestones add keys here: the reviewer's identity (M1) and model settings 
 .git/rw/                         # found with git rev-parse --git-common-dir
   tmp/                           # scratch files, such as the temporary index for a working-tree snapshot
   maps/<base-tree>-<head-tree>/<revision>.json  # every revision of a change's map that RW has stored or shown
-  brains/<reviewer>/<subject>.json
+  brains/<reviewer>/<subject>.json                # <subject> is pr-<number> or branch-<name>; any byte that is
+                                                  # not a letter, a digit, ".", "_" or "-" is written as %xx
   comments/<subject>/<id>.json
   overlay/<head-sha>/            # tests RW wrote (M5)
   runs/<run-id>/                 # results and coverage (M5)

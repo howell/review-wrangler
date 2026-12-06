@@ -788,3 +788,69 @@ async fn the_map_methods_take_named_params_and_nothing_else() {
         assert_eq!(response["error"]["code"], -32602, "{method} {params}: {response}");
     }
 }
+
+// --- Brains ----------------------------------------------------------------
+
+#[tokio::test]
+async fn hunks_are_accepted_and_forgotten_through_the_server() {
+    let harness = Harness::conformance();
+    let cookie = harness.sign_in().await;
+    let before = harness.result(&cookie, "brain.status", json!({})).await;
+    assert_eq!((&before["accepted"], &before["unmatched"]), (&json!(0), &json!(0)));
+    let total = before["total"].as_u64().expect("a count");
+    let hunks: Vec<Value> =
+        before["hunks"].as_array().expect("a list").iter().map(|hunk| hunk["id"].clone()).collect();
+    assert_eq!(hunks.len(), 11);
+    // Each changed line counts one, and so does each of the three hunks with no lines.
+    assert!(total > 11, "{before}");
+
+    let some = json!({ "hunks": [hunks[0], hunks[1]], "scrutiny": 3 });
+    let after = harness.result(&cookie, "brain.accept", some.clone()).await;
+    assert!(after["accepted"].as_u64().expect("a count") > 0);
+    assert_eq!(after["hunks"][0]["scrutiny"], 3);
+    assert_eq!(after["hunks"][0]["accepted"], after["hunks"][0]["total"]);
+    assert_eq!(after["hunks"][2]["accepted"], 0);
+    // It is kept: asking again gives the same answer.
+    assert_eq!(harness.result(&cookie, "brain.status", json!({})).await, after);
+
+    let all = harness.result(&cookie, "brain.accept", json!({ "hunks": hunks })).await;
+    assert_eq!(all["accepted"].as_u64(), Some(total));
+    // Read is the scrutiny when none is given, and it does not lower what was read with care.
+    assert_eq!(
+        (&all["hunks"][0]["scrutiny"], &all["hunks"][5]["scrutiny"]),
+        (&json!(3), &json!(2))
+    );
+
+    let forgotten = harness.result(&cookie, "brain.forget", some).await;
+    assert_eq!(forgotten["hunks"][0]["accepted"], 0);
+    assert_eq!(forgotten["hunks"][5]["accepted"], forgotten["hunks"][5]["total"]);
+}
+
+#[tokio::test]
+async fn the_brain_methods_refuse_what_they_cannot_do() {
+    let harness = Harness::conformance();
+    let cookie = harness.sign_in().await;
+    let stranger = format!("h1_{}", "0".repeat(32));
+    for (method, params, code, said) in [
+        ("brain.accept", json!({ "hunks": [stranger] }), -32000, "is not a hunk of this subject"),
+        (
+            "brain.accept",
+            json!({ "hunks": [], "scrutiny": 9 }),
+            -32000,
+            "1 (skim), 2 (read) or 3 (careful)",
+        ),
+        ("brain.accept", json!({}), -32602, "invalid params"),
+        ("brain.forget", json!({ "hunks": ["not-an-id"] }), -32602, "is not a hunk ID"),
+        ("brain.accept", json!({ "hunks": [], "extra": true }), -32602, "invalid params"),
+    ] {
+        let response = harness.rpc(&cookie, call(1, method, params.clone())).await.json();
+        assert_eq!(response["error"]["code"], code, "{method} {params}: {response}");
+        let message = response["error"]["message"].as_str().expect("a message");
+        assert!(message.contains(said), "{method} {params}: {message}");
+    }
+    // The working tree changes under a brain, so it has none.
+    let worktree = Harness::worktree();
+    let cookie = worktree.sign_in().await;
+    let response = worktree.rpc(&cookie, call(1, "brain.status", json!({}))).await.json();
+    assert_eq!(response["error"]["code"], -32000);
+}

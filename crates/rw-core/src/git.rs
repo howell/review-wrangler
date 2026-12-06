@@ -211,6 +211,15 @@ impl Git {
         Ok(self.probe(["show-ref", "--verify", "--quiet", name])?.is_some())
     }
 
+    /// One value of the user's git configuration, such as `user.name`, or
+    /// `None` when it is not set.
+    pub fn config_value(&self, key: &str) -> Result<Option<String>> {
+        Ok(self
+            .probe(["config", "--get", key])?
+            .map(|stdout| text_of(&stdout))
+            .filter(|value| !value.is_empty()))
+    }
+
     /// The names of the configured remotes.
     pub fn remotes(&self) -> Result<Vec<String>> {
         let output = self.run(["remote"])?;

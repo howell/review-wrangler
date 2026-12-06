@@ -1,12 +1,14 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { FileView } from './FileView.tsx'
+import { FileView, type Reviewing } from './FileView.tsx'
 import { MapView } from './MapView.tsx'
 import { shown } from './Prose.tsx'
 import { describeSubject } from './describe.ts'
-import { label, outline, placeOfEachHunk, sameChange } from './mapModel.ts'
+import { label, leaves, outline, placeOfEachHunk, sameChange } from './mapModel.ts'
 import { type Level, type Position, deeper, fromHash, next, previous, settle, toHash, toLevel, up } from './navigation.ts'
 import { countLines } from './patch.ts'
+import type { BrainStatus } from './protocol/generated.ts'
+import { READ, progressByHunk, scrutinyCalledFor } from './review.ts'
 import { HttpFailure, call } from './rpc.ts'
 
 function explain(error: unknown): string {
@@ -35,11 +37,27 @@ export function App() {
     queryKey: ['map.get'],
     queryFn: ({ signal }) => call('map.get', {}, signal),
   })
+  // What the reviewer has accepted. Only a subject whose head stays put has a
+  // brain, which is the same subjects that have a map.
+  const hasBrain = mapQuery.data !== undefined && mapQuery.data.source !== 'none'
+  const brainQuery = useQuery({
+    queryKey: ['brain.status'],
+    queryFn: ({ signal }) => call('brain.status', {}, signal),
+    enabled: hasBrain,
+  })
+  const queryClient = useQueryClient()
+  const change = useMutation({
+    mutationFn: ({ hunks, scrutiny }: { hunks: string[]; scrutiny?: number }) =>
+      scrutiny === undefined ? call('brain.forget', { hunks }) : call('brain.accept', { hunks, scrutiny }),
+    // The answer is the whole status afterwards, so the page shows what was stored.
+    onSuccess: (status: BrainStatus) => queryClient.setQueryData(['brain.status'], status),
+  })
   const { data, error, isPending } = diffQuery
   const isFetching = diffQuery.isFetching || mapQuery.isFetching
   const reload = () => {
     void diffQuery.refetch()
     void mapQuery.refetch()
+    if (hasBrain) void brainQuery.refetch()
   }
 
   // The map is drawn only over the diff it was written for. The two answers
@@ -53,6 +71,29 @@ export function App() {
     for (const [id, entry] of placeOfEachHunk(entries)) found.set(id, shown(label(entry)))
     return found
   }, [entries])
+
+  // Accepting is offered only over the diff the status was computed for.
+  const status = brainQuery.data
+  const statusFits =
+    status !== undefined &&
+    data !== undefined &&
+    status.subject.base.tree === data.subject.base.tree &&
+    status.subject.head.tree === data.subject.head.tree
+  const { mutate, isPending: changing } = change
+  const reviewing = useMemo<Reviewing | undefined>(() => {
+    if (!statusFits) return undefined
+    const holders = placeOfEachHunk(entries)
+    return {
+      byHunk: progressByHunk(status),
+      calledFor: (hunk) => {
+        const entry = holders.get(hunk)
+        return entry ? scrutinyCalledFor(entries, entry) : 1
+      },
+      accept: (hunks, scrutiny) => mutate({ hunks, scrutiny }),
+      forget: (hunks) => mutate({ hunks }),
+      busy: changing,
+    }
+  }, [statusFits, status, entries, mutate, changing])
 
   // Where the reader is lives in the address bar, so that Back steps out
   // again and a reload stays put.
@@ -90,6 +131,14 @@ export function App() {
         return
       }
       if (!showMap) return
+      if (event.key === 'a') {
+        // Accepting is done at source level: `a` accepts what this page shows.
+        if (!position.source || !reviewing || reviewing.busy) return
+        for (const part of leaves(entries, position.place)) {
+          if (part.hunks.length > 0) reviewing.accept(part.hunks, Math.max(READ, scrutinyCalledFor(entries, part)))
+        }
+        return
+      }
       const moves: Record<string, () => Position | undefined> = {
         d: () => deeper(entries, position),
         u: () => up(entries, position),
@@ -103,7 +152,7 @@ export function App() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [map, entries, position, showMap, go, visit])
+  }, [map, entries, position, showMap, go, visit, reviewing])
 
   const totals = data ? countLines(data.files) : undefined
 
@@ -119,6 +168,12 @@ export function App() {
             {totals.hunks === 1 ? 'hunk' : 'hunks'}, <span className="added">+{totals.added}</span>{' '}
             <span className="removed">−{totals.removed}</span>
           </p>
+        ) : null}
+        {statusFits && status ? (
+          <label className="progress">
+            Accepted at source: {status.accepted} of {status.total}
+            <progress value={status.accepted} max={Math.max(status.total, 1)} />
+          </label>
         ) : null}
         {map && position ? (
           <span className="view-toggle" role="group" aria-label="View">
@@ -153,13 +208,32 @@ export function App() {
                 ))}
               </ul>
             ) : null}
+            {change.error ? (
+              <p role="alert" className="error">
+                That was not stored: {explain(change.error)}
+              </p>
+            ) : null}
+            {status && status.unmatched > 0 ? (
+              <p className="map-byline" role="note">
+                {status.unmatched} {status.unmatched === 1 ? 'line or hunk you accepted is' : 'lines or hunks you accepted are'}{' '}
+                not in this revision as you read {status.unmatched === 1 ? 'it' : 'them'}: edited or taken back since.
+              </p>
+            ) : null}
             {mapQuery.error ? (
               <p role="alert" className="error">
                 The map could not be loaded, so the files are shown without it: {explain(mapQuery.error)}
               </p>
             ) : null}
             {showMap && map && answer && position ? (
-              <MapView diff={data} answer={answer} map={map} entries={entries} position={position} go={go} />
+              <MapView
+                diff={data}
+                answer={answer}
+                map={map}
+                entries={entries}
+                position={position}
+                go={go}
+                reviewing={reviewing}
+              />
             ) : (
               <>
                 {answer?.source === 'starting' && map ? (
@@ -172,7 +246,12 @@ export function App() {
                     two names that are not UTF-8 can show the same, and a path whose
                     type changed appears twice. */}
                 {data.files.map((file, index) => (
-                  <FileView key={file.hunks[0]?.id ?? index} file={file} places={map ? places : undefined} />
+                  <FileView
+                    key={file.hunks[0]?.id ?? index}
+                    file={file}
+                    places={map ? places : undefined}
+                    reviewing={reviewing}
+                  />
                 ))}
               </>
             )}

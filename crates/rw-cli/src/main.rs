@@ -3,6 +3,7 @@
 //! See `docs/bible.md`, Specifications → CLI. Every command has a `--json`
 //! form (D-29).
 
+mod brain;
 mod cli;
 mod context;
 mod doctor;
@@ -56,6 +57,7 @@ fn run(cli: &Cli) -> Result<ExitCode> {
                 return Ok(ExitCode::FAILURE);
             }
         }
+        Command::Brain(args) => brain::run(directory, &args.command)?,
         Command::Note(args) => note::run(directory, args)?,
     }
     Ok(ExitCode::SUCCESS)

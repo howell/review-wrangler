@@ -32,6 +32,8 @@ pub enum Command {
     Snapshot(SnapshotArgs),
     /// Write, check, store and read maps
     Map(MapArgs),
+    /// See and change what you have accepted on a subject
+    Brain(BrainArgs),
     /// Write a note to RW's local log, such as something that got in your way
     Note(NoteArgs),
 }
@@ -233,6 +235,70 @@ pub struct MapExportArgs {
     /// Write the map to this file instead of printing it
     #[arg(short, long, value_name = "FILE")]
     pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct BrainArgs {
+    #[command(subcommand)]
+    pub command: BrainCommand,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum BrainCommand {
+    /// Show how much of the subject you have accepted, hunk by hunk
+    Status(BrainStatusArgs),
+    /// Accept hunks: record that you have read their lines at source level
+    Accept(BrainTargetArgs),
+    /// Forget that you accepted hunks. Nothing else removes an acceptance
+    Forget(BrainTargetArgs),
+}
+
+#[derive(Debug, Args)]
+pub struct BrainStatusArgs {
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// Print the status as JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct BrainTargetArgs {
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// A hunk, by its ID. May be given more than once
+    #[arg(long, value_name = "ID")]
+    pub hunk: Vec<String>,
+
+    /// Every hunk of a chapter or sketch of the subject's map, by the node's ID
+    #[arg(long, value_name = "ID")]
+    pub chapter: Vec<String>,
+
+    /// Every hunk the subject's map leaves unmapped
+    #[arg(long)]
+    pub unmapped: bool,
+
+    /// Every hunk of the subject
+    #[arg(long)]
+    pub all: bool,
+
+    /// How closely you read them. Only for accept
+    #[arg(long, value_enum, default_value_t = Scrutiny::Read)]
+    pub scrutiny: Scrutiny,
+
+    /// Print the status afterwards as JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// How closely something was read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum Scrutiny {
+    Skim,
+    Read,
+    Careful,
 }
 
 #[derive(Debug, Args)]

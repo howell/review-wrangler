@@ -18,6 +18,9 @@ pub const SNAPSHOT_REFS: &str = "refs/rw/snapshots/";
 /// What starts a line of a snapshot's commit message that holds one of its notes.
 const NOTE: &str = "Note: ";
 
+/// What starts the line that names the branch a snapshot was taken on.
+const BRANCH: &str = "Branch: ";
+
 /// A snapshot as a subject is named: `snapshot:3`. A branch name cannot hold
 /// a colon, so this is never one.
 pub fn name(number: u64) -> String {
@@ -69,6 +72,11 @@ pub fn take(git: &Git) -> Result<Taken> {
     }
 
     let mut message = "The working tree, recorded by `rw snapshot`\n".to_owned();
+    // The branch it was taken on, so that what is accepted on a snapshot is
+    // still accepted when the same work is reviewed as that branch.
+    if let Some(branch) = git.symbolic_ref("HEAD")? {
+        message.push_str(&format!("\n{BRANCH}{branch}"));
+    }
     for note in &recorded.notes {
         // One note to a line, so that it can be read back.
         message.push_str(&format!("\n{NOTE}{}", note.replace('\n', " ")));
@@ -108,6 +116,16 @@ pub fn numbered(git: &Git) -> Result<Vec<(u64, String)>> {
         .collect();
     found.sort();
     Ok(found)
+}
+
+/// The branch a snapshot was taken on, read back from its commit. `None`
+/// when HEAD was detached.
+pub fn branch_of(git: &Git, commit: &str) -> Result<Option<String>> {
+    Ok(git
+        .message_of(commit)?
+        .lines()
+        .find_map(|line| line.strip_prefix(BRANCH))
+        .map(str::to_owned))
 }
 
 /// The notes a snapshot was taken with, read back from its commit.

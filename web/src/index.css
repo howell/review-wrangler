@@ -437,3 +437,64 @@ kbd {
 .hunk-place {
   color: var(--text);
 }
+
+/* --- Accepting ------------------------------------------------------------- */
+
+.progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+}
+
+.progress progress {
+  width: 8rem;
+}
+
+.accepted-count {
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.accepted-all {
+  color: var(--added);
+}
+
+.accept-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.hunk-review {
+  margin: 0;
+  padding: 0.35rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.hunk-review li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  padding: 0.1rem 0;
+}
+
+.hunk-state {
+  color: var(--muted);
+}
+
+.hunk-state-accepted .hunk-state {
+  color: var(--added);
+}
+
+.hunk-state-skimmed .hunk-state,
+.hunk-state-part .hunk-state {
+  color: var(--text);
+  font-weight: 600;
+}

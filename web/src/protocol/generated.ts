@@ -2,6 +2,14 @@
 // The Rust types are the source of truth (D-08); change them and regenerate.
 
 /**
+ * Whether an accepted line was added or removed by the change.
+ */
+export type AcceptedKind = 'added' | 'removed'
+/**
+ * A content hash that names a hunk: `h1_` followed by 32 lowercase hex digits. The same change gives the same ID on any machine.
+ */
+export type HunkId = string
+/**
  * Which revision of a subject.
  */
 export type Side = 'base' | 'head'
@@ -53,13 +61,56 @@ export type Trust = 'executed' | 'derived' | 'illustrative' | 'reported'
  */
 export type Visibility = 'shareable' | 'private'
 /**
+ * What to review, before RW has looked anything up.
+ */
+export type SubjectSpec =
+  | {
+      kind: 'worktree'
+    }
+  | {
+      kind: 'branch'
+      /**
+       * The branch name or revision.
+       */
+      name: string
+    }
+  | {
+      /**
+       * The revision the range starts from.
+       */
+      base: string
+      /**
+       * The revision the range ends at.
+       */
+      head: string
+      kind: 'range'
+    }
+  | {
+      kind: 'pr'
+      /**
+       * The pull request number.
+       */
+      number: number
+    }
+  | {
+      kind: 'snapshot'
+      /**
+       * The snapshot's number, as `rw snapshot` printed it.
+       */
+      number: number
+    }
+/**
+ * What a revision's ID names.
+ */
+export type RevisionKind = 'commit' | 'tree'
+/**
+ * Which form of subject this is.
+ */
+export type SubjectKind = 'worktree' | 'branch' | 'range' | 'pr' | 'snapshot'
+/**
  * The result of one test run.
  */
 export type Outcome = 'pass' | 'fail' | 'error' | 'skipped'
-/**
- * A content hash that names a hunk: `h1_` followed by 32 lowercase hex digits. The same change gives the same ID on any machine.
- */
-export type HunkId = string
 /**
  * Whether a test belongs to the project or was written by RW.
  */
@@ -130,56 +181,9 @@ export type NodeKind = 'summary' | 'chapter' | 'pattern' | 'snippet'
  */
 export type Risk = 'low' | 'medium' | 'high'
 /**
- * What to review, before RW has looked anything up.
- */
-export type SubjectSpec =
-  | {
-      kind: 'worktree'
-    }
-  | {
-      kind: 'branch'
-      /**
-       * The branch name or revision.
-       */
-      name: string
-    }
-  | {
-      /**
-       * The revision the range starts from.
-       */
-      base: string
-      /**
-       * The revision the range ends at.
-       */
-      head: string
-      kind: 'range'
-    }
-  | {
-      kind: 'pr'
-      /**
-       * The pull request number.
-       */
-      number: number
-    }
-  | {
-      kind: 'snapshot'
-      /**
-       * The snapshot's number, as `rw snapshot` printed it.
-       */
-      number: number
-    }
-/**
  * Names one revision of a map: `m1_` followed by 32 lowercase hex digits, taken from a hash of the map's canonical JSON. An edited map never keeps its ID, and a reformatted one never loses it.
  */
 export type MapRevision = string
-/**
- * What a revision's ID names.
- */
-export type RevisionKind = 'commit' | 'tree'
-/**
- * Which form of subject this is.
- */
-export type SubjectKind = 'worktree' | 'branch' | 'range' | 'pr' | 'snapshot'
 /**
  * Where the map RW shows for a subject came from.
  */
@@ -191,6 +195,104 @@ export type RpcId = number | string | null
 
 export interface RwProtocolSchema {
   [k: string]: unknown
+}
+/**
+ * An accepted hunk that has no lines: a binary file swapped, a submodule
+ * moved, a pure rename or copy, a mode change, a file too large to diff.
+ */
+export interface AcceptedHunk {
+  acceptedAt: string
+  base: string
+  head: string
+  /**
+   * True for the hunk that is the file's change of mode, which a file with
+   * edits has beside its other hunks.
+   */
+  modeChange?: boolean
+  newBlob: string
+  /**
+   * The path at head.
+   */
+  newFile: string
+  newFileHash?: string | null
+  newMode: string
+  /**
+   * The blob at base, or for a submodule the commit it points at.
+   */
+  oldBlob: string
+  /**
+   * The path at base. Empty for a side the change does not have.
+   */
+  oldFile: string
+  oldFileHash?: string | null
+  /**
+   * The mode at base, in octal. Empty for a side the change does not have.
+   */
+  oldMode: string
+  scrutiny: number
+  [k: string]: unknown
+}
+/**
+ * One added or removed line a reviewer has read at source level.
+ */
+export interface AcceptedLine {
+  acceptedAt: string
+  /**
+   * The base revision it was read against.
+   */
+  base: string
+  context: LineContext
+  /**
+   * The exemplar, when it was accepted through a pattern chapter.
+   */
+  coveredBy?: string | null
+  /**
+   * The file's path on the line's own side: at head for an added line, at
+   * base for a removed one.
+   */
+  file: string
+  /**
+   * SHA-256 of the path's bytes, in hex, when the path is not valid UTF-8.
+   * Where it is present, matching compares it and not `file`.
+   */
+  fileHash?: string | null
+  /**
+   * The head revision it was read against.
+   */
+  head: string
+  /**
+   * The hunk it was accepted in. This is no part of what the line is: a
+   * line is matched by its content. It only settles which of several
+   * identical lines, with identical lines around them, an acceptance
+   * belongs to, for as long as that hunk exists.
+   */
+  hunk?: HunkId | null
+  kind: AcceptedKind
+  /**
+   * How closely it was read: 1 skim, 2 read, 3 careful.
+   */
+  scrutiny: number
+  /**
+   * The enclosing function or class, once RW parses code (M2).
+   */
+  symbol?: string | null
+  /**
+   * The line, without its line ending.
+   */
+  text: string
+  /**
+   * SHA-256 of the line's bytes, in hex, when the line is not valid UTF-8.
+   */
+  textHash?: string | null
+  [k: string]: unknown
+}
+/**
+ * The lines around an accepted line, on its own side of the change: up to
+ * three before and three after, each without its line ending.
+ */
+export interface LineContext {
+  after: string[]
+  before: string[]
 }
 /**
  * A link to lines of code. It resolves when `file` is a path in its side's
@@ -287,6 +389,127 @@ export interface SnippetSource {
   ref?: string | null
   url?: string | null
   [k: string]: unknown
+}
+/**
+ * Params of `brain.accept` and `brain.forget`.
+ */
+export interface BrainParams {
+  base?: string | null
+  /**
+   * The hunks to accept or forget, by ID.
+   */
+  hunks: HunkId[]
+  /**
+   * For `brain.accept`: 1 skim, 2 read, 3 careful. Read when left out.
+   */
+  scrutiny?: number | null
+  /**
+   * The subject. When absent, the subject `rw serve` was started with.
+   */
+  spec?: SubjectSpec | null
+}
+/**
+ * How much of a subject one reviewer has accepted: what `rw brain status
+ * --json` prints, and `brain.status`, `brain.accept` and `brain.forget` return.
+ *
+ * Progress counts only source: each changed line is one, and each hunk with
+ * no lines is one (D-20).
+ */
+export interface BrainStatus {
+  /**
+   * How many lines and line-less hunks are accepted.
+   */
+  accepted: number
+  /**
+   * Every hunk of the subject, in the diff's order.
+   */
+  hunks: HunkProgress[]
+  reviewer: string
+  subject: Subject
+  /**
+   * How many there are.
+   */
+  total: number
+  /**
+   * Accepted lines and hunks in the brain that match nothing in this
+   * revision: they were edited or taken back since.
+   */
+  unmatched: number
+}
+/**
+ * How much of one hunk is accepted.
+ */
+export interface HunkProgress {
+  accepted: number
+  id: HunkId
+  /**
+   * The least scrutiny among what is accepted: 1 skim, 2 read, 3 careful.
+   */
+  scrutiny?: number | null
+  /**
+   * Its changed lines, or 1 for a hunk with no lines.
+   */
+  total: number
+}
+/**
+ * A subject resolved to the two revisions it compares.
+ */
+export interface Subject {
+  base: Revision
+  head: Revision
+  kind: SubjectKind
+  /**
+   * Anything a reviewer should know about how RW arrived at this subject,
+   * in words: something it had to leave out, such as a directory in the
+   * working tree that git cannot record, or a setting it ignored. Every
+   * surface shows these, so nothing happens silently.
+   */
+  notes?: string[]
+  /**
+   * The pull request number, when the subject is one.
+   */
+  pr?: number | null
+  /**
+   * The snapshot's number, when the subject is one.
+   */
+  snapshot?: number | null
+}
+/**
+ * One side of a subject.
+ */
+export interface Revision {
+  /**
+   * The revision's ID: a commit ID, or a tree ID when `kind` is `tree`.
+   */
+  id: string
+  kind: RevisionKind
+  /**
+   * The name this revision was resolved from, such as a branch, when it has one.
+   */
+  name?: string | null
+  /**
+   * The ID of the tree this revision compares. Equal to `id` when `kind` is `tree`.
+   */
+  tree: string
+}
+/**
+ * The subject a brain belongs to. It names the line of work, not one
+ * revision of it, so that the brain carries across pushes.
+ */
+export interface BrainSubject {
+  /**
+   * The branch under review, or the revision it was named by when that is
+   * not a branch. A snapshot belongs to the branch it was taken on.
+   */
+  branch?: string | null
+  /**
+   * The pull request, when the subject is one.
+   */
+  pr?: number | null
+  /**
+   * The repository, by the name of its directory.
+   */
+  repo: string
 }
 /**
  * A statement about behavior that RW tries to support with evidence.
@@ -599,47 +822,6 @@ export interface MapReport {
   warnings: MapWarning[]
 }
 /**
- * A subject resolved to the two revisions it compares.
- */
-export interface Subject {
-  base: Revision
-  head: Revision
-  kind: SubjectKind
-  /**
-   * Anything a reviewer should know about how RW arrived at this subject,
-   * in words: something it had to leave out, such as a directory in the
-   * working tree that git cannot record, or a setting it ignored. Every
-   * surface shows these, so nothing happens silently.
-   */
-  notes?: string[]
-  /**
-   * The pull request number, when the subject is one.
-   */
-  pr?: number | null
-  /**
-   * The snapshot's number, when the subject is one.
-   */
-  snapshot?: number | null
-}
-/**
- * One side of a subject.
- */
-export interface Revision {
-  /**
-   * The revision's ID: a commit ID, or a tree ID when `kind` is `tree`.
-   */
-  id: string
-  kind: RevisionKind
-  /**
-   * The name this revision was resolved from, such as a branch, when it has one.
-   */
-  name?: string | null
-  /**
-   * The ID of the tree this revision compares. Equal to `id` when `kind` is `tree`.
-   */
-  tree: string
-}
-/**
  * Something worth a look that does not make a map invalid.
  */
 export interface MapWarning {
@@ -783,6 +965,34 @@ export interface Provenance {
   replaces?: MapRevision | null
   rwVersion: string
   [k: string]: unknown
+}
+/**
+ * What one reviewer has accepted on one subject. It stays on this machine
+ * unless the reviewer exports it (D-21).
+ */
+export interface ReviewerBrain {
+  /**
+   * What was read, as content: one entry for each accepted line.
+   */
+  accepted: AcceptedLine[]
+  /**
+   * Accepted hunks that have no lines.
+   */
+  acceptedHunks: AcceptedHunk[]
+  /**
+   * The map the reviewer last had open.
+   */
+  map?: SeenMap | null
+  reviewer: string
+  subject: BrainSubject
+  [k: string]: unknown
+}
+/**
+ * The map revision a reviewer last had open, and when.
+ */
+export interface SeenMap {
+  revision: MapRevision
+  seenAt: string
 }
 /**
  * Why a request failed.

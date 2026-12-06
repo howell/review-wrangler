@@ -34,9 +34,17 @@ export function progressOf(byHunk: ReadonlyMap<string, HunkProgress>, hunks: rea
   return { accepted, total }
 }
 
-/** The scrutiny a place's risk calls for: low 1, medium 2, high 3. A sketch with none of its own takes its chapter's. */
+/**
+ * The scrutiny a place's risk calls for: low 1, medium 2, high 3. A chapter
+ * with no risk of its own takes that of the nearest chapter above it that has one.
+ */
 export function scrutinyCalledFor(entries: Entry[], entry: Entry): number {
-  const risk = entry.node?.risk ?? (entry.parent ? entryAt(entries, entry.parent)?.node?.risk : undefined)
+  let risk = entry.node?.risk
+  for (let above = entry.parent; !risk && above; ) {
+    const holder = entryAt(entries, above)
+    risk = holder?.node?.risk
+    above = holder?.parent
+  }
   return risk === 'high' ? CAREFUL : risk === 'medium' ? READ : SKIM
 }
 

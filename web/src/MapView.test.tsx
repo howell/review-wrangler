@@ -17,7 +17,7 @@ import type {
   SubjectDiff,
 } from './protocol/generated.ts'
 import { call } from './rpc.ts'
-import { HUNKS, diff, map, written } from './testing/sample.ts'
+import { HUNKS, aloneMap, deepMap, diff, map, written } from './testing/sample.ts'
 
 vi.mock('./rpc.ts', async (original) => ({ ...(await original<typeof import('./rpc.ts')>()), call: vi.fn() }))
 
@@ -165,8 +165,15 @@ test('each level shows its own page, down to the hunks of a sketch', async () =>
   fireEvent.click(within(outline()).getByRole('button', { name: '1 Retry logic' }))
   expect(heading()).toBe('1 Retry logic')
   expect(window.location.hash).toBe('#/node/retry')
-  expect(screen.getByRole('heading', { name: 'Sketches' })).toBeDefined()
-  expect(screen.getByRole('button', { name: /^1 Chapter$/ }).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getByRole('heading', { name: 'Chapters' })).toBeDefined()
+  // One button for each level this map has, and one for the source, which is not a level.
+  const levels = screen.getByRole('navigation', { name: 'Zoom level' })
+  expect(within(levels).getAllByRole('button').map((button) => [button.textContent, button.getAttribute('aria-pressed')])).toEqual([
+    ['0 Overview', 'false'],
+    ['Level 1', 'true'],
+    ['Level 2', 'false'],
+    ['Source', 'false'],
+  ])
 
   fireEvent.click(screen.getByRole('button', { name: 'Deeper: 1.1 The call site' }))
   expect(heading()).toBe('1.1 The call site')
@@ -220,7 +227,12 @@ test('the keyboard moves through the map', async () => {
     ['u', '1.2 The limit'],
     ['u', '1 Retry logic'],
     ['2', '1.1 The call site'],
-    ['3', 'Source of 1.1 The call site'],
+    // `s` is the source of where the reader is, and its words again.
+    ['s', 'Source of 1.1 The call site'],
+    ['s', '1.1 The call site'],
+    // This map has no level 3, so the digit leads nowhere.
+    ['3', '1.1 The call site'],
+    ['s', 'Source of 1.1 The call site'],
     ['0', 'Retry failed fetches'],
     ['1', '1 Retry logic'],
   ]
@@ -231,6 +243,82 @@ test('the keyboard moves through the map', async () => {
   // A key held with a modifier, or typed into a field, is not a move.
   fireEvent.keyDown(document.body, { key: 'n', ctrlKey: true })
   expect(heading()).toBe('1 Retry logic')
+})
+
+test('a map three levels deep is read level by level, and a chapter takes the risk of the nearest one above it', async () => {
+  window.location.hash = '#/node/retry-call'
+  await show({ ...written, map: deepMap })
+  expect(within(outline()).getAllByRole('button').map((button) => button.textContent)).toEqual([
+    'Overview',
+    '1 Retry logic',
+    '1.1 The call site',
+    '1.1.1 The request',
+    '1.1.2 The helper',
+    '1.2 The limit',
+    '2 Notes',
+    'Unmapped (1)',
+  ])
+  // A chapter at level 2 that holds chapters shows a card for each, and no hunks of its own.
+  expect(heading()).toBe('1.1 The call site')
+  const cards = screen.getByRole('heading', { name: 'Chapters' }).parentElement!
+  expect(within(cards).getAllByRole('listitem').map((card) => within(card).getByRole('button').textContent)).toEqual([
+    '1.1.1 The request',
+    '1.1.2 The helper',
+  ])
+  expect(screen.queryByRole('list', { name: 'Hunks' })).toBeNull()
+  const levels = screen.getByRole('navigation', { name: 'Zoom level' })
+  expect(within(levels).getAllByRole('button').map((button) => [button.textContent, button.getAttribute('aria-pressed')])).toEqual([
+    ['0 Overview', 'false'],
+    ['Level 1', 'false'],
+    ['Level 2', 'true'],
+    ['Level 3', 'false'],
+    ['Source', 'false'],
+  ])
+
+  const steps: [string, string][] = [
+    ['3', '1.1.1 The request'],
+    ['n', '1.1.2 The helper'],
+    ['d', 'Source of 1.1.2 The helper'],
+    ['2', '1.1 The call site'],
+    ['s', 'Source of 1.1 The call site'],
+  ]
+  for (const [key, expected] of steps) {
+    press(key)
+    expect(heading(), `after ${key}`).toBe(expected)
+  }
+  // The source of a chapter that holds chapters: each leaf under it beneath its heading, in map order.
+  expect(screen.getAllByRole('heading', { level: 3 }).map((part) => part.textContent)).toEqual([
+    '1.1.1 The request',
+    '1.1.2 The helper',
+  ])
+  expect(drawn()).toEqual([HUNKS.fetchCall, HUNKS.retry])
+  expect(screen.getByRole('navigation', { name: 'Breadcrumbs' }).textContent).toBe(
+    'Overview1 Retry logic1.1 The call siteSource',
+  )
+  // Neither leaf nor "The call site" has a risk of its own. "Retry logic", two levels up, is high risk.
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Accept with care all here' })).toHaveLength(2))
+  expect(screen.queryByRole('button', { name: 'Accept all here' })).toBeNull()
+})
+
+test('a map that is the overview alone lists its hunks on the overview, and its source is one key away', async () => {
+  await show({ ...written, map: aloneMap })
+  expect(heading()).toBe('Retry failed fetches')
+  expect(within(outline()).getAllByRole('button').map((button) => button.textContent)).toEqual(['Overview', 'Unmapped (1)'])
+  // The hunks it covers are where the cards would be, and what it leaves out has its card beneath.
+  expect(within(screen.getByRole('list', { name: 'Hunks' })).getAllByRole('listitem')).toHaveLength(4)
+  expect(screen.queryByRole('heading', { name: 'Chapters' })).toBeNull()
+  const left = screen.getByRole('heading', { name: 'Not covered' }).parentElement!
+  expect(within(left).getByRole('button', { name: 'Unmapped' })).toBeDefined()
+  expect(screen.getByText(/5 hunks: 4 in the overview, 1 unmapped\./)).toBeDefined()
+
+  press('s')
+  expect(heading()).toBe('Source of Retry failed fetches')
+  expect(screen.getAllByRole('heading', { level: 3 }).map((part) => part.textContent)).toEqual(['Overview', 'Unmapped'])
+  expect(drawn()).toEqual([HUNKS.notes, HUNKS.fetchCall, HUNKS.fetchLimit, HUNKS.retry, HUNKS.stray])
+  // `a` accepts what the page shows: the overview's own hunks and the unmapped one, each once.
+  await waitFor(() => expect(progress()).toBe('Accepted at source: 0 of 15'))
+  press('a')
+  await waitFor(() => expect(progress()).toBe('Accepted at source: 15 of 15'))
 })
 
 test('f switches to the files in their own order, each hunk labelled with its place', async () => {

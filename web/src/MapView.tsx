@@ -1,6 +1,8 @@
-// The map view: an outline, four zoom levels, and the page for wherever the
-// reader is (D-19; M1 scope). Level 3 is the source itself, drawn from RW's
-// hunks by the same component the file view uses.
+// The map view: an outline, and the page for wherever the reader is, at
+// whatever depth the map has there (D-19; M1 scope). A page is drawn by what
+// its place holds, not by how deep it is: the overview, a chapter that holds
+// chapters, a chapter that holds hunks, or the source itself, which is drawn
+// from RW's hunks by the same component the file view uses.
 import { useEffect, useMemo, useRef } from 'react'
 import { CommentForm, type Commenting, Threads, nodeAnchor } from './Comments.tsx'
 import { FileView, type Reviewing } from './FileView.tsx'
@@ -20,17 +22,10 @@ import {
   samePlace,
   totalsOf,
 } from './mapModel.ts'
-import { type Level, type Position, deeper, levelOf, next, previous, toLevel, trail, up } from './navigation.ts'
+import { type Position, deepestLevel, deeper, levelOf, next, previous, toLevel, toggleSource, trail, up } from './navigation.ts'
 import { displayPath } from './patch.ts'
 import type { MapAuthor, MapNode, MapView as MapAnswer, RwMap, SubjectDiff } from './protocol/generated.ts'
 import { CAREFUL, READ, SKIM, progressOf, scrutinyCalledFor } from './review.ts'
-
-const LEVELS: { level: Level; name: string }[] = [
-  { level: 0, name: 'Overview' },
-  { level: 1, name: 'Chapter' },
-  { level: 2, name: 'Sketch' },
-  { level: 3, name: 'Source' },
-]
 
 function plural(count: number, noun: string): string {
   return `${count.toLocaleString('en-US')} ${noun}${count === 1 ? '' : 's'}`
@@ -157,7 +152,7 @@ function Steps({ entries, position, go }: Pick<PageProps, 'entries' | 'position'
   )
 }
 
-/** A card for a chapter, a sketch or Unmapped, which leads to its page. */
+/** A card for a chapter or for Unmapped, which leads to its page. */
 function Card({
   diff,
   entry,
@@ -204,6 +199,10 @@ function Overview({
   const all = diff.files.reduce((count, file) => count + file.hunks.length, 0)
   const chapters = entries.filter((other) => other.depth === 1 && other.place.kind === 'node')
   const failing = answer.report && !answer.report.valid ? answer.report : undefined
+  const cards = entry.children.map((child) => {
+    const childEntry = entryAt(entries, child)
+    return childEntry ? <Card key={placeKey(child)} diff={diff} entry={childEntry} go={go} reviewing={reviewing} /> : null
+  })
   // The page's words, then its parts. In a very wide window the two stand side by side.
   return (
     <div className="map-columns">
@@ -255,7 +254,8 @@ function Overview({
           <h3 id="coverage-heading">Coverage</h3>
           <p>
             {plural(all, 'hunk')}: {(entry.hunks.length - map.unmapped.length).toLocaleString('en-US')} in{' '}
-            {plural(chapters.length, 'chapter')}, {map.unmapped.length.toLocaleString('en-US')} unmapped.
+            {entry.own.length > 0 ? 'the overview' : plural(chapters.length, 'chapter')},{' '}
+            {map.unmapped.length.toLocaleString('en-US')} unmapped.
           </p>
         </section>
 
@@ -278,17 +278,23 @@ function Overview({
         ) : null}
       </div>
 
-      {entry.children.length > 0 ? (
+      {entry.own.length > 0 ? (
+        // The map is the overview alone (D-19): its hunks are listed where the cards
+        // would be, and what it leaves unmapped has its card beneath them.
+        <section className="map-parts" aria-labelledby="hunks-heading">
+          <h3 id="hunks-heading">Hunks</h3>
+          <HunkList diff={diff} hunks={entry.own} />
+          {entry.children.length > 0 ? (
+            <>
+              <h3>Not covered</h3>
+              <ol className="map-cards">{cards}</ol>
+            </>
+          ) : null}
+        </section>
+      ) : entry.children.length > 0 ? (
         <section className="map-parts" aria-labelledby="chapters-heading">
           <h3 id="chapters-heading">Chapters</h3>
-          <ol className="map-cards">
-            {entry.children.map((child) => {
-              const childEntry = entryAt(entries, child)
-              return childEntry ? (
-                <Card key={placeKey(child)} diff={diff} entry={childEntry} go={go} reviewing={reviewing} />
-              ) : null
-            })}
-          </ol>
+          <ol className="map-cards">{cards}</ol>
         </section>
       ) : null}
     </div>
@@ -325,8 +331,8 @@ function NodePage({ diff, entries, entry, go, reviewing, commenting }: PageProps
         ) : null}
       </div>
       {entry.children.length > 0 ? (
-        <section className="map-parts" aria-labelledby="sketches-heading">
-          <h3 id="sketches-heading">Sketches</h3>
+        <section className="map-parts" aria-labelledby="chapters-heading">
+          <h3 id="chapters-heading">Chapters</h3>
           <ol className="map-cards">
             {entry.children.map((child) => {
               const childEntry = entryAt(entries, child)
@@ -346,28 +352,28 @@ function NodePage({ diff, entries, entry, go, reviewing, commenting }: PageProps
   )
 }
 
-/** Level 3: the hunks themselves, under each leaf that holds them, in map order. */
+/** The source of a place: the hunks themselves, under each leaf that holds them, in map order. */
 function Source({ diff, entries, entry, reviewing, commenting }: PageProps) {
   // Each part's files, cut down to its hunks. They are worked out once for a
   // place and a diff and kept: a file handed over anew is parsed and drawn
   // anew, and accepting one hunk would then draw every diff on the page again.
   const parts = useMemo(
-    () => leaves(entries, entry.place).map((part) => ({ part, files: filesHolding(diff, part.hunks) })),
+    () => leaves(entries, entry.place).map((part) => ({ part, files: filesHolding(diff, part.own) })),
     [entries, entry, diff],
   )
-  if (parts.every(({ part }) => part.hunks.length === 0)) return <p className="map-quiet">It covers no hunks.</p>
+  if (parts.every(({ part }) => part.own.length === 0)) return <p className="map-quiet">It covers no hunks.</p>
   return (
     <>
       {parts.map(({ part, files }) => {
         const calledFor = scrutinyCalledFor(entries, part)
-        const progress = reviewing ? progressOf(reviewing.byHunk, part.hunks) : undefined
+        const progress = reviewing ? progressOf(reviewing.byHunk, part.own) : undefined
         const done = progress !== undefined && progress.total > 0 && progress.accepted === progress.total
         return (
           <section key={placeKey(part.place)} className="map-source-part" aria-label={shown(label(part))}>
             {parts.length > 1 ? <h3>{shown(label(part))}</h3> : null}
-            {reviewing && part.hunks.length > 0 ? (
+            {reviewing && part.own.length > 0 ? (
               <p className="accept-bar">
-                <Accepted reviewing={reviewing} hunks={part.hunks} />
+                <Accepted reviewing={reviewing} hunks={part.own} />
                 {(
                   [
                     ['Skim', SKIM],
@@ -381,13 +387,13 @@ function Source({ diff, entries, entry, reviewing, commenting }: PageProps) {
                     // The one this place calls for is the usual one, until it has been done.
                     className={scrutiny === Math.max(READ, calledFor) && !done ? 'primary' : undefined}
                     disabled={reviewing.busy}
-                    onClick={() => reviewing.accept(part.hunks, scrutiny)}
+                    onClick={() => reviewing.accept(part.own, scrutiny)}
                   >
                     {name}
                     {scrutiny === Math.max(READ, calledFor) ? ' all here' : ''}
                   </button>
                 ))}
-                <button type="button" className="quiet" disabled={reviewing.busy} onClick={() => reviewing.forget(part.hunks)}>
+                <button type="button" className="quiet" disabled={reviewing.busy} onClick={() => reviewing.forget(part.own)}>
                   Forget
                 </button>
                 {calledFor > READ ? <span className="map-quiet">This chapter is high risk: it calls for care.</span> : null}
@@ -470,6 +476,7 @@ function showInOutline(outline: HTMLElement | null) {
 export function MapView({ diff, answer, map, entries, position, go, reviewing, commenting }: MapViewProps) {
   const entry = entryAt(entries, position.place) ?? entries[0]!
   const level = levelOf(entries, position)
+  const sourceSwitch = toggleSource(entries, position)
   const heading = useRef<HTMLHeadingElement>(null)
   const outline = useRef<HTMLElement>(null)
   // A move puts the reader at the top of the new page, and tells a screen
@@ -509,7 +516,8 @@ export function MapView({ diff, answer, map, entries, position, go, reviewing, c
   return (
     <div className="map">
       <nav className="map-levels" aria-label="Zoom level">
-        {LEVELS.map(({ level: tab, name }) => {
+        {/* One button for each level this map has. The one the reader's place is at is pressed. */}
+        {Array.from({ length: deepestLevel(entries) + 1 }, (_, tab) => {
           const to = toLevel(entries, position, tab)
           return (
             <button
@@ -519,13 +527,23 @@ export function MapView({ diff, answer, map, entries, position, go, reviewing, c
               disabled={to === undefined}
               onClick={() => to && go(to)}
             >
-              {tab} {name}
+              {tab === 0 ? '0 Overview' : `Level ${tab}`}
             </button>
           )
         })}
+        {/* The source is below every place, so it is a switch of its own and not a level. */}
+        <button
+          type="button"
+          className="map-source-switch"
+          aria-pressed={position.source}
+          disabled={sourceSwitch === undefined}
+          onClick={() => sourceSwitch && go(sourceSwitch)}
+        >
+          Source
+        </button>
         <span className="map-keys">
           Keys: <kbd>d</kbd> deeper, <kbd>u</kbd> up, <kbd>n</kbd> next, <kbd>p</kbd> previous, <kbd>0</kbd> to{' '}
-          <kbd>3</kbd> zoom, <kbd>f</kbd> files, <kbd>a</kbd> accept what the source shows
+          <kbd>8</kbd> level, <kbd>s</kbd> source, <kbd>f</kbd> files, <kbd>a</kbd> accept what the source shows
         </span>
       </nav>
 

@@ -5,7 +5,7 @@ import fc from 'fast-check'
 import { expect, test } from 'vitest'
 import { showHidden, splitTerminator } from './display.ts'
 import { filesHolding, leaves, outline, parseProse, placeOfEachHunk } from './mapModel.ts'
-import { type Position, deeper, fromHash, next, previous, toHash, trail, up } from './navigation.ts'
+import { type Position, deeper, deepestLevel, fromHash, next, previous, toHash, toLevel, toggleSource, trail, up } from './navigation.ts'
 import type { DiffLine, FileDiff, MapNode, RwMap, SubjectDiff } from './protocol/generated.ts'
 import { toRendererDiff } from './renderer.ts'
 
@@ -136,14 +136,20 @@ const mappedChange = fc
   .record({
     // How many hunks each file has.
     files: fc.array(fc.integer({ min: 1, max: 4 }), { minLength: 1, maxLength: 5 }),
-    // For each hunk in turn, where it goes: unmapped, or a chapter and perhaps a sketch of it.
-    placing: fc.array(fc.record({ chapter: fc.integer({ min: -1, max: 3 }), sketch: fc.integer({ min: -1, max: 2 }) }), {
-      minLength: 20,
-      maxLength: 20,
-    }),
+    // For each hunk in turn, where it goes: unmapped, or down a path of chapters, one to
+    // five levels deep. A map is as deep as its change needs (D-19).
+    placing: fc.array(
+      fc.record({
+        unmapped: fc.boolean(),
+        path: fc.array(fc.integer({ min: 0, max: 2 }), { minLength: 1, maxLength: 5 }),
+      }),
+      { minLength: 20, maxLength: 20 },
+    ),
+    // One map in six is the overview alone: the root covers what is not unmapped.
+    alone: fc.integer({ min: 0, max: 5 }).map((roll) => roll === 0),
     ids: fc.array(fc.string({ maxLength: 12 }), { minLength: 16, maxLength: 16 }),
   })
-  .map(({ files, placing, ids }) => {
+  .map(({ files, placing, alone, ids }) => {
     let count = 0
     const hunkId = () => `h1_${(count++).toString(16).padStart(32, '0')}`
     const diff: SubjectDiff = {
@@ -167,35 +173,67 @@ const mappedChange = fc
       })),
     }
     // Node IDs may be any text, awkward ones included, as long as they differ.
-    const nodeId = (index: number) => `${ids[index] ?? ''}#${index}`
-    const node = (index: number, level: 1 | 2): MapNode => ({
-      id: nodeId(index), level, kind: 'chapter', title: `node ${index}`, body: [], cites: [], covers: [], children: [],
-    })
-    const chapters = [0, 1, 2, 3].map((chapter) => {
-      const made = node(chapter, 1)
-      // Chapters 0 and 1 have sketches; 2 and 3 are leaves.
-      if (chapter < 2) made.children = [0, 1, 2].map((sketch) => node(4 + chapter * 3 + sketch, 2))
-      return made
-    })
+    let made = 0
+    const node = (level: number): MapNode => {
+      const index = made++
+      return {
+        id: `${ids[index % ids.length] ?? ''}#${index}`, level, kind: 'chapter', title: `node ${index}`, body: [], cites: [], covers: [], children: [],
+      }
+    }
+    // The chapters made so far, by the path that leads to each, and the hunks sent down that path.
+    interface Made {
+      node: MapNode
+      under: Map<number, Made>
+      sent: string[]
+    }
+    const root: Made = {
+      node: { id: 'root#', level: 0, kind: 'summary', title: 'root', body: [], cites: [], covers: [], children: [] },
+      under: new Map(),
+      sent: [],
+    }
     const unmapped: string[] = []
     diff.files.flatMap((file) => file.hunks).forEach((hunk, index) => {
-      const { chapter, sketch } = placing[index % placing.length]!
-      const into = chapter < 0 ? undefined : chapters[chapter]!
-      if (!into) unmapped.push(hunk.id)
-      else if (into.children.length === 0) into.covers.push(hunk.id)
-      else into.children[Math.max(sketch, 0)]!.covers.push(hunk.id)
+      const { unmapped: out, path } = placing[index % placing.length]!
+      if (out) return void unmapped.push(hunk.id)
+      let at = root
+      for (const step of alone ? [] : path) {
+        let below = at.under.get(step)
+        if (!below) at.under.set(step, (below = { node: node(at.node.level + 1), under: new Map(), sent: [] }))
+        at = below
+      }
+      at.sent.push(hunk.id)
     })
+    // Only a leaf covers hunks: what was sent to a chapter that holds chapters goes on to the first leaf under it.
+    const finish = (at: Made, inherited: string[]): MapNode => {
+      const mine = [...inherited, ...at.sent]
+      const below = [...at.under.entries()].sort(([a], [b]) => a - b).map(([, each]) => each)
+      if (below.length === 0) at.node.covers = mine
+      else at.node.children = below.map((each, index) => finish(each, index === 0 ? mine : []))
+      return at.node
+    }
     const map: RwMap = {
       format: 'rw-map/0',
       hunkFormat: 'h1',
       subject: { baseTree: 'bt', headTree: 'ht', base: 'b', head: 'h' },
       provenance: { authors: [{ kind: 'person', name: 'Ada' }], rwVersion: '0', createdAt: 't' },
-      root: { id: 'root#', level: 0, kind: 'summary', title: 'root', body: [], cites: [], covers: [], children: chapters },
+      root: finish(root, []),
       unmapped,
       claims: [],
     }
     return { diff, map }
   })
+
+test('the generated maps are of every shape: deep ones, shallow ones, and the overview alone', () => {
+  // What the properties below are worth depends on this.
+  const shapes = fc.sample(mappedChange, 300).map(({ map }) => {
+    const entries = outline(map)
+    return { deepest: deepestLevel(entries), alone: map.root.covers.length > 0, chapters: map.root.children.length }
+  })
+  expect(shapes.some((shape) => shape.deepest >= 4)).toBe(true)
+  expect(shapes.some((shape) => shape.deepest === 1 && shape.chapters > 0)).toBe(true)
+  expect(shapes.some((shape) => shape.alone)).toBe(true)
+  expect(shapes.every((shape) => !(shape.alone && shape.chapters > 0))).toBe(true)
+})
 
 test('across its leaves and Unmapped, a map view holds every hunk of the change exactly once', () => {
   fc.assert(
@@ -203,7 +241,7 @@ test('across its leaves and Unmapped, a map view holds every hunk of the change 
       const entries = outline(map)
       const all = diff.files.flatMap((file) => file.hunks.map((hunk) => hunk.id))
       const shown = leaves(entries).flatMap((leaf) =>
-        filesHolding(diff, leaf.hunks).flatMap((file) => file.hunks.map((hunk) => hunk.id)),
+        filesHolding(diff, leaf.own).flatMap((file) => file.hunks.map((hunk) => hunk.id)),
       )
       expect([...shown].sort()).toEqual([...all].sort())
       // The overview's own count is the same set, and every hunk has one place.
@@ -275,6 +313,43 @@ test('from any place: the breadcrumbs are the places up passes through, the othe
       expect(trail(entries, position)).toEqual(climbed.reverse())
       // It starts at the overview and ends where the reader is.
       expect(trail(entries, position)[0]).toEqual({ place: entries[0]!.place, source: false })
+    }),
+  )
+})
+
+test('from any place: a digit leads to the place at that level on one line with the reader, and the source is one switch away', () => {
+  fc.assert(
+    fc.property(mappedChange, fc.boolean(), fc.nat(), ({ map }, source, pick) => {
+      const entries = outline(map)
+      const entry = entries[pick % entries.length]!
+      const position: Position = { place: entry.place, source }
+      const way = trail(entries, { place: entry.place, source: false })
+      for (let level = 0; level <= deepestLevel(entries) + 1; level += 1) {
+        const to = toLevel(entries, position, level)
+        if (level <= entry.depth) {
+          // At or above the reader: the place at that level on the reader's own breadcrumbs.
+          expect(to).toEqual(way[level])
+        } else if (to) {
+          // Below: a place at that level whose breadcrumbs pass through where the reader is.
+          const down = trail(entries, to)
+          expect(down).toHaveLength(level + 1)
+          expect(down.slice(0, way.length)).toEqual(way)
+        } else {
+          // Nowhere, only when the first chapters under the reader stop short of that level.
+          let at = entry
+          while (at.children[0]) at = entries.find((other) => JSON.stringify(other.place) === JSON.stringify(at.children[0]))!
+          expect(at.depth).toBeLessThan(level)
+        }
+      }
+      // The switch changes whether source is shown, never the place, and twice is back where one was.
+      const switched = toggleSource(entries, position)
+      if (switched) {
+        expect(switched).toEqual({ place: position.place, source: !source })
+        expect(toggleSource(entries, switched)).toEqual(position)
+      } else {
+        // Only an overview with nothing under it and nothing of its own has no source.
+        expect([entry.depth, entry.hunks.length, source]).toEqual([0, 0, false])
+      }
     }),
   )
 })

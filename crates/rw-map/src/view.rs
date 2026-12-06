@@ -45,14 +45,14 @@ pub fn revisions(store: &Store, change: &Change<'_>) -> Result<Vec<MapRevisionSu
     Ok(ordered
         .iter()
         .map(|held| {
-            let chapters = held.map.root.children.iter().map(|chapter| 1 + chapter.children.len());
             MapRevisionSummary {
                 revision: held.revision.clone(),
                 replaces: held.map.provenance.replaces.clone(),
                 created_at: held.map.provenance.created_at.clone(),
                 authors: held.map.provenance.authors.clone(),
                 canonical: shown == Some(&held.revision),
-                chapters: chapters.sum::<usize>() as u32,
+                // Every chapter, at whatever depth (D-19).
+                chapters: held.map.root.chapters().len() as u32,
                 unmapped: held.map.unmapped.len() as u32,
             }
         })

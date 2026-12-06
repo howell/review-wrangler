@@ -466,6 +466,118 @@ fn the_life_of_a_map() {
     );
 }
 
+/// A map is as deep as its change needs (D-19). The text numbers each
+/// chapter within the one that holds it, and whatever takes a chapter takes
+/// one at any level.
+#[test]
+fn a_map_three_levels_deep_is_shown_counted_accepted_and_commented_on() {
+    let built = build_conformance();
+    let repo = &built.root;
+    let deep = spec_dir().join("conformance/maps/deep.json");
+    let stored = ok(rw(repo).args(["map", "draft", SUBJECT, "--from"]).arg(&deep));
+    assert!(stored.contains("Coverage: 11 hunks, 10 in chapters, 1 unmapped"), "{stored}");
+
+    // Shown: 1, 1.1, 1.1.1, each a step further in, in map order.
+    let shown = ok(rw(repo).args(["map", "show", SUBJECT]));
+    let at = |wanted: &str| {
+        shown
+            .lines()
+            .position(|line| line == wanted)
+            .unwrap_or_else(|| panic!("no line {wanted:?} in\n{shown}"))
+    };
+    let headings = [
+        "1. Retry logic (high risk)",
+        "   1.1. The call site",
+        "      1.1.1. The request",
+        "      1.1.2. The helper",
+        "   1.2. The limit",
+        "2. Files moved and removed (low risk)",
+    ];
+    let places: Vec<usize> = headings.iter().map(|heading| at(heading)).collect();
+    assert!(places.is_sorted(), "{places:?} in\n{shown}");
+    // Only a leaf lists hunks: "The call site" holds chapters and none of its own.
+    let call_site: Vec<&str> = shown.lines().skip(places[1]).take(places[2] - places[1]).collect();
+    assert!(!call_site.iter().any(|line| line.contains("Covers")), "{call_site:?}");
+    let request: Vec<&str> = shown.lines().skip(places[2]).take(places[3] - places[2]).collect();
+    assert!(request.iter().any(|line| line.trim() == "Covers 1 hunk"), "{request:?}");
+
+    // Counted: seven chapters, at three levels.
+    assert_eq!(revisions(repo)[0]["chapters"], json!(7));
+
+    // Accepted by a chapter at level 3, then by the one that holds it, then by the one above.
+    let accepted =
+        |chapter: &str| -> Vec<u64> {
+            let status: Value = serde_json::from_str(&ok(rw(repo)
+                .env("RW_REVIEWER", "Ada")
+                .args(["brain", "accept", SUBJECT, "--json", "--chapter", chapter])))
+            .expect("the status is JSON");
+            status["hunks"]
+                .as_array()
+                .expect("a list")
+                .iter()
+                .map(|hunk| hunk["accepted"].as_u64().expect("a count"))
+                .collect()
+        };
+    // In the diff's order, the two hunks of fetch.txt are the seventh and eighth, and retry.txt the tenth.
+    assert_eq!(accepted("call-helper"), [0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0]);
+    assert_eq!(accepted("retry-call"), [0, 0, 0, 0, 0, 0, 2, 0, 0, 7, 0]);
+    assert_eq!(accepted("retry"), [0, 0, 0, 0, 0, 0, 2, 2, 0, 7, 0]);
+
+    // Commented on at level 3.
+    let comment = ok(rw(repo).env("RW_REVIEWER", "Ada").args([
+        "comments",
+        "add",
+        SUBJECT,
+        "--chapter",
+        "call-helper",
+        "--body",
+        "Does it ever give up?",
+    ]));
+    assert!(comment.trim().starts_with("c_"), "{comment}");
+}
+
+/// A change with one purpose may be the overview alone (D-19): the root
+/// covers the hunks itself, and is held to what a chapter is.
+#[test]
+fn a_map_may_be_the_overview_alone() {
+    let built = build_conformance();
+    let repo = &built.root;
+    let starting = built.root.parent().expect("a parent").join("starting.json");
+    ok(rw(repo).args(["map", "init", SUBJECT, "--output"]).arg(&starting));
+    let mut map: Value =
+        serde_json::from_str(&std::fs::read_to_string(&starting).expect("readable")).expect("JSON");
+    map["root"]["title"] = json!("Retry failed fetches");
+    map["root"]["covers"] = map["unmapped"].take();
+    map["unmapped"] = json!([]);
+    map["provenance"]["authors"]
+        .as_array_mut()
+        .expect("a list")
+        .push(json!({"kind": "person", "name": "Ada"}));
+
+    // With no citation it is refused, as a chapter would be.
+    let bare = map_file(&built, "bare.json", &map);
+    let refused = fails(rw(repo).args(["map", "validate", SUBJECT, "--from"]).arg(&bare));
+    let said = text(&refused.stdout);
+    assert!(said.contains("rule 4 (overview-without-citation), at /root/cites"), "{said}");
+
+    let cite = ok(rw(repo).args(["map", "cite", "--subject", SUBJECT, "src/retry.txt:1-3"]));
+    map["root"]["cites"] = json!([serde_json::from_str::<Value>(&cite).expect("a citation")]);
+    map["root"]["body"] = json!([{ "prose": "A fetch is tried until it answers [[c1]]." }]);
+    let alone = map_file(&built, "alone.json", &map);
+    let stored = ok(rw(repo).args(["map", "draft", SUBJECT, "--from"]).arg(&alone));
+    assert!(stored.contains("Coverage: 11 hunks, 11 in chapters, 0 unmapped"), "{stored}");
+    assert_eq!(revisions(repo)[0]["chapters"], json!(0));
+
+    // Shown: the overview's words, then the hunks it covers, and no chapter.
+    let shown = ok(rw(repo).args(["map", "show", SUBJECT]));
+    assert!(
+        shown.contains("  A fetch is tried until it answers [[c1]].\n  Covers 11 hunks\n"),
+        "{shown}"
+    );
+    assert!(!shown.contains("\n1. "), "{shown}");
+    assert!(shown.ends_with("Unmapped: nothing\n"), "{shown}");
+}
+
 #[test]
 fn a_draft_that_breaks_a_rule_is_not_stored() {
     let built = build_conformance();

@@ -34,6 +34,20 @@ valid
 warning (covers-nothing), at /root/children/0/children/1/covers
   the chapter `The limit` covers no hunks
 
+## prose-of-121-words-at-level-two
+warning (chapter-long), at /root/children/0/children/1/body
+  this chapter is at level 2 and has 121 words of prose; a chapter at level 2 or deeper reads best under about 120
+
+## prose-of-120-words-at-level-two
+valid
+
+## prose-of-121-words-at-level-one
+valid
+
+## only-chapter-under-a-chapter
+warning (only-chapter), at /root/children/0/children/0/children/0
+  the chapter `The request` is the only chapter under `The call site`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+
 ## everything-unmapped
 warning (covers-nothing), at /root/children/0/children/0/covers
   the chapter `The call site` covers no hunks
@@ -73,9 +87,9 @@ rule 1 (format), at /hunkFormat
 rule 1 (format), at /unmapped/0
   `h1_abc` is not a hunk ID: expected `h1_` followed by 32 lowercase hex digits
 
-## level-three
+## level-past-the-bound
 rule 1 (format), at /root/children/0/children/0/level
-  a level is 0, 1 or 2, not 3: level 3 is the source itself and is never written
+  a level is 0 to 8, not 9: no map is deeper than level 8
 
 ## level-with-a-fraction
 rule 1 (format), at /root/children/0/children/0/level
@@ -287,12 +301,17 @@ rule 4 (marker-without-citation), at /root/body/0/prose
 ## chapter-without-a-citation
 rule 4 (chapter-without-citation), at /root/children/1/cites
   the chapter `Files moved and removed` cites nothing
-  Fix: Every chapter at level 1 or 2 has at least one citation: a link to lines it describes. `rw map cite <file>:<lines>` prints one to put in `cites`.
+  Fix: Every chapter has at least one citation: a link to lines it describes. `rw map cite <file>:<lines>` prints one to put in `cites`.
 
-## sketch-without-a-citation
+## overview-that-covers-hunks-without-a-citation
+rule 4 (overview-without-citation), at /root/cites
+  the overview covers hunks itself and cites nothing
+  Fix: An overview that covers hunks has at least one citation, as a chapter has: a link to lines it describes. `rw map cite <file>:<lines>` prints one to put in `cites`.
+
+## chapter-under-a-chapter-without-a-citation
 rule 4 (chapter-without-citation), at /root/children/0/children/1/cites
   the chapter `The limit` cites nothing
-  Fix: Every chapter at level 1 or 2 has at least one citation: a link to lines it describes. `rw map cite <file>:<lines>` prints one to put in `cites`.
+  Fix: Every chapter has at least one citation: a link to lines it describes. `rw map cite <file>:<lines>` prints one to put in `cites`.
 
 ## level-skipped
 rule 5 (wrong-level), at /root/children/1/level
@@ -312,10 +331,45 @@ rule 5 (wrong-level), at /root/children/2/level
   a node is one level below its parent: this is level 1 under a level 1 node
   Fix: Make it level 2.
 
-## node-under-a-level-two-node
-rule 5 (wrong-level), at /root/children/0/children/1/children/0
-  a level 2 node has no children: level 3 is the source itself, which RW shows from the hunks
-  Fix: Put this node's `covers` and text on its parent, or make it a level 2 node beside it.
+## deep
+valid
+
+## chapters-down-to-level-eight
+warning (only-chapter), at /root/children/0/children/1/children/0
+  the chapter `Level 3` is the only chapter under `The limit`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+warning (only-chapter), at /root/children/0/children/1/children/0/children/0
+  the chapter `Level 4` is the only chapter under `Level 3`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+warning (only-chapter), at /root/children/0/children/1/children/0/children/0/children/0
+  the chapter `Level 5` is the only chapter under `Level 4`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+warning (only-chapter), at /root/children/0/children/1/children/0/children/0/children/0/children/0
+  the chapter `Level 6` is the only chapter under `Level 5`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+warning (only-chapter), at /root/children/0/children/1/children/0/children/0/children/0/children/0/children/0
+  the chapter `Level 7` is the only chapter under `Level 6`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+warning (only-chapter), at /root/children/0/children/1/children/0/children/0/children/0/children/0/children/0/children/0
+  the chapter `Level 8` is the only chapter under `Level 7`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+warning (map-deep), at /root/children/0/children/1/children/0/children/0/level
+  this map goes down to level 8; two levels of chapters suit most changes, and every level is one more page for the reviewer to read
+
+## chapter-under-a-level-eight-chapter
+rule 5 (too-deep), at /root/children/0/children/1/children/0/children/0/children/0/children/0/children/0/children/0/children/0
+  a level 8 chapter has no chapters under it: no map is deeper than level 8
+  Fix: Put this node's `covers` and text on its parent, or make it a level 8 node beside it. Two levels of chapters suit most changes.
+warning (only-chapter), at /root/children/0/children/1/children/0
+  the chapter `Level 3` is the only chapter under `The limit`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+warning (only-chapter), at /root/children/0/children/1/children/0/children/0
+  the chapter `Level 4` is the only chapter under `Level 3`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+warning (only-chapter), at /root/children/0/children/1/children/0/children/0/children/0
+  the chapter `Level 5` is the only chapter under `Level 4`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+warning (only-chapter), at /root/children/0/children/1/children/0/children/0/children/0/children/0
+  the chapter `Level 6` is the only chapter under `Level 5`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+warning (only-chapter), at /root/children/0/children/1/children/0/children/0/children/0/children/0/children/0
+  the chapter `Level 7` is the only chapter under `Level 6`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+warning (only-chapter), at /root/children/0/children/1/children/0/children/0/children/0/children/0/children/0/children/0
+  the chapter `Level 8` is the only chapter under `Level 7`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+warning (only-chapter), at /root/children/0/children/1/children/0/children/0/children/0/children/0/children/0/children/0/children/0
+  the chapter `Past the last level` is the only chapter under `Level 8`, so this level divides nothing: its text and hunks can go on the chapter that holds it
+warning (map-deep), at /root/children/0/children/1/children/0/children/0/level
+  this map goes down to level 8; two levels of chapters suit most changes, and every level is one more page for the reviewer to read
 
 ## covers-on-a-chapter-with-children
 rule 5 (covers-outside-leaf), at /root/children/0/covers
@@ -324,10 +378,13 @@ rule 5 (covers-outside-leaf), at /root/children/0/covers
 warning (covers-nothing), at /root/children/0/children/1/covers
   the chapter `The limit` covers no hunks
 
-## covers-on-the-root
+## covers-on-a-root-with-chapters
 rule 5 (covers-outside-leaf), at /root/covers
-  the level 0 node summarizes the change and covers no hunks
-  Fix: Put its hunks in a chapter, a level 1 node under `root.children`, or in `unmapped`.
+  the overview has chapters under it, and only a leaf covers hunks
+  Fix: Move its hunks into the `covers` of its chapters, or into `unmapped`. The overview covers hunks only when the map is the overview alone.
+
+## overview-that-covers-hunks
+valid
 
 ## node-id-used-twice
 rule 5 (node-id-used-twice), at /root/children/1/id

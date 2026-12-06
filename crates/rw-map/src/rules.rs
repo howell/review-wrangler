@@ -10,7 +10,8 @@ use std::collections::{HashMap, HashSet};
 use rw_core::Result;
 use rw_core::diff::{FileChange, Hunk};
 use rw_protocol::map::{
-    Anchor, BodyItem, ClaimStatus, MapAuthor, MapNode, RwMap, Side, Snippet, SnippetAnchor, Trust,
+    Anchor, BodyItem, ClaimStatus, MAX_LEVEL, MapAuthor, MapNode, RwMap, Side, Snippet,
+    SnippetAnchor, Trust,
 };
 use rw_protocol::{HunkId, MapCoverage, MapProblem, MapRevision, MapWarning, Subject};
 
@@ -18,8 +19,14 @@ use crate::trees::{Fault, Trees, locate, quote_matches, short_quote_of};
 
 /// Titles longer than this draw a warning.
 pub const TITLE_GUIDE_CHARS: usize = 80;
-/// Sketches, the level 2 nodes, with more words of prose than this draw a warning.
-pub const SKETCH_GUIDE_WORDS: usize = 120;
+/// A chapter at `SHORT_FROM_LEVEL` or deeper with more words of prose than this draws a warning.
+pub const DEEP_CHAPTER_GUIDE_WORDS: usize = 120;
+/// The level from which a chapter is asked to be short: the deeper a chapter,
+/// the less it has to say that the chapters above it have not.
+pub const SHORT_FROM_LEVEL: u8 = 2;
+/// A map with a chapter deeper than this draws a warning. Two levels of
+/// chapters is the usual depth, and every level is one more page to read (D-19).
+pub const DEPTH_GUIDE_LEVEL: u8 = 3;
 
 /// A subject as RW resolved it, with the hunks RW computed for it. A map is
 /// checked against this and never against a base its author names (D-15).
@@ -86,6 +93,7 @@ pub fn check(
     snippets_and_claims(map, &nodes, change, &mut findings.problems);
     authors(map, replaced, &mut findings.problems);
     guidance(&nodes, &mut findings.warnings);
+    depth_guidance(&nodes, &mut findings.warnings);
 
     findings.problems.sort_by_key(|problem| problem.rule);
     Ok(findings)
@@ -414,8 +422,8 @@ pub fn markers_in(prose: &str) -> Vec<u64> {
     found
 }
 
-/// Rule 4: every `[[cN]]` marker in prose resolves, and every chapter at
-/// level 1 or 2 has at least one citation.
+/// Rule 4: every `[[cN]]` marker in prose resolves, and every chapter has at
+/// least one citation, as has a root that covers hunks itself.
 fn markers(nodes: &[Visit<'_>], problems: &mut Vec<MapProblem>) {
     for visit in nodes {
         let cites = visit.node.cites.len() as u64;
@@ -444,15 +452,27 @@ fn markers(nodes: &[Visit<'_>], problems: &mut Vec<MapProblem>) {
                 "chapter-without-citation",
                 format!("{}/cites", visit.at),
                 format!("the chapter `{}` cites nothing", visit.node.title),
-                "Every chapter at level 1 or 2 has at least one citation: a link to lines it describes. `rw map cite <file>:<lines>` prints one to put in `cites`.",
+                "Every chapter has at least one citation: a link to lines it describes. `rw map cite <file>:<lines>` prints one to put in `cites`.",
+            ));
+        }
+        // An overview that covers hunks is the whole explanation of them, and
+        // is held to what a chapter is.
+        if visit.is_root() && !visit.node.covers.is_empty() && visit.node.cites.is_empty() {
+            problems.push(problem(
+                4,
+                "overview-without-citation",
+                format!("{}/cites", visit.at),
+                "the overview covers hunks itself and cites nothing",
+                "An overview that covers hunks has at least one citation, as a chapter has: a link to lines it describes. `rw map cite <file>:<lines>` prints one to put in `cites`.",
             ));
         }
     }
 }
 
-/// Rule 5: children are exactly one level below their parent, and only leaves
-/// have `covers`. The level 0 node is the summary and covers nothing: a hunk
-/// sits in a leaf chapter or in `unmapped` (D-15). Node IDs are unique, since
+/// Rule 5: a node is exactly one level below its parent, the root is level 0
+/// and no node is deeper than `MAX_LEVEL` (D-19). Only leaves have `covers`:
+/// a hunk sits in exactly one leaf or in `unmapped` (D-15). The root is a
+/// leaf when the map is the overview alone. Node IDs are unique, since
 /// comments and later revisions refer to a chapter by its ID.
 fn shape(nodes: &[Visit<'_>], problems: &mut Vec<MapProblem>) {
     let mut ids: HashMap<&str, &str> = HashMap::new();
@@ -466,12 +486,16 @@ fn shape(nodes: &[Visit<'_>], problems: &mut Vec<MapProblem>) {
                 format!("the root is level 0, not {}", node.level),
                 "",
             )),
-            Some(2) => problems.push(problem(
+            Some(MAX_LEVEL) => problems.push(problem(
                 5,
-                "wrong-level",
+                "too-deep",
                 visit.at.clone(),
-                "a level 2 node has no children: level 3 is the source itself, which RW shows from the hunks",
-                "Put this node's `covers` and text on its parent, or make it a level 2 node beside it.",
+                format!(
+                    "a level {MAX_LEVEL} chapter has no chapters under it: no map is deeper than level {MAX_LEVEL}"
+                ),
+                format!(
+                    "Put this node's `covers` and text on its parent, or make it a level {MAX_LEVEL} node beside it. Two levels of chapters suit most changes."
+                ),
             )),
             Some(parent) if node.level != parent + 1 => problems.push(problem(
                 5,
@@ -485,16 +509,16 @@ fn shape(nodes: &[Visit<'_>], problems: &mut Vec<MapProblem>) {
             )),
             _ => {}
         }
-        if !node.covers.is_empty() {
+        if !node.covers.is_empty() && !visit.is_leaf() {
             if visit.is_root() {
                 problems.push(problem(
                     5,
                     "covers-outside-leaf",
                     format!("{}/covers", visit.at),
-                    "the level 0 node summarizes the change and covers no hunks",
-                    "Put its hunks in a chapter, a level 1 node under `root.children`, or in `unmapped`.",
+                    "the overview has chapters under it, and only a leaf covers hunks",
+                    "Move its hunks into the `covers` of its chapters, or into `unmapped`. The overview covers hunks only when the map is the overview alone.",
                 ));
-            } else if !visit.is_leaf() {
+            } else {
                 problems.push(problem(
                     5,
                     "covers-outside-leaf",
@@ -738,12 +762,13 @@ fn guidance(nodes: &[Visit<'_>], warnings: &mut Vec<MapWarning>) {
                 _ => 0,
             })
             .sum();
-        if node.level == 2 && words > SKETCH_GUIDE_WORDS {
+        if node.level >= SHORT_FROM_LEVEL && words > DEEP_CHAPTER_GUIDE_WORDS {
             warnings.push(MapWarning {
-                code: "sketch-long".to_owned(),
+                code: "chapter-long".to_owned(),
                 at: format!("{}/body", visit.at),
                 message: format!(
-                    "this sketch has {words} words of prose; sketches read best under about {SKETCH_GUIDE_WORDS}"
+                    "this chapter is at level {} and has {words} words of prose; a chapter at level {SHORT_FROM_LEVEL} or deeper reads best under about {DEEP_CHAPTER_GUIDE_WORDS}",
+                    node.level
                 ),
             });
         }
@@ -754,5 +779,43 @@ fn guidance(nodes: &[Visit<'_>], warnings: &mut Vec<MapWarning>) {
                 message: format!("the chapter `{}` covers no hunks", node.title),
             });
         }
+    }
+}
+
+/// Guidance about depth (D-19): warnings, never errors. A map is as deep as
+/// its change needs, and every level is one more page for the reviewer.
+fn depth_guidance(nodes: &[Visit<'_>], warnings: &mut Vec<MapWarning>) {
+    // A level with one chapter in it divides nothing.
+    for visit in nodes {
+        let [only] = visit.node.children.as_slice() else { continue };
+        let held_by = if visit.is_root() {
+            "the only chapter of the map".to_owned()
+        } else {
+            format!("the only chapter under `{}`", visit.node.title)
+        };
+        let instead = if visit.is_root() {
+            "a change with one purpose can be the overview alone, with its hunks in the root's `covers`"
+        } else {
+            "its text and hunks can go on the chapter that holds it"
+        };
+        warnings.push(MapWarning {
+            code: "only-chapter".to_owned(),
+            at: format!("{}/children/0", visit.at),
+            message: format!(
+                "the chapter `{}` is {held_by}, so this level divides nothing: {instead}",
+                only.title
+            ),
+        });
+    }
+    // Said once, at the first chapter past the usual depth.
+    let deepest = nodes.iter().map(|visit| visit.node.level).max().unwrap_or(0);
+    if let Some(first) = nodes.iter().find(|visit| visit.node.level > DEPTH_GUIDE_LEVEL) {
+        warnings.push(MapWarning {
+            code: "map-deep".to_owned(),
+            at: format!("{}/level", first.at),
+            message: format!(
+                "this map goes down to level {deepest}; two levels of chapters suit most changes, and every level is one more page for the reviewer to read"
+            ),
+        });
     }
 }

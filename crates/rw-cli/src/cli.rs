@@ -274,7 +274,7 @@ pub struct BrainTargetArgs {
     #[arg(long, value_name = "ID")]
     pub hunk: Vec<String>,
 
-    /// Every hunk of a chapter or sketch of the subject's map, by the node's ID
+    /// Every hunk of a chapter of the subject's map, at any depth, by the node's ID
     #[arg(long, value_name = "ID")]
     pub chapter: Vec<String>,
 
@@ -352,7 +352,7 @@ pub struct CommentAddArgs {
     #[arg(long, value_enum, default_value_t = CiteSide::Head)]
     pub side: CiteSide,
 
-    /// The chapter or sketch of the map the comment is about, by the node's ID
+    /// The chapter of the map the comment is about, at any depth, by the node's ID
     #[arg(long, value_name = "ID")]
     pub chapter: Option<String>,
 

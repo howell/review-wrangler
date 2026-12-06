@@ -1,5 +1,6 @@
-// A small change and a map of it, for tests: two chapters, the first with two
-// sketches, and one hunk that no chapter covers.
+// A small change and a map of it, for tests: two chapters, the first holding
+// two chapters of its own, and one hunk that no chapter covers. Then the same
+// change mapped a level deeper, and as the overview alone (D-19).
 import type { FileDiff, Hunk, MapNode, MapView, RwMap, SubjectDiff } from '../protocol/generated.ts'
 
 const id = (n: number) => `h1_${n.toString(16).padStart(32, '0')}`
@@ -138,6 +139,41 @@ export const map: RwMap = {
   }),
   unmapped: [HUNKS.stray],
   claims: [{ text: 'A fetch is tried three times', source: 'map', evidence: [], status: 'untested' }],
+}
+
+/**
+ * The same change mapped a level deeper: "The call site" is divided into two
+ * chapters at level 3, one for each of its hunks.
+ */
+export const deepMap: RwMap = (() => {
+  const deep = structuredClone(map)
+  const call = deep.root.children[0]!.children[0]!
+  call.covers = []
+  call.children = [
+    node({
+      id: 'call-request',
+      level: 3,
+      title: 'The request',
+      body: [{ prose: 'It is made through `retry` [[c1]].' }],
+      cites: [cite('src/fetch.rs', 10, 'new call')],
+      covers: [HUNKS.fetchCall],
+    }),
+    node({
+      id: 'call-helper',
+      level: 3,
+      title: 'The helper',
+      body: [{ prose: '`retry` is new [[c1]].' }],
+      cites: [cite('src/retry.rs', 30, 'new retry')],
+      covers: [HUNKS.retry],
+    }),
+  ]
+  return deep
+})()
+
+/** The same change as the overview alone: the root covers every hunk but the stray one, and holds no chapter. */
+export const aloneMap: RwMap = {
+  ...map,
+  root: { ...map.root, children: [], covers: [HUNKS.notes, HUNKS.fetchCall, HUNKS.fetchLimit, HUNKS.retry] },
 }
 
 /** What `map.get` answers for a map somebody wrote. */

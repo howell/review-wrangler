@@ -14,12 +14,12 @@ import {
   sameChange,
   totalsOf,
 } from './mapModel.ts'
-import { HUNKS, diff, map } from './testing/sample.ts'
+import { HUNKS, aloneMap, deepMap, diff, map } from './testing/sample.ts'
 
 const entries = outline(map)
 const at = (id: string) => entryAt(entries, { kind: 'node', id })!
 
-test('the outline numbers chapters and sketches, and ends with Unmapped', () => {
+test('the outline numbers each chapter within the one that holds it, and ends with Unmapped', () => {
   expect(entries.map((entry) => [entry.depth, label(entry)])).toEqual([
     [0, 'Overview'],
     [1, '1 Retry logic'],
@@ -31,6 +31,44 @@ test('the outline numbers chapters and sketches, and ends with Unmapped', () => 
   expect(at('retry').children.map(placeKey)).toEqual(['node/retry-call', 'node/retry-limit'])
   expect(at('retry-call').parent).toEqual({ kind: 'node', id: 'retry' })
   expect(entryAt(entries, UNMAPPED)?.parent).toEqual({ kind: 'node', id: 'root' })
+})
+
+test('a map is outlined as deep as it goes', () => {
+  const deep = outline(deepMap)
+  expect(deep.map((entry) => [entry.depth, label(entry)])).toEqual([
+    [0, 'Overview'],
+    [1, '1 Retry logic'],
+    [2, '1.1 The call site'],
+    [3, '1.1.1 The request'],
+    [3, '1.1.2 The helper'],
+    [2, '1.2 The limit'],
+    [1, '2 Notes'],
+    [1, 'Unmapped'],
+  ])
+  const call = entryAt(deep, { kind: 'node', id: 'retry-call' })!
+  // A chapter that holds chapters has no hunks of its own, and all of theirs.
+  expect([call.own, call.hunks]).toEqual([[], [HUNKS.fetchCall, HUNKS.retry]])
+  expect(entryAt(deep, { kind: 'node', id: 'call-helper' })!.parent).toEqual({ kind: 'node', id: 'retry-call' })
+  expect(leaves(deep).map(label)).toEqual(['1.1.1 The request', '1.1.2 The helper', '1.2 The limit', '2 Notes', 'Unmapped'])
+  expect(leaves(deep, { kind: 'node', id: 'retry' }).map(label)).toEqual(['1.1.1 The request', '1.1.2 The helper', '1.2 The limit'])
+  expect(placeOfEachHunk(deep).get(HUNKS.retry)?.number).toBe('1.1.2')
+})
+
+test('an overview that covers hunks itself is a leaf, with Unmapped beside it', () => {
+  const alone = outline(aloneMap)
+  expect(alone.map((entry) => [entry.depth, label(entry)])).toEqual([
+    [0, 'Overview'],
+    [1, 'Unmapped'],
+  ])
+  const root = alone[0]!
+  // Its own hunks are what it covers. Everything under the overview counts the unmapped one too.
+  expect(root.own).toEqual([HUNKS.notes, HUNKS.fetchCall, HUNKS.fetchLimit, HUNKS.retry])
+  expect(root.hunks).toEqual([...root.own, HUNKS.stray])
+  expect(leaves(alone).map(label)).toEqual(['Overview', 'Unmapped'])
+  expect(placeOfEachHunk(alone).get(HUNKS.notes)).toBe(root)
+  expect(placeOfEachHunk(alone).size).toBe(5)
+  // An overview with chapters under it is not a leaf, whatever it claims to cover.
+  expect(leaves(entries).map(label)).not.toContain('Overview')
 })
 
 test('a map with nothing unmapped has no Unmapped entry', () => {

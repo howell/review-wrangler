@@ -1,21 +1,24 @@
 // Moving through a map: deeper, up, and across (D-19).
 //
-// A position is a place in the map, and whether its source is shown. The
-// four zoom levels follow from it: 0 is the overview, 1 a chapter, 2 a
-// sketch, 3 the source of wherever the reader is.
-import { type Entry, type Place, entryAt, leaves, placeKey, samePlace } from './mapModel.ts'
+// A position is a place in the map, and whether its source is shown. A map
+// is as deep as its change needs: the overview is level 0, a chapter is one
+// level below whatever holds it, and the source is below every place.
+import { type Entry, type Place, entryAt, isLeaf, leaves, placeKey, samePlace } from './mapModel.ts'
 
 export interface Position {
   place: Place
-  /** Level 3: the hunks themselves. */
+  /** The hunks themselves, of this place and of everything under it. */
   source: boolean
 }
 
-export type Level = 0 | 1 | 2 | 3
-
-export function levelOf(entries: Entry[], position: Position): Level {
-  if (position.source) return 3
+/** How deep the reader's place is: 0 at the overview. */
+export function levelOf(entries: Entry[], position: Position): number {
   return entryAt(entries, position.place)?.depth ?? 0
+}
+
+/** The deepest level any place of the map is at. */
+export function deepestLevel(entries: Entry[]): number {
+  return entries.reduce((deepest, entry) => Math.max(deepest, entry.depth), 0)
 }
 
 function rootOf(entries: Entry[]): Place {
@@ -27,15 +30,17 @@ export function settle(entries: Entry[], position: Position): Position {
   return entryAt(entries, position.place) ? position : { place: rootOf(entries), source: false }
 }
 
-/** One step in: to the first chapter or sketch, and from a leaf to its source. */
+/** One step in: to the first chapter under a place, and from a leaf to its source. */
 export function deeper(entries: Entry[], position: Position): Position {
   const entry = entryAt(entries, position.place)
   if (!entry || position.source) return position
   const first = entry.children[0]
-  return first ? { place: first, source: false } : entry.depth === 0 ? position : { place: entry.place, source: true }
+  if (first) return { place: first, source: false }
+  // An overview with nothing under it and no hunks of its own has no source to show.
+  return isLeaf(entry) ? { place: entry.place, source: true } : position
 }
 
-/** One step out: from source to its page, from a sketch to its chapter, from a chapter to the overview. */
+/** One step out: from source to its page, and from a chapter to whatever holds it. */
 export function up(entries: Entry[], position: Position): Position {
   if (position.source) return { place: position.place, source: false }
   const entry = entryAt(entries, position.place)
@@ -67,7 +72,7 @@ export function trail(entries: Entry[], position: Position): Position[] {
 function row(entries: Entry[], position: Position): Entry[] {
   const entry = entryAt(entries, position.place)
   if (!entry) return []
-  if (position.source && entry.children.length === 0) return leaves(entries)
+  if (position.source && isLeaf(entry)) return leaves(entries)
   return entries.filter((other) => other.depth === entry.depth)
 }
 
@@ -86,23 +91,41 @@ export function previous(entries: Entry[], position: Position): Position {
   return step(entries, position, -1)
 }
 
-/** The position a zoom tab leads to, or undefined when the map has nothing at that level here. */
-export function toLevel(entries: Entry[], position: Position, level: Level): Position | undefined {
-  const entry = entryAt(entries, position.place)
-  if (!entry) return undefined
-  if (level === 3) return entry.depth === 0 && entry.children.length === 0 ? undefined : { place: entry.place, source: true }
-  if (level === 0) return { place: rootOf(entries), source: false }
-
-  // The chapter the reader is in: this entry, its parent, or the first there is.
-  const chapter =
-    entry.depth === 1 ? entry : entry.depth === 2 && entry.parent ? entryAt(entries, entry.parent) : entries.find((other) => other.depth === 1)
-  if (!chapter) return undefined
-  if (level === 1) return { place: chapter.place, source: false }
-  const sketch = entry.depth === 2 ? entry.place : chapter.children[0]
-  return sketch ? { place: sketch, source: false } : undefined
+/**
+ * The place at a level on the reader's own way down: above where the reader
+ * is, the place at that level that holds it; below, the first chapter under
+ * it at each step. Undefined when the map has nothing at that level here.
+ */
+export function toLevel(entries: Entry[], position: Position, level: number): Position | undefined {
+  let entry = entryAt(entries, position.place)
+  if (!entry || !Number.isInteger(level) || level < 0) return undefined
+  while (entry.depth > level) {
+    const above: Entry | undefined = entry.parent && entryAt(entries, entry.parent)
+    if (!above) return undefined
+    entry = above
+  }
+  while (entry.depth < level) {
+    const first: Place | undefined = entry.children[0]
+    const below: Entry | undefined = first && entryAt(entries, first)
+    if (!below) return undefined
+    entry = below
+  }
+  return { place: entry.place, source: false }
 }
 
-/** A position as the address bar holds it: `#/node/<id>`, `#/unmapped`, with `/source` at level 3. */
+/**
+ * The source of the place the reader is at, or its words again when the
+ * source is what is shown. Undefined for an overview with nothing under it
+ * and no hunks of its own, which has no source.
+ */
+export function toggleSource(entries: Entry[], position: Position): Position | undefined {
+  const entry = entryAt(entries, position.place)
+  if (!entry) return undefined
+  if (position.source) return { place: entry.place, source: false }
+  return entry.depth === 0 && entry.children.length === 0 && !isLeaf(entry) ? undefined : { place: entry.place, source: true }
+}
+
+/** A position as the address bar holds it: `#/node/<id>`, `#/unmapped`, with `/source` when the source is shown. */
 export function toHash(position: Position): string {
   return `#/${placeKey(position.place)}${position.source ? '/source' : ''}`
 }

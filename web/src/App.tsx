@@ -7,7 +7,7 @@ import { shown } from './Prose.tsx'
 import { describeSubject } from './describe.ts'
 import { listen, staleAfter, staleOnOpen } from './events.ts'
 import { label, leaves, outline, placeOfEachHunk, sameChange } from './mapModel.ts'
-import { type Level, type Position, deeper, fromHash, next, previous, settle, toHash, toLevel, up } from './navigation.ts'
+import { type Position, deeper, fromHash, next, previous, settle, toHash, toLevel, toggleSource, up } from './navigation.ts'
 import { countLines } from './patch.ts'
 import type { BrainStatus, CommentAnchor } from './protocol/generated.ts'
 import { READ, progressByHunk, scrutinyCalledFor } from './review.ts'
@@ -199,10 +199,10 @@ export function App() {
       }
       if (!showMap) return
       if (event.key === 'a') {
-        // Accepting is done at source level: `a` accepts what this page shows.
+        // Accepting is done where the source is shown: `a` accepts what this page shows.
         if (!position.source || !reviewing || reviewing.busy) return
         for (const part of leaves(entries, position.place)) {
-          if (part.hunks.length > 0) reviewing.accept(part.hunks, Math.max(READ, scrutinyCalledFor(entries, part)))
+          if (part.own.length > 0) reviewing.accept(part.own, Math.max(READ, scrutinyCalledFor(entries, part)))
         }
         return
       }
@@ -211,10 +211,11 @@ export function App() {
         u: () => up(entries, position),
         n: () => next(entries, position),
         p: () => previous(entries, position),
+        // The source of the place the reader is at, and back to its words.
+        s: () => toggleSource(entries, position),
       }
-      const to = /^[0-3]$/.test(event.key)
-        ? toLevel(entries, position, Number(event.key) as Level)
-        : moves[event.key]?.()
+      // A digit is a level on the reader's own way down. A map is as deep as its change needs (D-19).
+      const to = /^[0-8]$/.test(event.key) ? toLevel(entries, position, Number(event.key)) : moves[event.key]?.()
       if (to) go(to)
     }
     window.addEventListener('keydown', onKey)

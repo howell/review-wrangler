@@ -57,14 +57,14 @@ These terms have one meaning throughout RW's code, docs and UI.
 | Hunk | A block of changed lines in one file, merged with any other block within 6 unchanged lines of it, as produced by RW's pinned diff settings. A file change with no changed lines, such as a pure rename, has one hunk with no lines. A change of file mode is a hunk of its own. |
 | Hunk ID | A content hash that names a hunk. The same change gives the same ID on any machine, so maps and ledgers can refer to it. |
 | Map | RW's reviewable explanation of a subject: a tree of chapters at several levels of detail, with citations and a coverage ledger. |
-| Chapter | One map node that groups hunks serving a single purpose, such as "retry logic" or "rename `Config` to `Settings`". |
+| Chapter | One map node below the overview. It groups hunks serving a single purpose, such as "retry logic" or "rename `Config` to `Settings`", and either covers them itself or is divided into chapters of its own (D-19). |
 | Pattern chapter | A chapter for one edit repeated across many places. It shows a few examples and lists the rest, with outliers flagged. |
 | Snippet | One piece of evidence or context in a map: a diff, surrounding context, a test, an example run, a finding from another tool, or anything a plugin provides, such as a ticket or a design. Each has a kind, its data, anchors and a text fallback. |
 | Provider | Code that finds snippets for a review, either built into RW or supplied by a plugin. It receives only the context it has declared. |
 | Renderer | What draws a snippet in the web UI: one of RW's standard views, or a plugin's own view in a sandboxed frame. |
 | Fallback | The plain-text version every snippet carries, with a link, so the CLI, agents and forge comments can show any snippet. |
 | Plugin | An installable package of providers, renderers and agent skills. Plugins run as MCP servers, never inside RW. |
-| Level of detail | One of the map's zoom levels: 0 overview, 1 chapters, 2 sketches, 3 source. |
+| Level of detail | How deep a place is in a map. The overview is level 0, a chapter is one level below whatever holds it, and the source is below every place. A map is as deep as its change needs (D-19). |
 | Coverage ledger | The record proving every hunk sits in exactly one leaf chapter or in Unmapped. |
 | Citation | A link from a sentence in the map to the lines it describes. A citation that doesn't resolve fails validation. |
 | Draft map | A map its author hands to RW: written by a person, by a coding agent, or by both. RW verifies it like any other claim. |
@@ -155,8 +155,8 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 - Snapshots, for reviewing work before it is committed: `rw snapshot` records the working tree as a commit under `refs/rw/snapshots/`, so git keeps it, without touching the index, HEAD or any branch. A snapshot is a subject like any commit, compared against the HEAD it was taken from. It does not follow later edits, and RW says when the working tree has moved on. Maps, acceptance and comments need a head that stays put, so they work on commits and snapshots; the plain working-tree subject keeps M0's diff with no map.
 - Draft-map skill in `skills/rw-draft-map/` (Agent Skills format) and an AGENTS.md section, so Claude Code, Codex, Cursor and others can write maps. It teaches the agent to group by purpose, order chapters for reading, and write each level of detail.
 - `rw review [subject]` resolves the subject, finds its map and opens the browser.
-- Web UI: levels 0 to 2, level 3 via @pierre/diffs, the Unmapped chapter, a classic file-order toggle, keyboard navigation, a progress bar. Snippets go through an internal provider interface, with the five built-in kinds as its first providers, and a renderer registry with standard views. A snippet of unknown kind shows its fallback.
-- Brain v0: exact matches only. Accepting is done at level 3, per hunk or per chapter. A hunk with no lines is accepted as a hunk (see Brain matching).
+- Web UI: the overview, the chapters under it and their source via @pierre/diffs, the Unmapped chapter, a classic file-order toggle, keyboard navigation, a progress bar. Snippets go through an internal provider interface, with the five built-in kinds as its first providers, and a renderer registry with standard views. A snippet of unknown kind shows its fallback.
+- Brain v0: exact matches only. Accepting is done where the source is shown, per hunk or per chapter. A hunk with no lines is accepted as a hunk (see Brain matching).
 - Local comments with a single anchor, exported with `rw comments export --format md` for pasting into an agent.
 - The dogfood log and `rw note` (see Dogfooding → Measuring it). It records every `rw map draft` attempt and whether it passed, which is what gate D1 counts.
 
@@ -173,6 +173,8 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 - **Layout.** A very wide window shows a page's words beside its parts. Up, Deeper, Previous and Next keep their places from page to page. A move lands at the top of the new page.
 - **Controls and colour.** Every control has the same states, each group has one usual action, and low, medium and high risk are three looks.
 - **Accepting a hunk or writing a comment draws no diff again.**
+
+**A map of any depth.** One more change was decided on the same day, to the format itself: a map is as deep as its change needs (D-19). Writing M1's own maps had shown the three authored levels to be too few for a large change and one too many for a small one. They became a tree with a usual depth, two warnings and a bound. It was made before M2, which builds grouping and map editing on that tree, and while the format was still version 0. Every map that was valid before is valid still, with the revision ID it had.
 
 ### M2 · Grouping, brains and the agent loop (weeks 4–7)
 
@@ -272,7 +274,7 @@ Each milestone ends in something RW can do to its own code that it couldn't do b
 
 ### M8 · Depth (after alpha)
 
-Not ordered; the dogfooding log decides what comes first. Candidates: zoom deeper than three levels, diagrams in maps, refactoring-aware snippets, SARIF and reviewdog import, Agent Trace and Entire ingestion, stacked PRs, a ratatui TUI, mutation testing, local models, a microVM runner, Windows, plugins as sinks (for example posting a review summary to Linear), a plugin catalog.
+Not ordered; the dogfooding log decides what comes first. Candidates: diagrams in maps, refactoring-aware snippets, SARIF and reviewdog import, Agent Trace and Entire ingestion, stacked PRs, a ratatui TUI, mutation testing, local models, a microVM runner, Windows, plugins as sinks (for example posting a review summary to Linear), a plugin catalog.
 
 ### M9 · Team server (later)
 
@@ -478,12 +480,12 @@ Each decision has an ID so that code, issues and PRs can cite it ("per D-12"). T
 - **Instead of:** a map that cannot be corrected once review has started, or editing one map in place across pushes. Also instead of filing maps under the head commit, where one head compared against two bases shares a single slot.
 - **Revisit:** when a pruning policy is chosen (see Open questions).
 
-**D-19 · Four fixed zoom levels**
+**D-19 · A map is as deep as its change needs** *(user)*
 
-- **Decision:** level 0 overview, 1 chapters, 2 sketches, 3 source. Zoom with the keyboard or mouse, with breadcrumbs. Deeper zoom comes in M8.
-- **Why:** fixed levels are easy for agents to write and for RW to check. Semantic-zoom research (Code Canvas) favors a distinct presentation at each level.
-- **Instead of:** an arbitrary-depth tree from the start.
-- **Revisit:** M8.
+- **Decision:** a map is a tree. Its root is the overview, every node below it is a chapter, and a chapter either covers hunks or is divided into chapters of its own, as deep as the change needs. The source is below every place and is never authored. No depth is special: the checks are the same at every level, and the page draws a place by what it holds, which is the overview, a chapter that holds chapters, a chapter that holds hunks, or the source. Two levels of chapters is the usual depth, and what the skill teaches first. A change with one purpose may be the overview alone. RW warns about a chapter that is its parent's only one, since that level divides nothing, and about a map deeper than level 3. It refuses one deeper than level 8. Zoom with the keyboard or mouse, with breadcrumbs.
+- **Why:** the first maps of real size showed the fixed levels to be arbitrary at both ends. A map of eight chapters had no way to group them, and a chapter at the last level that held fourteen hunks could not be divided again; a change with one purpose needed an overview and a chapter that said the same thing twice. The format was a tree already, and the page already drew a place by what it holds, so the limit was a single rule. What fixed levels were chosen for is kept in another way. A usual depth keeps a map easy for an agent to write. No check depends on depth. And each kind of place keeps a presentation of its own, which is what the semantic-zoom research (Code Canvas) asks for. Depth is warned about, and not left free, because every level is one more page for the reviewer to read. The bound is there because a map is untrusted input (D-26).
+- **Instead of:** four fixed levels (overview, chapters, sketches, source), which this replaced on December 6, 2026, while the format was still version 0. Also instead of dropping `level` from a node, though it says only what the node's depth says: with it kept, every map already stored is still valid and keeps its revision ID. And instead of a chapter that holds hunks and chapters at once. Only a leaf covers hunks, so every hunk is explained by prose and a citation written about it, and Deeper, a place's source and what is accepted of a place each mean one thing. The price is that dividing a chapter means placing every one of its hunks. Should maps turn up with a chapter written only to hold what was left over, the answer is the one the overview already has in Unmapped: a chapter's leftover hunks as a labelled place of their own, last under it. Allowing that later makes no stored map invalid.
+- **Revisit:** after D2, with the depths that maps were written to, what their reviewers made of them, and whether any chapter was written only to hold what was left over.
 
 **D-35 · Anyone can write a map, and no model is needed** *(user)*
 
@@ -762,7 +764,7 @@ type RwMap = {
 
 type MapNode = {
   id: string;                  // stable across revisions and refreshes where possible
-  level: 0 | 1 | 2;            // level 3 is the source itself, never authored
+  level: number;               // 0 for the root, one more than its parent's, 8 at most; the source is never authored
   kind: "summary" | "chapter" | "pattern" | "snippet";
   title: string;
   body: BodyItem[];
@@ -823,8 +825,8 @@ A map is valid only if all of these hold:
 1. It matches the schema. It is one JSON document of at most 16 MiB, and no object in it names a member twice: tools disagree about which of two they keep, so two readers would see different maps.
 2. Its `baseTree` and `headTree` are the trees of the subject RW resolved itself. A map written for any other pair is not a map of this subject, whatever it covers. The set of hunk IDs RW computes for that subject equals the ledger: every hunk is in exactly one leaf's `covers` or in `unmapped`, and no unknown IDs appear, in `seeAlso` either.
 3. Every anchor's `file` is a path in its side's tree, its blob is the blob at that path, its range lies inside the file, and its quote equals those lines. The details are under "Citations" below.
-4. Every `[[cN]]` marker in prose resolves, and every chapter at level 1 or 2 has at least one citation. `[[cN]]` names the Nth entry of the node's own `cites`, counting from 1.
-5. Children are exactly one level below their parent, and only leaves have `covers`. The root is level 0; it is the summary and covers nothing, since a hunk sits in a leaf chapter or in `unmapped` (D-15). A level 2 node has no children. No two nodes share an `id`.
+4. Every `[[cN]]` marker in prose resolves, and every chapter has at least one citation, as has a root that covers hunks itself. `[[cN]]` names the Nth entry of the node's own `cites`, counting from 1.
+5. A node is exactly one level below its parent. The root is level 0, and no node is deeper than level 8 (D-19). Only leaves have `covers`: a node with children covers nothing itself, since a hunk sits in exactly one leaf or in `unmapped` (D-15). The root is the summary. It is a leaf only when the map is the overview alone: a change with one purpose, whose hunks it covers, or the starting map. No two nodes share an `id`.
 6. A draft may not label evidence `executed` or set a claim's status; only RW's runner and claims check do that. So a draft's claims are `untested` and carry no evidence. Every snippet has a namespaced kind and a fallback, no two snippets share an `id`, and a snippet's anchor to a node or a claim names one the map has. A map shared beyond this machine carries no data from a snippet marked private. A snippet of one of RW's own kinds is what that kind is: its data, its trust label and what it is anchored to are checked by the kind's provider (see "RW's snippet kinds" below).
 7. `provenance.authors` has at least one entry. A draft names RW as an author only when it edits a map RW wrote, which RW checks against the map it replaces: each `rw` entry must be one that map has. A draft that names no revision replaces the starting map. The last author of a map handed to RW is never RW, because whoever hands it over wrote or edited it.
 8. Once a person or an agent has written a map for a change, a new revision names the canonical one in `provenance.replaces` (see "Revisions" below).
@@ -883,7 +885,7 @@ A worked example, which the tests check against a second implementation in anoth
 
 For each pair RW reports a new title, reworded prose as a word-level diff, citations added or dropped, a change of risk, and hunks that moved in or out. `rw map draft` warns when a revision rewords chapters whose hunks did not change. The threshold is a starting value to tune with D2 data.
 
-Length guidance (titles under 80 characters, sketches under about 120 words) produces warnings, not errors. So does a leaf chapter that covers no hunks.
+Length guidance (titles under 80 characters, a chapter at level 2 or deeper under about 120 words) produces warnings, not errors. So does a leaf chapter that covers no hunks. So do two things about depth (D-19): a chapter that is its parent's only one, and a map with a chapter deeper than level 3.
 
 ### Brain matching
 
@@ -990,7 +992,7 @@ type Comment = {
 
 **Local comments (M1).** Until sinks arrive, a comment lives in the repository and reaches the author's agent as exported markdown.
 
-- **One anchor.** A comment is about lines of code, a chapter or sketch of the map, or a snippet. Lines of code are anchored as a map cites them: the file, the side, the blob and the quoted lines, so the anchor says exactly what was commented on. A reply has no anchor of its own. Comments with several anchors arrive in M2.
+- **One anchor.** A comment is about lines of code, a chapter of the map, or a snippet. Lines of code are anchored as a map cites them: the file, the side, the blob and the quoted lines, so the anchor says exactly what was commented on. A reply has no anchor of its own. Comments with several anchors arrive in M2.
 - **It starts out about something that is there.** RW refuses a comment whose anchor does not hold in the revision at hand. A comment on a chapter records the map revision it was written against (D-36).
 - **It is never dropped.** When its lines are no longer that file's lines, or its chapter is no longer in the map, the comment is still listed and exported, and is said to be about an earlier revision. Moving it to where the code went is re-anchoring, which arrives in M2.
 - **States.** A new comment is `pending`: written, and not yet delivered to a sink. Resolving one makes it `resolved`, and it can be opened again. The other states arrive with sinks and re-anchoring.
@@ -1049,20 +1051,20 @@ text = ['[A-Z]+-[0-9]+']
 
 ### The map view
 
-The page shows a subject through its map (D-19). Where the reader is has two parts: a place in the map, which is the overview, a chapter, a sketch or Unmapped, and whether its source is shown. The four zoom levels follow from that.
+The page shows a subject through its map (D-19). Where the reader is has two parts: a place in the map, which is the overview, a chapter at any depth or Unmapped, and whether its source is shown. What a page shows follows from what its place holds, and not from how deep the place is.
 
-| Level | Shows |
+| Place | Shows |
 | --- | --- |
-| 0 Overview | The map's title, authors and revision, the overview's prose, the claims, the coverage counts, and a card for each chapter and for Unmapped |
-| 1 Chapter | A chapter's prose, citations and snippets, then a card for each of its sketches, or its hunks if it has none |
-| 2 Sketch | A sketch's prose, citations and snippets, and the hunks it covers |
-| 3 Source | The hunks themselves, drawn from RW's hunks by the same renderer as the file view (D-12). For a chapter with sketches, each sketch's hunks under its heading, in map order |
+| The overview | The map's title, authors and revision, the overview's prose, the claims, the coverage counts, and a card for each chapter under it and for Unmapped. An overview that covers hunks itself lists them where the cards would be, with the card for Unmapped beneath them |
+| A chapter that holds chapters | The chapter's prose, citations and snippets, then a card for each chapter directly under it |
+| A chapter that holds hunks | The chapter's prose, citations and snippets, and the hunks it covers |
+| The source of a place | The hunks themselves, drawn from RW's hunks by the same renderer as the file view (D-12). For a place that holds chapters, the hunks of each leaf under it, beneath that leaf's heading, in map order |
 
-- **Moving.** Deeper goes to the first chapter or sketch, and from a place with hunks of its own to its source. Up goes back out. Next and previous step across places at the same depth; at source level they step through every place that holds hunks, so that stepping reads the whole change in map order. The keys are `d`, `u`, `n` and `p`, with `0` to `3` for the levels. Each move is also a button, in a row of four whose columns are the same on every page: a title too long for its column is cut short on the screen, and whole in the button's name. The address bar holds the position, so Back steps out again and a reload stays put. A move starts the new page at its top, with the keyboard at its heading.
-- **Breadcrumbs** (D-19). Above every page but the overview, the way down to it: the overview, the chapter, the sketch, and Source when the source is what is shown. Each but the last leads back to that place. They are the places Up passes through, the other way round.
-- **The outline** is beside every page of the map: the overview, then each chapter and sketch by number and title, then Unmapped. A title has the whole width of its row and wraps at words. The place's risk and what is accepted of it are on a line beneath, so that they take no width from the title.
+- **Moving.** Deeper goes to the first chapter under a place, and from a place with hunks of its own to its source. Up goes back out. Next and previous step across places at the same depth; where source is shown they step through every place that holds hunks, so that stepping reads the whole change in map order. The keys are `d`, `u`, `n` and `p`. `s` shows the source of the place the reader is at, and pressed again goes back to its words. A digit goes to that level on the reader's own way down: `0` to the overview, `1` to the chapter at level 1 that holds the place, and so on, and past the place to the first chapter under it at each step. Each level the map has is a button as well, pressed for the level the reader's place is at, and the source has one beside them, pressed while the source is shown. Up, Deeper, Previous and Next are buttons in a row of four whose columns are the same on every page: a title too long for its column is cut short on the screen, and whole in the button's name. The address bar holds the position, so Back steps out again and a reload stays put. A move starts the new page at its top, with the keyboard at its heading.
+- **Breadcrumbs** (D-19). Above every page but the overview, the way down to it: the overview, then each chapter on the way, and Source when the source is what is shown. Each but the last leads back to that place. They are the places Up passes through, the other way round.
+- **The outline** is beside every page of the map: the overview, then every chapter by number and title, each indented a step further than the chapter that holds it, then Unmapped. A title has the whole width of its row and wraps at words. The place's risk and what is accepted of it are on a line beneath, so that they take no width from the title.
 - **What stays in view.** Where the window is wide enough for the outline to stand beside the page, the header stays at the top of the window, with the progress in it, and the outline stays beside the page and scrolls on its own. The place the reader is at is kept in view in the outline. Wherever source is shown, a file's name stays beneath the header for as long as its lines are on the screen. In a narrower window the header scrolls away with the page, and the outline is a short box above it.
-- **Cards.** The overview has a card for each chapter and for Unmapped, and a chapter has one for each of its sketches. As many go side by side as fit at 26rem each, so that a summary has about fifty letters to a line or more. Where the page is narrower than that, a card has the page's width. A card leads to its place wherever on it the pointer is, and from its title by keyboard.
+- **Cards.** The overview has a card for each chapter and for Unmapped, and a chapter has one for each chapter directly under it. As many go side by side as fit at 26rem each, so that a summary has about fifty letters to a line or more. Where the page is narrower than that, a card has the page's width. A card leads to its place wherever on it the pointer is, and from its title by keyboard.
 - **A very wide window.** A page of the map is its words, then its parts: the cards of what is under it, or its hunks. Where the page is 110rem wide or more, which a window of about 2,000px gives it, the two stand side by side: the words in a column the width of a line of prose, the parts in the rest. So such a window shows a chapter's words and what it holds at once. The outline is wider there too, 22rem for 17, so that a long title is one or two lines.
 - **Files.** `f`, or the Files button, shows every file in the diff's own order, as M0 did, with each hunk labelled on its own row by the place a written map gives it.
 - **Which view opens.** A map somebody wrote opens as a map. The starting map has every hunk in Unmapped and offers nothing the files do not, so it opens as files, with the map one click away. A subject with no map, such as the working tree, shows files only. That is decided when the page opens. A map that is written while the page is showing files does not move the reader: the page says a map has arrived and offers it.
@@ -1070,7 +1072,7 @@ The page shows a subject through its map (D-19). Where the reader is has two par
 - **A map's words are text.** Titles, prose, quotes and snippet text are drawn as text and never as HTML, with the characters a browser would obey or hide shown as they are in a diff (see Showing unusual characters). A `[[cN]]` marker is a button that opens the lines it cites, which are listed under the prose, and brings them into view; a marker with no citation stays as written. A snippet's link is a link only when it is an `http` or `https` address.
 - **Snippets** are drawn by a registry of views, one for each kind and version RW knows. `rw/diff` draws the hunk it names from RW's own hunks; `rw/context` and `rw/test` show the lines their anchors quote; `rw/example` shows the example; `rw/finding` shows what the tool said. Each says its kind, who provided it, and how far to trust it (D-32). A kind RW has no view for shows its fallback and says so, and so does a snippet a view cannot draw.
 - **A written map that no longer passes** RW's checks is still shown, with a warning that names the first problems.
-- **Accepting** is done where the source is shown: at level 3, and in the file view. Each hunk says where it stands and has a button to accept it or forget it, and each place has buttons for all its hunks. A hunk's row is beneath its last line, inside the diff, so that it is accepted where it was read. A hunk with no lines has its row beside the words that say what it is, and so has each hunk of a file whose diff is not drawn. `a` accepts everything the source page shows. A hunk is accepted at the scrutiny its place calls for, and at least as read: low risk calls for a skim, medium for a read, high for care, and a sketch with no risk of its own takes its chapter's. Skim, read and care can also be chosen outright.
+- **Accepting** is done where the source is shown: at the source of any place, and in the file view. Each hunk says where it stands and has a button to accept it or forget it, and each place has buttons for all its hunks. A hunk's row is beneath its last line, inside the diff, so that it is accepted where it was read. A hunk with no lines has its row beside the words that say what it is, and so has each hunk of a file whose diff is not drawn. `a` accepts everything the source page shows. A hunk is accepted at the scrutiny its place calls for, and at least as read: low risk calls for a skim, medium for a read, high for care, and a chapter with no risk of its own takes that of the nearest chapter above it that has one. Skim, read and care can also be chosen outright.
 - **Progress** is shown in the header as lines accepted of lines changed, counting each hunk with no lines as one, and under each place in the outline. It counts only source (D-20).
 - **A hunk accepted with less scrutiny than its place calls for** stays accepted and says so. One that is partly accepted, because some of its lines were carried from an earlier revision, says how many.
 - **Comments** are read where they belong: a comment on lines of code beneath the last of those lines that the diff shows, wherever that file's source is shown, and a comment on a chapter on that chapter's page. A comment none of whose lines are drawn is listed above its file's diff. Each hunk's row has a button to comment on its changed lines, and the box to write in opens there, with the lines above it. Each chapter has a button to comment on the chapter. A box is saved with Ctrl or ⌘ and Enter as well as with its button, and left with Escape. Either way the keyboard goes back to the button that opened it, and a box that is left keeps what was typed. A thread can be answered and resolved in place. The overview counts the open comments and lists the ones written about an earlier revision. A comment's words are drawn as text.
@@ -1161,7 +1163,7 @@ Maps need a head that stays put. Every `rw map` command therefore takes a branch
 - **`rw map show`** prints the canonical map as an outline: chapters, prose, citations and the hunks each leaf covers. With `--json` it prints the map itself, byte for byte as it was stored, which is the file to edit and hand back. When nobody has written a map it shows the starting map, and keeps it. `--revision <id>` shows an earlier revision.
 - **`rw map log`** lists the revisions RW holds for the change: the canonical map's history, newest first, then any other, such as the starting map.
 - **`rw map export`** prints a map as it may leave this machine: the `data` of every snippet marked private is taken out, which leaves its revision ID unchanged.
-- **`rw brain status`** prints how much of the subject you have accepted, hunk by hunk. **`rw brain accept`** and **`rw brain forget`** take hunks by `--hunk <id>`, by `--chapter <id>` for every hunk of a chapter or sketch of the subject's map, by `--unmapped`, or `--all`. `accept` takes `--scrutiny skim`, `read` or `careful`, and reads when it is left out. Reading again more closely raises the scrutiny, and nothing lowers it. Only `forget` removes an acceptance.
+- **`rw brain status`** prints how much of the subject you have accepted, hunk by hunk. **`rw brain accept`** and **`rw brain forget`** take hunks by `--hunk <id>`, by `--chapter <id>` for every hunk of a chapter of the subject's map, at any depth, by `--unmapped`, or `--all`. `accept` takes `--scrutiny skim`, `read` or `careful`, and reads when it is left out. Reading again more closely raises the scrutiny, and nothing lowers it. Only `forget` removes an acceptance.
 - **`rw comments add`** writes a comment about `--at <file>:<lines>`, with `--side base` for lines as they were before the change, or about `--chapter <id>`. The text is `--body`, or standard input for `--body -`. It prints the new comment's ID. **`rw comments reply`**, **`edit`** and **`resolve`** take a comment's ID; `resolve --reopen` opens it again. **`rw comments list`** and **`rw comments export`** leave out resolved comments unless `--all` is given.
 - **`rw note "<text>"`** adds a note to the local log (see Dogfooding → Measuring it).
 
@@ -1326,6 +1328,7 @@ An input that breaks a promise is kept by the run that found it. The fix starts 
 - The page shows each line of each hunk once, in order, with the line numbers the JSON gives.
 - Across its leaves and Unmapped, the map view draws every hunk of the change exactly once.
 - The breadcrumbs of any place are the places Up passes through from it, the other way round: they start at the overview and end where the reader is.
+- In a map of any depth, a digit leads to the place at that level on the reader's own breadcrumbs, or below the reader to a place whose breadcrumbs pass through where the reader is. The switch to the source changes whether source is shown and never the place.
 - In the map view's outline a title is as wide as its row, however long it is and whatever labels its place has.
 - A card in the map view is at least 26rem wide, or as wide as the page where the page is narrower than that.
 - Up, Deeper, Previous and Next are in the same places on every page of a map, however long the titles they name: one row of four, or two rows of two in a window too narrow for the outline to stand beside the page.
@@ -1350,7 +1353,9 @@ An input that breaks a promise is kept by the run that found it. The fix starts 
 - Whatever drafts are handed over and in whatever order, RW never loses or alters a revision it stored, and a change is left with exactly one written revision that nothing replaces.
 - The starting map of any change is valid once an editor is named.
 - A map that leaves a hunk out, or places one twice, is never valid.
+- Depth alone never makes a map invalid: the same hunks under the same citation are a valid map at any level down to 8, and as the overview alone. One level further is never one.
 - A citation `rw map cite` prints always resolves, and stops resolving when its quote, its blob or its file is changed.
+- Depth alone never makes a map invalid: the same hunks under the same citation are a valid map at any level down to 8, and as the overview alone. One level further is never one.
 - A map's revision ID does not depend on how the map is laid out as text, and a second implementation computes the same one from the same text, whichever way RW was built.
 - Comparing a map with itself reports no change.
 

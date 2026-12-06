@@ -95,12 +95,17 @@ impl JsonSchema for MapRevision {
     }
 }
 
-/// Reads a node's level, which is 0, 1 or 2.
+/// The deepest level a node may have (D-19). A map is as deep as its change
+/// needs, and no honest map comes near this: it is there because a map is
+/// untrusted input, and whatever reads one should know how deep it can be.
+pub const MAX_LEVEL: u8 = 8;
+
+/// Reads a node's level, which is 0 to `MAX_LEVEL`.
 fn level<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u8, D::Error> {
     let level = u8::deserialize(deserializer)?;
-    if level > 2 {
+    if level > MAX_LEVEL {
         return Err(serde::de::Error::custom(format!(
-            "a level is 0, 1 or 2, not {level}: level 3 is the source itself and is never written"
+            "a level is 0 to {MAX_LEVEL}, not {level}: no map is deeper than level {MAX_LEVEL}"
         )));
     }
     Ok(level)
@@ -216,9 +221,10 @@ pub enum MapAuthor {
 pub struct MapNode {
     /// Stable across revisions and refreshes where possible.
     pub id: String,
-    /// The level of detail: 0 overview, 1 chapters, 2 sketches. Level 3 is the
-    /// source itself and is never authored.
-    #[schemars(range(min = 0, max = 2))]
+    /// How deep the node is: 0 for the root, which is the overview, and one
+    /// more than its parent's for every chapter below it, 8 at most (D-19).
+    /// The source is below every node and is never authored.
+    #[schemars(range(min = 0, max = 8))]
     #[serde(deserialize_with = "level")]
     pub level: u8,
     pub kind: NodeKind,
@@ -226,7 +232,7 @@ pub struct MapNode {
     pub body: Vec<BodyItem>,
     /// What the prose cites. Prose refers to these as `[[c1]]`, `[[c2]]`, and so on.
     pub cites: Vec<Anchor>,
-    /// The hunks this node accounts for. Leaves only.
+    /// The hunks this node accounts for. Leaves only: a node with children covers nothing itself.
     pub covers: Vec<HunkId>,
     /// Cross-references. These do not count as coverage.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -236,6 +242,35 @@ pub struct MapNode {
     pub children: Vec<MapNode>,
     #[serde(flatten)]
     pub unknown: UnknownFields,
+}
+
+impl MapNode {
+    /// This node and every node under it, in map order: a node before the
+    /// nodes it holds. A map is a tree of any depth (D-19), so whatever
+    /// looks for a node or adds up hunks goes through here and not through
+    /// a fixed number of levels.
+    pub fn walk(&self) -> Vec<&MapNode> {
+        fn visit<'a>(node: &'a MapNode, out: &mut Vec<&'a MapNode>) {
+            out.push(node);
+            for child in &node.children {
+                visit(child, out);
+            }
+        }
+        let mut out = Vec::new();
+        visit(self, &mut out);
+        out
+    }
+
+    /// Every chapter under this node, at any depth, in map order.
+    pub fn chapters(&self) -> Vec<&MapNode> {
+        self.walk().split_off(1)
+    }
+
+    /// The hunks this node accounts for: its own if it is a leaf, and
+    /// otherwise those of every leaf under it, in map order.
+    pub fn hunks(&self) -> Vec<HunkId> {
+        self.walk().into_iter().flat_map(|node| node.covers.iter().cloned()).collect()
+    }
 }
 
 /// What a map node is.

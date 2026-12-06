@@ -8,6 +8,7 @@ mod context;
 mod doctor;
 mod error;
 mod map;
+mod note;
 mod render;
 mod serve;
 
@@ -52,6 +53,7 @@ fn run(cli: &Cli) -> Result<ExitCode> {
                 return Ok(ExitCode::FAILURE);
             }
         }
+        Command::Note(args) => note::run(directory, args)?,
     }
     Ok(ExitCode::SUCCESS)
 }

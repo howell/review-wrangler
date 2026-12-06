@@ -209,6 +209,18 @@ pub fn examine(directory: &Path, get: &dyn Fn(&str) -> Option<String>) -> Report
         }
     }
 
+    if let Some(git) = &git {
+        let on = config.as_ref().is_some_and(|config| config.log);
+        let path = rw_core::log::Log::new(git, on).path().display().to_string();
+        let detail = if on {
+            format!("on, at {path}. It stays on this machine")
+        } else {
+            "off. `log = true` in your own config file, or RW_LOG=1, keeps one in this repository's .git/rw/"
+                .to_owned()
+        };
+        add("log", Status::Ok, detail);
+    }
+
     if rw_server::web_app_is_embedded() {
         add("web app", Status::Ok, "embedded in this binary".to_owned());
     } else {

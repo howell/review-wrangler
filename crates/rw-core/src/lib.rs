@@ -6,6 +6,7 @@ pub mod config;
 pub mod diff;
 pub mod error;
 pub mod git;
+pub mod log;
 pub mod subject;
 pub mod time;
 

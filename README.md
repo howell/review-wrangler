@@ -6,7 +6,7 @@ RW is not an AI reviewer. It doesn't hunt for bugs. It organizes, explains and r
 
 ## Status
 
-Early development. Milestone M0 (Foundations) is built: one `rw` binary, diffs RW computes itself, and hunk IDs that come out the same on every machine. Milestone M1 (maps written by the agent or person who made the change) is under way: the map format and its checks are in, and review state and comments are still to come. The plan is in [the RW Bible](docs/bible.md).
+Early development. Milestone M0 (Foundations) is built: one `rw` binary, diffs RW computes itself, and hunk IDs that come out the same on every machine. Milestone M1 (maps written by the agent or person who made the change) is under way: the map format, its checks and stored revisions are in, and the map view, review state and comments are still to come. The plan is in [the RW Bible](docs/bible.md).
 
 What works today:
 
@@ -19,6 +19,10 @@ What works today:
 | `rw map init <subject>` | Writes the starting map of a change: valid, with every hunk listed as unmapped, for a person or an agent to edit. |
 | `rw map validate <subject> --from <file>` | Checks a map against the change: its format, that every hunk is placed exactly once, and that every citation quotes the file as it is. `--json` prints the report for a program. |
 | `rw map cite --subject <subject> <file>:<lines>` | Prints a citation of those lines, with the blob ID and the quote filled in. |
+| `rw map draft <subject> --from <file>` | Checks a map the same way and, if it is valid, stores it as the map of the change. A later draft says which revision it replaces. |
+| `rw map show <subject>`, `rw map log <subject>` | Print the map RW holds for the change, as an outline or as JSON, and list its revisions. |
+| `rw map export <subject>` | Prints the map for sharing, without the data of snippets marked private. |
+| `rw note "<text>"` | Adds a note to RW's local log in `.git/rw/`. Nothing is sent anywhere. |
 
 A subject is what you are reviewing:
 

@@ -26,8 +26,10 @@ pub enum Command {
     Serve(ServeArgs),
     /// Check the setup rw depends on, and optionally write a diagnostic bundle
     Doctor(DoctorArgs),
-    /// Write, check and cite maps
+    /// Write, check, store and read maps
     Map(MapArgs),
+    /// Write a note to RW's local log, such as something that got in your way
+    Note(NoteArgs),
 }
 
 /// How every command that takes a subject reads it.
@@ -118,8 +120,16 @@ pub enum MapCommand {
     Init(MapInitArgs),
     /// Check a map against the subject: its format, coverage and citations
     Validate(MapValidateArgs),
+    /// Check a map and, if it is valid, store it as the map of the subject
+    Draft(MapDraftArgs),
     /// Print a ready-made citation of lines of a file, with the blob ID and the quote
     Cite(MapCiteArgs),
+    /// Print the subject's map: the one a person or an agent wrote, or the starting map
+    Show(MapShowArgs),
+    /// List the revisions of the subject's map, newest first
+    Log(MapLogArgs),
+    /// Print the subject's map for sharing, without the data of private snippets
+    Export(MapExportArgs),
 }
 
 #[derive(Debug, Args)]
@@ -137,13 +147,73 @@ pub struct MapValidateArgs {
     #[command(flatten)]
     pub subject: SubjectArgs,
 
-    /// The map to check, or `-` to read it from standard input
+    /// The map to check, or `-` to read it from standard input. Without it,
+    /// the map RW has stored for the subject is checked
+    #[arg(long, value_name = "FILE")]
+    pub from: Option<PathBuf>,
+
+    /// Print the report as JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct MapDraftArgs {
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// The map to store, or `-` to read it from standard input
     #[arg(long, value_name = "FILE")]
     pub from: PathBuf,
 
     /// Print the report as JSON
     #[arg(long)]
     pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct MapShowArgs {
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// Show this revision instead of the newest, by its ID from `rw map log`
+    #[arg(long, value_name = "ID")]
+    pub revision: Option<String>,
+
+    /// Print the map itself, as the JSON it was stored as
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct MapLogArgs {
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// Print the revisions as JSON
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct MapExportArgs {
+    #[command(flatten)]
+    pub subject: SubjectArgs,
+
+    /// Export this revision instead of the newest, by its ID from `rw map log`
+    #[arg(long, value_name = "ID")]
+    pub revision: Option<String>,
+
+    /// Write the map to this file instead of printing it
+    #[arg(short, long, value_name = "FILE")]
+    pub output: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct NoteArgs {
+    /// The note
+    #[arg(value_name = "TEXT")]
+    pub text: String,
 }
 
 #[derive(Debug, Args)]

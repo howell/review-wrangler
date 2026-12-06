@@ -20,5 +20,7 @@ pub use diff::{
     InvalidHunkId, LineKind, ModeChange, SubjectDiff, SubjectHunks,
 };
 pub use map::{MapRevision, REVISION_FORMAT, RwMap};
-pub use report::{MapCoverage, MapProblem, MapReport, MapWarning};
+pub use report::{
+    MapCoverage, MapProblem, MapReport, MapRevisionSummary, MapRevisions, MapWarning,
+};
 pub use subject::{Revision, RevisionKind, Subject, SubjectKind, SubjectSpec};

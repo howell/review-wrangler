@@ -1079,6 +1079,7 @@ JSON-RPC 2.0 over HTTP, with server events over a WebSocket. The WebSocket arriv
 - **`POST /rpc`** takes one JSON-RPC request with `Content-Type: application/json`; batches are refused. A failure of the protocol or of the operation is a JSON-RPC error in a 200 response: the standard codes, plus `-32000` when RW could not carry the request out, with the reason as its message. HTTP status codes are for the transport: 401 without a session, 403 for a refused Host or Origin, 415 for another content type.
 - **`GET /auth?token=…`** swaps the one-time token for the session cookie (D-27). The cookie is named `rw_session_<port>`, so two servers on one machine keep separate sessions.
 - **Anything else** is a file of the embedded web app. A binary built without the app serves a page that says how to build it.
+- **`GET /events`** upgrades to a WebSocket. It is behind the same checks as every route: a handshake from another origin, or without a session, is refused (D-27). A WebSocket is not held to the same-origin policy, so the Origin check is what keeps another site's page from listening. The server sends events on the socket and acts on nothing the page sends. A socket that is open does not keep the server from stopping.
 - **Every request** must name a loopback host (`127.0.0.1`, `localhost` or `[::1]`, on any port, so SSH port forwarding works), must not carry another origin, and except for `/auth` must carry the session cookie.
 - A request that names a `Sec-Fetch-Site` other than `same-origin` or `none` is refused, except at `/auth`. Params are named, and a param a method does not know is an error.
 - The methods' params and results are defined in `crates/rw-protocol`. `subject.resolve` and `subject.hunks` take an optional `spec` and `base`; without a `spec` they answer for the subject `rw serve` was started with, resolved afresh on each call.
@@ -1102,7 +1103,13 @@ JSON-RPC 2.0 over HTTP, with server events over a WebSocket. The WebSocket arriv
 | `snippets.list, snippets.refresh` | Snippets for a subject or chapter; fetch them again | M1, M6 |
 | `plugins.list, plugins.permissions` | Installed plugins and what each may see | M6 |
 
-Events: `map.updated`, `brain.updated`, `comments.updated`, `job.progress`.
+Events: `map.updated`, `brain.updated` and `comments.updated` (M1), and `job.progress` (M4).
+
+- **An event is a JSON-RPC notification** with no `id` and, so far, no params: `{"jsonrpc":"2.0","method":"map.updated"}`. It says what kind of state changed and carries none of it. The page asks again through `/rpc`, so everything it shows comes by one checked path. A reader ignores members it does not know, so params can be added later.
+- **What each means.** `map.updated`: a map was stored. `brain.updated`: lines were accepted, or an acceptance was taken back. `comments.updated`: a comment was written, answered, edited, resolved or reopened. An event is about the repository, not one subject.
+- **How a change is noticed.** Most changes are made by another process: an agent running `rw map draft`, or a person in a terminal. So the server does not rely on its own requests. Each connection looks at the stored files under `.git/rw/maps`, `brains` and `comments` twice a second, and compares their names, sizes and modification times with what it last saw. A file that is still being written is not counted.
+- **What a socket is not told.** It hears of changes made after it opened. So a page asks again when its socket opens, and asks for everything when it opens again after being lost.
+- **The Content Security Policy is unchanged.** `connect-src 'self'` covers a WebSocket to the page's own host and port in the browsers RW is tested in. A browser that reads it otherwise refuses the socket; the page then says it is not connected, and works as it did before events.
 
 ### CLI
 

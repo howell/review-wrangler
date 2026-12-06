@@ -11,6 +11,7 @@
 pub mod brain;
 pub mod comment;
 pub mod diff;
+pub mod event;
 pub mod map;
 pub mod report;
 pub mod rpc;

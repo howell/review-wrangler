@@ -200,7 +200,7 @@ async fn nothing_is_served_without_a_session() {
         Method::DELETE,
         Method::OPTIONS,
     ] {
-        for path in ["/", "/rpc", "/no-such-route", "/auth/extra"] {
+        for path in ["/", "/rpc", "/events", "/no-such-route", "/auth/extra"] {
             let request = Request::builder()
                 .method(method.clone())
                 .uri(path)
@@ -226,6 +226,7 @@ async fn a_route_added_later_is_behind_the_guard() {
         sources: Sources::default(),
         base: None,
         auth,
+        stopping: tokio::sync::watch::Sender::new(false),
     }));
     let with_a_new_route =
         crate::routes().route("/added-in-m1", axum::routing::get(|| async { "wide open" }));
@@ -1033,4 +1034,235 @@ async fn the_snippets_of_the_map_are_listed_with_where_they_are() {
         worktree.result(&cookie, "snippets.list", json!({ "node": "any" })).await["snippets"],
         json!([])
     );
+}
+
+// --- Events ----------------------------------------------------------------
+
+/// A server on a real socket over the conformance repository, a session
+/// with it, and what stops it.
+struct Running {
+    address: std::net::SocketAddr,
+    cookie: String,
+    stop: tokio::sync::oneshot::Sender<()>,
+    running: tokio::task::JoinHandle<std::io::Result<()>>,
+    _built: support::Built,
+}
+
+type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+impl Running {
+    async fn start() -> Self {
+        let built = support::build_conformance();
+        let git = Git::discover(&built.root).expect("the script made a repository");
+        let spec = SubjectSpec::Range { base: "spec-base".into(), head: "spec-head".into() };
+        let options = ServeOptions { git, spec, sources: Sources::default(), base: None, port: 0 };
+        let server = Server::bind(options).await.expect("a free port");
+        let address = server.address();
+        let link = server.open_url();
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let running = tokio::spawn(server.run(async {
+            let _ = stopped.await;
+        }));
+        let path = link.strip_prefix(&format!("http://{address}")).expect("a path").to_owned();
+        let mut running = Self { address, cookie: String::new(), stop, running, _built: built };
+        let signed_in = running.http(&format!("GET {path} HTTP/1.1"), "").await;
+        let cookie = signed_in
+            .lines()
+            .find(|line| line.to_ascii_lowercase().starts_with("set-cookie:"))
+            .and_then(|line| line.split_once(':'))
+            .and_then(|(_, value)| value.split(';').next())
+            .expect("signing in sets a cookie")
+            .trim()
+            .to_owned();
+        running.cookie = cookie;
+        running
+    }
+
+    fn origin(&self) -> String {
+        format!("http://{}", self.address)
+    }
+
+    /// One HTTP request on its own connection, as a browser on this origin
+    /// would send it. Returns the whole response as text.
+    async fn http(&self, request_line: &str, body: &str) -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let mut stream = tokio::net::TcpStream::connect(self.address).await.expect("listening");
+        let request = format!(
+            "{request_line}\r\nHost: {}\r\nOrigin: {}\r\nCookie: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            self.address,
+            self.origin(),
+            self.cookie,
+            body.len()
+        );
+        stream.write_all(request.as_bytes()).await.expect("writable");
+        let mut response = String::new();
+        stream.read_to_string(&mut response).await.expect("readable");
+        response
+    }
+
+    /// Calls a method over HTTP, as a second page would, and returns its result.
+    async fn result(&self, method: &str, params: Value) -> Value {
+        let response = self.http("POST /rpc HTTP/1.1", &call(1, method, params).to_string()).await;
+        let (_, body) = response.split_once("\r\n\r\n").expect("a response has a body");
+        let answer: Value = serde_json::from_str(body)
+            .unwrap_or_else(|error| panic!("not JSON ({error}): {response}"));
+        assert!(answer.get("error").is_none(), "{method} failed: {answer}");
+        answer["result"].clone()
+    }
+
+    /// Asks for the events socket with these headers.
+    async fn events(
+        &self,
+        cookie: Option<&str>,
+        origin: Option<&str>,
+    ) -> Result<Socket, tokio_tungstenite::tungstenite::Error> {
+        use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+        let mut request =
+            format!("ws://{}/events", self.address).into_client_request().expect("a URL");
+        for (name, value) in [("cookie", cookie), ("origin", origin)] {
+            if let Some(value) = value {
+                request.headers_mut().insert(name, value.parse().expect("a header value"));
+            }
+        }
+        tokio_tungstenite::connect_async(request).await.map(|(socket, _)| socket)
+    }
+
+    /// Stops the server, which must not take long whatever is still open.
+    async fn stop(self) {
+        self.stop.send(()).expect("the server is still running");
+        tokio::time::timeout(std::time::Duration::from_secs(5), self.running)
+            .await
+            .expect("the server stops promptly")
+            .expect("the server task finishes")
+            .expect("the server stops cleanly");
+    }
+}
+
+/// The next event on a socket, which must come soon.
+async fn next_event(socket: &mut Socket) -> Value {
+    use futures_util::StreamExt;
+    use tokio_tungstenite::tungstenite::Message;
+    let message = tokio::time::timeout(std::time::Duration::from_secs(5), socket.next())
+        .await
+        .expect("an event arrives within five seconds")
+        .expect("the socket is open")
+        .expect("a WebSocket message");
+    match message {
+        Message::Text(text) => serde_json::from_str(text.as_str()).expect("an event is JSON"),
+        other => panic!("an event is text, not {other:?}"),
+    }
+}
+
+/// Whether anything arrives on a socket in the time of two looks.
+async fn stays_quiet(socket: &mut Socket) -> bool {
+    use futures_util::StreamExt;
+    tokio::time::timeout(std::time::Duration::from_millis(1200), socket.next()).await.is_err()
+}
+
+#[tokio::test]
+async fn a_page_is_told_when_a_map_acceptance_or_comments_change() {
+    let server = Running::start().await;
+    let origin = server.origin();
+    let mut socket =
+        server.events(Some(&server.cookie), Some(&origin)).await.expect("the socket opens");
+    // A second page, to show that every page that is open is told.
+    let mut other =
+        server.events(Some(&server.cookie), Some(&origin)).await.expect("the socket opens");
+
+    // Nothing changes, so nothing is said.
+    assert!(stays_quiet(&mut socket).await);
+
+    // Each change is made through `/rpc`, which writes the same files `rw`
+    // does from a terminal. The socket is told by the files.
+    let report = server.result("map.putDraft", json!({ "map": full_map() })).await;
+    assert_eq!(report["stored"], true, "{report}");
+    let event = next_event(&mut socket).await;
+    assert_eq!(event, json!({ "jsonrpc": "2.0", "method": "map.updated" }));
+    assert_eq!(next_event(&mut other).await["method"], "map.updated");
+
+    let hunks = server.result("subject.hunks", json!({})).await;
+    let hunk = hunks["files"][0]["hunks"][0]["id"].as_str().expect("a hunk").to_owned();
+    server.result("brain.accept", json!({ "hunks": [hunk] })).await;
+    assert_eq!(next_event(&mut socket).await["method"], "brain.updated");
+    assert_eq!(next_event(&mut other).await["method"], "brain.updated");
+
+    server
+        .result("comments.create", json!({ "anchor": { "node": "retry" }, "body": "Why three?" }))
+        .await;
+    assert_eq!(next_event(&mut socket).await["method"], "comments.updated");
+    assert_eq!(next_event(&mut other).await["method"], "comments.updated");
+
+    // One event for one change, and only of its kind.
+    assert!(stays_quiet(&mut socket).await);
+    // Reading changes nothing.
+    server.result("map.get", json!({})).await;
+    server.result("brain.status", json!({})).await;
+    server.result("comments.list", json!({})).await;
+    assert!(stays_quiet(&mut socket).await);
+
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn the_events_socket_is_behind_the_guard() {
+    use tokio_tungstenite::tungstenite::Error;
+    let server = Running::start().await;
+    let origin = server.origin();
+    let status = |refused: Result<Socket, Error>| match refused {
+        Err(Error::Http(response)) => response.status().as_u16(),
+        Err(other) => panic!("refused, but not by an HTTP answer: {other}"),
+        Ok(_) => panic!("the socket opened"),
+    };
+
+    // No session, or one that was made up.
+    assert_eq!(status(server.events(None, Some(&origin)).await), 401);
+    let made_up = format!("rw_session_{}=made-up", server.address.port());
+    assert_eq!(status(server.events(Some(&made_up), Some(&origin)).await), 401);
+    // Another site's page, with the browser's cookie for this one. A
+    // WebSocket is not held to the same-origin policy, so only this check
+    // stands between that page and the events.
+    for other in ["http://evil.example", "null", "http://127.0.0.1:1"] {
+        assert_eq!(
+            status(server.events(Some(&server.cookie), Some(other)).await),
+            403,
+            "Origin: {other}"
+        );
+    }
+    // A request that is not a WebSocket handshake gets no events.
+    let plain = server.http("GET /events HTTP/1.1", "").await;
+    assert!(!plain.starts_with("HTTP/1.1 101"), "{plain}");
+    assert!(!plain.starts_with("HTTP/1.1 200"), "{plain}");
+    assert!(plain.to_ascii_lowercase().contains("content-security-policy:"), "{plain}");
+
+    // With its own origin and a session, it opens.
+    assert!(server.events(Some(&server.cookie), Some(&origin)).await.is_ok());
+    server.stop().await;
+}
+
+#[tokio::test]
+async fn an_open_events_socket_does_not_keep_the_server_running() {
+    use futures_util::StreamExt;
+    use tokio_tungstenite::tungstenite::Message;
+    let server = Running::start().await;
+    let origin = server.origin();
+    let mut socket =
+        server.events(Some(&server.cookie), Some(&origin)).await.expect("the socket opens");
+    // What the page sends is not acted on, and does not end the socket.
+    {
+        use futures_util::SinkExt;
+        socket
+            .send(Message::text("{\"jsonrpc\":\"2.0\",\"method\":\"map.updated\"}"))
+            .await
+            .expect("sendable");
+    }
+    assert!(stays_quiet(&mut socket).await);
+
+    // `stop` fails the test if the server takes more than five seconds.
+    server.stop().await;
+    // The page is told the socket is closing, and then it ends.
+    let last = tokio::time::timeout(std::time::Duration::from_secs(5), socket.next())
+        .await
+        .expect("the socket ends when the server stops");
+    assert!(matches!(last, None | Some(Ok(Message::Close(_)) | Err(_))), "{last:?}");
 }

@@ -158,6 +158,10 @@ export type CommentState = 'draft' | 'pending' | 'posted' | 'resolved' | 'orphan
  */
 export type LineKind = 'context' | 'removed' | 'added'
 /**
+ * What changed.
+ */
+export type EventName = 'map.updated' | 'brain.updated' | 'comments.updated'
+/**
  * How a file changed between base and head.
  */
 export type FileStatus = ('added' | 'deleted') | 'modified' | 'renamed' | 'copied'
@@ -705,6 +709,19 @@ export interface DiffLine {
    * file does not end in a newline.
    */
   text: string
+}
+/**
+ * One event, as it is sent: `{"jsonrpc":"2.0","method":"map.updated"}`.
+ *
+ * It has no params yet. A later version may add some, so a reader ignores
+ * members it does not know.
+ */
+export interface Event {
+  /**
+   * Always `2.0`.
+   */
+  jsonrpc: string
+  method: EventName
 }
 /**
  * `rw/example`, version 1: an example of use or behaviour, written by the

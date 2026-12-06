@@ -4,7 +4,18 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { App } from './App.tsx'
-import type { BrainParams, BrainStatus, MapView, SubjectDiff } from './protocol/generated.ts'
+import type {
+  BrainParams,
+  BrainStatus,
+  Comment,
+  CommentCreateParams,
+  CommentResolveParams,
+  CommentTextParams,
+  Comments,
+  MapView,
+  PlacedComment,
+  SubjectDiff,
+} from './protocol/generated.ts'
 import { call } from './rpc.ts'
 import { HUNKS, diff, map, written } from './testing/sample.ts'
 
@@ -60,13 +71,49 @@ function fakeBrain(over: SubjectDiff, accepted: Record<string, number> = {}, unm
   }
 }
 
-/** Shows the app over a diff, what `map.get` answers for it, and a brain. */
-async function show(answer: MapView = written, shownDiff: SubjectDiff = diff, brain = fakeBrain(shownDiff)) {
+/** Comments as the server keeps them: a list that grows, and states that change. */
+function fakeComments(over: SubjectDiff, held: PlacedComment[] = []) {
+  const make = (body: string, anchors: Comment['anchors'], replyTo?: string): Comment => ({
+    id: `c_${(held.length + 1).toString().padStart(16, '0')}`,
+    author: 'Ada',
+    body,
+    anchors,
+    replyTo,
+    state: 'pending',
+    createdAt: `2026-12-05T00:00:0${held.length}.000Z`,
+  })
+  const add = (comment: Comment) => {
+    held.push({ comment, placed: true })
+    return comment
+  }
+  return {
+    list: (): Comments => ({ subject: over.subject, comments: [...held] }),
+    create: (params: CommentCreateParams) => add(make(params.body, [params.anchor])),
+    reply: (params: CommentTextParams) => add(make(params.body, [], params.id)),
+    resolve(params: CommentResolveParams) {
+      const found = held.find((placed) => placed.comment.id === params.id)!
+      found.comment = { ...found.comment, state: params.resolved === false ? 'pending' : 'resolved' }
+      return found.comment
+    },
+  }
+}
+
+/** Shows the app over a diff, what `map.get` answers for it, a brain and comments. */
+async function show(
+  answer: MapView = written,
+  shownDiff: SubjectDiff = diff,
+  brain = fakeBrain(shownDiff),
+  comments = fakeComments(shownDiff),
+) {
   vi.mocked(call).mockImplementation((method: string, params: unknown) => {
     if (method === 'map.get') return Promise.resolve(answer)
     if (method === 'brain.status') return Promise.resolve(brain.status())
     if (method === 'brain.accept') return Promise.resolve(brain.accept(params as BrainParams))
     if (method === 'brain.forget') return Promise.resolve(brain.forget(params as BrainParams))
+    if (method === 'comments.list') return Promise.resolve(comments.list())
+    if (method === 'comments.create') return Promise.resolve(comments.create(params as CommentCreateParams))
+    if (method === 'comments.reply') return Promise.resolve(comments.reply(params as CommentTextParams))
+    if (method === 'comments.resolve') return Promise.resolve(comments.resolve(params as CommentResolveParams))
     return Promise.resolve(shownDiff)
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -376,4 +423,99 @@ test('a subject with no brain is never asked for one', async () => {
   expect(screen.queryByText(/^Accepted at source:/)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Accept' })).toBeNull()
   expect(vi.mocked(call).mock.calls.map(([method]) => method).sort()).toEqual(['map.get', 'subject.hunks'])
+})
+
+// --- Comments ----------------------------------------------------------------
+
+/** The calls that changed a comment, as `method` and its params. */
+const commentCalls = () =>
+  vi
+    .mocked(call)
+    .mock.calls.filter(([method]) => method.startsWith('comments.') && method !== 'comments.list')
+    .map(([method, params]) => [method, params])
+
+test('a comment on a hunk is about its changed lines, and is shown under the file', async () => {
+  window.location.hash = '#/node/retry-call/source'
+  await show()
+  const fetch = await screen.findByRole('list', { name: 'Accept hunks of src/fetch.rs' })
+  fireEvent.click(within(fetch).getByRole('button', { name: 'Comment' }))
+  const box = within(fetch).getByRole('textbox', { name: 'Comment' })
+  // Typing is typing: the letters that move through the map do not move it here.
+  fireEvent.keyDown(box, { key: 'n' })
+  fireEvent.keyDown(box, { key: 'u' })
+  expect(heading()).toBe('Source of 1.1 The call site')
+  fireEvent.change(box, { target: { value: 'Why three?' } })
+  fireEvent.click(within(fetch).getByRole('button', { name: 'Save' }))
+
+  const comments = await screen.findByRole('list', { name: 'Comments on src/fetch.rs' })
+  expect(within(comments).getByRole('listitem').textContent).toContain('Adasrc/fetch.rs:10–11 at headWhy three?')
+  // The anchor is the hunk's added lines as the file has them after the change.
+  expect(commentCalls()).toEqual([
+    [
+      'comments.create',
+      {
+        body: 'Why three?',
+        anchor: {
+          file: 'src/fetch.rs',
+          side: 'head',
+          blobSha: 'new blob of src/fetch.rs',
+          range: [10, 11],
+          quote: 'new call\nnewer call',
+        },
+      },
+    ],
+  ])
+
+  // Answer it, then resolve it.
+  fireEvent.click(within(comments).getByRole('button', { name: 'Reply' }))
+  fireEvent.change(within(comments).getByRole('textbox', { name: 'Reply' }), { target: { value: 'Because of the limit.' } })
+  fireEvent.click(within(comments).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(within(comments).getByRole('listitem').textContent).toContain('Because of the limit.'))
+  fireEvent.click(within(comments).getByRole('button', { name: 'Resolve' }))
+  await waitFor(() => expect(within(comments).getByRole('button', { name: 'Reopen' })).toBeDefined())
+  expect(commentCalls().map(([method]) => method)).toEqual(['comments.create', 'comments.reply', 'comments.resolve'])
+  // The comment is on this file's page only.
+  expect(screen.queryByRole('list', { name: 'Comments on src/retry.rs' })).toBeNull()
+})
+
+test('a comment on a chapter is written and read on that chapter', async () => {
+  window.location.hash = '#/node/retry'
+  await show()
+  const section = await screen.findByRole('region', { name: 'Comments on this chapter' })
+  fireEvent.click(within(section).getByRole('button', { name: 'Comment on this chapter' }))
+  fireEvent.change(within(section).getByRole('textbox'), { target: { value: 'Say what happens on failure.' } })
+  fireEvent.click(within(section).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(section.textContent).toContain('Say what happens on failure.'))
+  expect(commentCalls()).toEqual([
+    ['comments.create', { body: 'Say what happens on failure.', anchor: { node: 'retry' } }],
+  ])
+  // Another chapter does not show it.
+  press('n')
+  expect(screen.getByRole('region', { name: 'Comments on this chapter' }).textContent).not.toContain('failure')
+})
+
+test('comments about an earlier revision are kept, and the overview lists them', async () => {
+  const earlier: PlacedComment = {
+    placed: false,
+    comment: {
+      id: 'c_00000000000000aa',
+      author: 'Ada',
+      body: 'This line <b>was</b> wrong.\nStill is?',
+      anchors: [{ file: 'src/fetch.rs', side: 'head', blobSha: 'an older blob', range: [10, 10], quote: 'older call' }],
+      state: 'pending',
+      createdAt: '2026-12-04T00:00:00.000Z',
+    },
+  }
+  await show(written, diff, fakeBrain(diff), fakeComments(diff, [earlier]))
+  const list = await screen.findByRole('list', { name: 'Comments about an earlier revision' })
+  expect(list.textContent).toContain('written about an earlier revision')
+  // A comment's words are text, with their line break kept.
+  expect(list.querySelector('.comment-body')?.textContent).toBe('This line <b>was</b> wrong.\nStill is?')
+  expect(list.querySelector('b')).toBeNull()
+  expect(screen.getByText(/1 open comment\./).textContent).toContain('rw comments export')
+  // It is not shown as if it were about today's lines.
+  window.history.pushState(null, '', '#/node/retry-call/source')
+  fireEvent(window, new PopStateEvent('popstate'))
+  await waitFor(() => expect(heading()).toBe('Source of 1.1 The call site'))
+  expect(screen.queryByRole('list', { name: 'Comments on src/fetch.rs' })).toBeNull()
 })

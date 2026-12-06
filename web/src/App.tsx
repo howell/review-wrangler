@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { Commenting } from './Comments.tsx'
 import { FileView, type Reviewing } from './FileView.tsx'
 import { MapView } from './MapView.tsx'
 import { shown } from './Prose.tsx'
@@ -7,7 +8,7 @@ import { describeSubject } from './describe.ts'
 import { label, leaves, outline, placeOfEachHunk, sameChange } from './mapModel.ts'
 import { type Level, type Position, deeper, fromHash, next, previous, settle, toHash, toLevel, up } from './navigation.ts'
 import { countLines } from './patch.ts'
-import type { BrainStatus } from './protocol/generated.ts'
+import type { BrainStatus, CommentAnchor } from './protocol/generated.ts'
 import { READ, progressByHunk, scrutinyCalledFor } from './review.ts'
 import { HttpFailure, call } from './rpc.ts'
 
@@ -52,12 +53,33 @@ export function App() {
     // The answer is the whole status afterwards, so the page shows what was stored.
     onSuccess: (status: BrainStatus) => queryClient.setQueryData(['brain.status'], status),
   })
+  // Comments are kept for the same subjects.
+  const commentsQuery = useQuery({
+    queryKey: ['comments.list'],
+    queryFn: ({ signal }) => call('comments.list', {}, signal),
+    enabled: hasBrain,
+  })
+  type CommentChange =
+    | { kind: 'create'; body: string; anchor: CommentAnchor }
+    | { kind: 'reply'; id: string; body: string }
+    | { kind: 'resolve'; id: string; resolved: boolean }
+  const comment = useMutation({
+    mutationFn: (change: CommentChange) =>
+      change.kind === 'create'
+        ? call('comments.create', { body: change.body, anchor: change.anchor })
+        : change.kind === 'reply'
+          ? call('comments.reply', { id: change.id, body: change.body })
+          : call('comments.resolve', { id: change.id, resolved: change.resolved }),
+    // The list is asked for again, so the page shows what was stored.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['comments.list'] }),
+  })
   const { data, error, isPending } = diffQuery
   const isFetching = diffQuery.isFetching || mapQuery.isFetching
   const reload = () => {
     void diffQuery.refetch()
     void mapQuery.refetch()
     if (hasBrain) void brainQuery.refetch()
+    if (hasBrain) void commentsQuery.refetch()
   }
 
   // The map is drawn only over the diff it was written for. The two answers
@@ -94,6 +116,19 @@ export function App() {
       busy: changing,
     }
   }, [statusFits, status, entries, mutate, changing])
+
+  const { mutate: changeComment, isPending: commentChanging } = comment
+  const listed = commentsQuery.data
+  const commenting = useMemo<Commenting | undefined>(() => {
+    if (!listed) return undefined
+    return {
+      comments: listed.comments,
+      create: (body, anchor) => changeComment({ kind: 'create', body, anchor }),
+      reply: (id, body) => changeComment({ kind: 'reply', id, body }),
+      resolve: (id, resolved) => changeComment({ kind: 'resolve', id, resolved }),
+      busy: commentChanging,
+    }
+  }, [listed, changeComment, commentChanging])
 
   // Where the reader is lives in the address bar, so that Back steps out
   // again and a reload stays put.
@@ -208,9 +243,9 @@ export function App() {
                 ))}
               </ul>
             ) : null}
-            {change.error ? (
+            {change.error ?? comment.error ? (
               <p role="alert" className="error">
-                That was not stored: {explain(change.error)}
+                That was not stored: {explain(change.error ?? comment.error)}
               </p>
             ) : null}
             {status && status.unmatched > 0 ? (
@@ -233,6 +268,7 @@ export function App() {
                 position={position}
                 go={go}
                 reviewing={reviewing}
+                commenting={commenting}
               />
             ) : (
               <>
@@ -251,6 +287,7 @@ export function App() {
                     file={file}
                     places={map ? places : undefined}
                     reviewing={reviewing}
+                    commenting={commenting}
                   />
                 ))}
               </>

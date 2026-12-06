@@ -2,6 +2,7 @@
 // reader is (D-19; M1 scope). Level 3 is the source itself, drawn from RW's
 // hunks by the same component the file view uses.
 import { useEffect, useRef } from 'react'
+import { CommentForm, type Commenting, Threads, nodeAnchor } from './Comments.tsx'
 import { FileView, type Reviewing } from './FileView.tsx'
 import { Body, shown } from './Prose.tsx'
 import { describeHunkWithoutLines } from './describe.ts'
@@ -107,6 +108,7 @@ interface PageProps {
   position: Position
   go: (to: Position) => void
   reviewing?: Reviewing
+  commenting?: Commenting
 }
 
 /** How much of some hunks is accepted: `9 of 14 accepted`. Nothing when the subject has no brain. */
@@ -177,7 +179,19 @@ function Card({
   )
 }
 
-function Overview({ diff, entries, entry, go, answer, map, reviewing }: PageProps & { answer: MapAnswer; map: RwMap }) {
+function Overview({
+  diff,
+  entries,
+  entry,
+  go,
+  answer,
+  map,
+  reviewing,
+  commenting,
+}: PageProps & { answer: MapAnswer; map: RwMap }) {
+  // Comments whose lines or chapter are no longer there are kept, and listed here.
+  const adrift = commenting?.comments.filter((placed) => !placed.placed) ?? []
+  const open = commenting?.comments.filter((placed) => placed.comment.replyTo == null && placed.comment.state !== 'resolved') ?? []
   const all = diff.files.reduce((count, file) => count + file.hunks.length, 0)
   const chapters = entries.filter((other) => other.depth === 1 && other.place.kind === 'node')
   const failing = answer.report && !answer.report.valid ? answer.report : undefined
@@ -234,6 +248,24 @@ function Overview({ diff, entries, entry, go, answer, map, reviewing }: PageProp
         </p>
       </section>
 
+      {commenting && commenting.comments.length > 0 ? (
+        <section aria-labelledby="comments-heading">
+          <h3 id="comments-heading">Comments</h3>
+          <p>
+            {plural(open.length, 'open comment')}. <code>rw comments export</code> prints them as markdown for the
+            author&rsquo;s agent.
+          </p>
+          {adrift.length > 0 ? (
+            <>
+              <p className="map-quiet">
+                Written about an earlier revision. The code or the map has changed there since, and they are kept:
+              </p>
+              <Threads commenting={commenting} comments={adrift} label="Comments about an earlier revision" />
+            </>
+          ) : null}
+        </section>
+      ) : null}
+
       {entry.children.length > 0 ? (
         <section aria-labelledby="chapters-heading">
           <h3 id="chapters-heading">Chapters</h3>
@@ -251,7 +283,9 @@ function Overview({ diff, entries, entry, go, answer, map, reviewing }: PageProp
   )
 }
 
-function NodePage({ diff, entries, entry, go, reviewing }: PageProps) {
+function NodePage({ diff, entries, entry, go, reviewing, commenting }: PageProps) {
+  const node = entry.node
+  const about = commenting && node ? commenting.comments.filter((placed) => placed.placed && nodeAnchor(placed) === node.id) : []
   return (
     <>
       {entry.node ? (
@@ -266,6 +300,16 @@ function NodePage({ diff, entries, entry, go, reviewing }: PageProps) {
       )}
       <Totals diff={diff} hunks={entry.hunks} />
       {entry.node ? <Body node={entry.node} /> : null}
+      {commenting && node ? (
+        <section aria-label="Comments on this chapter" className="chapter-comments">
+          <Threads commenting={commenting} comments={about} label={`Comments on ${shown(label(entry))}`} />
+          <CommentForm
+            label="Comment on this chapter"
+            busy={commenting.busy}
+            onSave={(body) => commenting.create(body, { node: node.id })}
+          />
+        </section>
+      ) : null}
       {entry.children.length > 0 ? (
         <section aria-labelledby="sketches-heading">
           <h3 id="sketches-heading">Sketches</h3>
@@ -289,7 +333,7 @@ function NodePage({ diff, entries, entry, go, reviewing }: PageProps) {
 }
 
 /** Level 3: the hunks themselves, under each leaf that holds them, in map order. */
-function Source({ diff, entries, entry, reviewing }: PageProps) {
+function Source({ diff, entries, entry, reviewing, commenting }: PageProps) {
   const parts = leaves(entries, entry.place)
   if (parts.every((part) => part.hunks.length === 0)) return <p className="map-quiet">It covers no hunks.</p>
   return (
@@ -326,7 +370,13 @@ function Source({ diff, entries, entry, reviewing }: PageProps) {
               </p>
             ) : null}
             {filesHolding(diff, part.hunks).map((file) => (
-              <FileView key={file.hunks[0]!.id} file={file} headingLevel={4} reviewing={reviewing} />
+              <FileView
+                key={file.hunks[0]!.id}
+                file={file}
+                headingLevel={4}
+                reviewing={reviewing}
+                commenting={commenting}
+              />
             ))}
           </section>
         )
@@ -344,9 +394,11 @@ export interface MapViewProps {
   go: (to: Position) => void
   /** Present when the subject has a brain. */
   reviewing?: Reviewing
+  /** Present when the subject can be commented on. */
+  commenting?: Commenting
 }
 
-export function MapView({ diff, answer, map, entries, position, go, reviewing }: MapViewProps) {
+export function MapView({ diff, answer, map, entries, position, go, reviewing, commenting }: MapViewProps) {
   const entry = entryAt(entries, position.place) ?? entries[0]!
   const level = levelOf(entries, position)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -362,7 +414,7 @@ export function MapView({ diff, answer, map, entries, position, go, reviewing }:
   }, [key])
 
   const title = entry.depth === 0 ? shown(map.root.title) : shown(label(entry))
-  const props: PageProps = { diff, entries, entry, position, go, reviewing }
+  const props: PageProps = { diff, entries, entry, position, go, reviewing, commenting }
   return (
     <div className="map">
       <nav className="map-levels" aria-label="Zoom level">

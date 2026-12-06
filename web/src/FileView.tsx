@@ -1,5 +1,6 @@
 import { FileDiff as DiffView } from '@pierre/diffs/react'
 import { useMemo, useState } from 'react'
+import { CommentForm, type Commenting, Threads, anchorForHunk, commentsOnFile } from './Comments.tsx'
 import { describeHunkWithoutLines, modeFacts, statusLabel } from './describe.ts'
 import { showHidden } from './display.ts'
 import { displayPath, hasCarriageReturns, hasLines, hiddenCharacters, longestLine, lossyLines } from './patch.ts'
@@ -53,9 +54,11 @@ export interface FileViewProps {
   headingLevel?: 2 | 4
   /** Present when the subject can be reviewed: accepting is done here, at source level. */
   reviewing?: Reviewing
+  /** Present when the subject can be commented on. */
+  commenting?: Commenting
 }
 
-export function FileView({ file, places, headingLevel = 2, reviewing }: FileViewProps) {
+export function FileView({ file, places, headingLevel = 2, reviewing, commenting }: FileViewProps) {
   const Heading = `h${headingLevel}` as const
   const changedLines = file.hunks.reduce((total, hunk) => total + hunk.added + hunk.removed, 0)
   const [open, setOpen] = useState(changedLines <= LARGE_FILE_LINES)
@@ -168,10 +171,21 @@ export function FileView({ file, places, headingLevel = 2, reviewing }: FileView
                     Accept
                   </button>
                 )}
+                {commenting && anchorForHunk(file, hunk) ? (
+                  <CommentForm
+                    label="Comment"
+                    busy={commenting.busy}
+                    onSave={(body) => commenting.create(body, anchorForHunk(file, hunk)!)}
+                  />
+                ) : null}
               </li>
             )
           })}
         </ul>
+      ) : null}
+
+      {commenting ? (
+        <Threads commenting={commenting} comments={commentsOnFile(commenting, file)} label={`Comments on ${path.text}`} />
       ) : null}
 
       {/* Every hunk with no lines is stated in words, with its ID: a pure

@@ -3,6 +3,11 @@
 import type {
   BrainParams,
   BrainStatus,
+  Comment,
+  CommentCreateParams,
+  CommentResolveParams,
+  CommentTextParams,
+  Comments,
   MapParams,
   MapReport,
   MapRevisions,
@@ -24,6 +29,11 @@ export interface Methods {
   'brain.status': { params: SubjectParams; result: BrainStatus }
   'brain.accept': { params: BrainParams; result: BrainStatus }
   'brain.forget': { params: BrainParams; result: BrainStatus }
+  'comments.list': { params: SubjectParams; result: Comments }
+  'comments.create': { params: CommentCreateParams; result: Comment }
+  'comments.update': { params: CommentTextParams; result: Comment }
+  'comments.reply': { params: CommentTextParams; result: Comment }
+  'comments.resolve': { params: CommentResolveParams; result: Comment }
 }
 
 /** The server answered, and the answer was an error. */

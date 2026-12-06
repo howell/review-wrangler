@@ -20,6 +20,13 @@ afterEach(() => {
   vi.mocked(call).mockReset()
 })
 
+/** Answers every method the way the server does for a subject with no map, such as the working tree. */
+function answerWith(shown: SubjectDiff) {
+  vi.mocked(call).mockImplementation((method: string) =>
+    Promise.resolve(method === 'map.get' ? { subject: shown.subject, source: 'none' } : shown),
+  )
+}
+
 function show() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -75,7 +82,7 @@ const diff: SubjectDiff = {
 }
 
 test('shows the subject, the totals and every file', async () => {
-  vi.mocked(call).mockResolvedValue(diff)
+  answerWith(diff)
   show()
 
   expect(screen.getByRole('status').textContent).toBe('Loading the diff…')
@@ -98,7 +105,7 @@ test('shows the subject, the totals and every file', async () => {
 })
 
 test('says so when there are no changes', async () => {
-  vi.mocked(call).mockResolvedValue({ ...diff, files: [] })
+  answerWith({ ...diff, files: [] })
   show()
   expect(await screen.findByText('No changes.')).toBeDefined()
   expect(screen.getByText(/0 files, 0 hunks/)).toBeDefined()

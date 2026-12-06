@@ -22,7 +22,17 @@ function hunk(n: number, text: string): Hunk {
 }
 
 function file(path: string, hunks: Hunk[]): FileDiff {
-  return { status: 'modified', oldPath: path, newPath: path, oldMode: '100644', newMode: '100644', binary: false, hunks }
+  return {
+    status: 'modified',
+    oldPath: path,
+    newPath: path,
+    oldMode: '100644',
+    newMode: '100644',
+    oldBlob: `old blob of ${path}`,
+    newBlob: `new blob of ${path}`,
+    binary: false,
+    hunks,
+  }
 }
 
 export const HUNKS = { fetchCall: id(1), fetchLimit: id(2), retry: id(3), notes: id(4), stray: id(5) }

@@ -498,3 +498,67 @@ kbd {
   color: var(--text);
   font-weight: 600;
 }
+
+/* --- Comments -------------------------------------------------------------- */
+
+.comments {
+  margin: 0;
+  padding: 0.35rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  list-style: none;
+}
+
+.comment {
+  margin: 0.25rem 0;
+  padding: 0.4rem 0.6rem;
+  border-left: 3px solid var(--border);
+  background: var(--surface);
+}
+
+.comment-resolved {
+  color: var(--muted);
+}
+
+.comment p {
+  margin: 0.1rem 0;
+}
+
+.comment-facts,
+.comment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.comment-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-reply {
+  padding-left: 1rem;
+}
+
+.comment-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.comment-form textarea {
+  flex: 1 1 100%;
+  font: inherit;
+}
+
+.chapter-comments {
+  max-width: 46rem;
+  margin: 0.5rem 0;
+}
+
+.chapter-comments .comments {
+  padding: 0;
+  border: 0;
+}

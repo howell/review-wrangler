@@ -990,6 +990,25 @@ text = ['[A-Z]+-[0-9]+']
 
 **Installing.** `rw plugin install` accepts `npm:pkg@version`, `git:host/repo@ref` or a local path. It shows the manifest's permissions and asks before enabling. Installed plugins and their checksums are recorded in a lockfile in the user's config directory.
 
+### The map view
+
+The page shows a subject through its map (D-19). Where the reader is has two parts: a place in the map, which is the overview, a chapter, a sketch or Unmapped, and whether its source is shown. The four zoom levels follow from that.
+
+| Level | Shows |
+| --- | --- |
+| 0 Overview | The map's title, authors and revision, the overview's prose, the claims, the coverage counts, and a card for each chapter and for Unmapped |
+| 1 Chapter | A chapter's prose, citations and snippets, then a card for each of its sketches, or its hunks if it has none |
+| 2 Sketch | A sketch's prose, citations and snippets, and the hunks it covers |
+| 3 Source | The hunks themselves, drawn from RW's hunks by the same renderer as the file view (D-12). For a chapter with sketches, each sketch's hunks under its heading, in map order |
+
+- **Moving.** Deeper goes to the first chapter or sketch, and from a place with hunks of its own to its source. Up goes back out. Next and previous step across places at the same depth; at source level they step through every place that holds hunks, so that stepping reads the whole change in map order. The keys are `d`, `u`, `n` and `p`, with `0` to `3` for the levels. Each move is also a button, and the address bar holds the position, so Back steps out again and a reload stays put.
+- **Files.** `f`, or the Files button, shows every file in the diff's own order, as M0 did, with each hunk labelled by the place the map gives it.
+- **Which view opens.** A map somebody wrote opens as a map. The starting map has every hunk in Unmapped and offers nothing the files do not, so it opens as files, with the map one click away. A subject with no map, such as the working tree, shows files only.
+- **Unmapped** is a place like a chapter. It is listed last, with its count, whenever a map leaves any hunk unmapped.
+- **A map's words are text.** Titles, prose, quotes and snippet text are drawn as text and never as HTML, with the characters a browser would obey or hide shown as they are in a diff (see Showing unusual characters). A `[[cN]]` marker is a button that opens the lines it cites; a marker with no citation stays as written. A snippet's link is a link only when it is an `http` or `https` address.
+- **Snippets** of a kind RW has no view for show their fallback, with the kind, who provided it, and how far to trust it (D-32).
+- **A written map that no longer passes** RW's checks is still shown, with a warning that names the first problems.
+
 ### Showing unusual characters
 
 A terminal obeys control characters and a browser redraws them, so a line or a file name holding one would not read as its bytes do. The CLI's text output and the page therefore never pass these through. Each is shown in a visible form, and the page says how many it replaced in a file:
@@ -1015,6 +1034,8 @@ JSON-RPC 2.0 over HTTP, with server events over a WebSocket. The WebSocket arriv
 - **Every request** must name a loopback host (`127.0.0.1`, `localhost` or `[::1]`, on any port, so SSH port forwarding works), must not carry another origin, and except for `/auth` must carry the session cookie.
 - A request that names a `Sec-Fetch-Site` other than `same-origin` or `none` is refused, except at `/auth`. Params are named, and a param a method does not know is an error.
 - The methods' params and results are defined in `crates/rw-protocol`. `subject.resolve` and `subject.hunks` take an optional `spec` and `base`; without a `spec` they answer for the subject `rw serve` was started with, resolved afresh on each call.
+- The map methods answer from the same code as `rw map`, so the page and the command line cannot disagree about which map is the map of a change. `map.get` and `map.revisions` take the same params as the subject methods. `map.get` says where the map came from: `written` by a person or an agent, RW's `starting` map, or `none` with the reason, as for the working tree, which is not an error. For a written map it also carries what checking the map against the subject finds now. `map.validate` and `map.putDraft` take a `map` as well, as the JSON document it was written as, and return the same report `rw map validate` prints; `map.putDraft` stores a valid map and is logged as `rw map draft` is. A request body is limited to 2 MiB, so a larger map is handed over with `rw map draft`.
+- The page asks for the diff and for the map separately. It lays a map over a diff only when both name the same two trees, so a branch that moved between the two answers shows as files until the next reload.
 
 | Method | Purpose | Milestone |
 | --- | --- | --- |
@@ -1034,7 +1055,6 @@ Events: `map.updated`, `brain.updated`, `comments.updated`, `job.progress`.
 
 ### CLI
 
-- The map methods answer from the same code as `rw map`, so the page and the command line cannot disagree about which map is the map of a change. `map.get` and `map.revisions` take the same params as the subject methods. `map.get` says where the map came from: `written` by a person or an agent, RW's `starting` map, or `none` with the reason, as for the working tree, which is not an error. For a written map it also carries what checking the map against the subject finds now. `map.validate` and `map.putDraft` take a `map` as well, as the JSON document it was written as, and return the same report `rw map validate` prints; `map.putDraft` stores a valid map and is logged as `rw map draft` is. A request body is limited to 2 MiB, so a larger map is handed over with `rw map draft`.
 Subjects, as every command that takes one reads them:
 
 - **No argument** means the working tree against HEAD. Untracked files count unless they are ignored. In a repository with no commits, the base is the empty tree.
@@ -1064,6 +1084,8 @@ Maps need a head that stays put. Every `rw map` command therefore takes a branch
 - **`rw map export`** prints a map as it may leave this machine: the `data` of every snippet marked private is taken out, which leaves its revision ID unchanged.
 - **`rw note "<text>"`** adds a note to the local log (see Dogfooding → Measuring it).
 
+`rw review [subject]` is the command for reviewing. It resolves the subject, says which map it has (the revision and its authors, or that RW will show its starting map, or that the working tree has none), starts the server and opens the browser. `--no-open` prints the link without opening one. `rw serve` only serves.
+
 | Command | Does | Milestone |
 | --- | --- | --- |
 | `rw diff`, `rw hunks` | Print the subject's diff or hunks, with `--json` | M0 |
@@ -1083,8 +1105,6 @@ Maps need a head that stays put. Every `rw map` command therefore takes a branch
 ### Configuration
 
 Settings are TOML, merged in the order D-10 gives: flags, then environment, then `.rw/config.toml`, then the user's `config.toml`, then defaults. When the subject is someone else's change (in M0, a pull request), `.rw/config.toml` is read from the subject's base revision, never from its head or the working tree. Keys RW does not know are ignored and reported by `rw doctor`, so a file written for a newer RW still loads. A file that does not parse is an error.
-`rw review [subject]` is the command for reviewing. It resolves the subject, says which map it has (the revision and its authors, or that RW will show its starting map, or that the working tree has none), starts the server and opens the browser. `--no-open` prints the link without opening one. `rw serve` only serves.
-
 
 **What the repository's file may set.** None of the keys below (D-10). Each decides what is compared, where pull requests come from or how the local server starts, and a branch that is checked out brings its own copy of that file. So what is compared is settled from the user's own settings before the repository's file is read. A key it sets anyway is ignored: the subject carries a note saying so, which every surface shows, and `rw doctor` lists it.
 
@@ -1182,6 +1202,7 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 - No two hunks of one subject share an ID.
 - A file whose mode changes has exactly one hunk that says so, with both modes, after its other hunks. No other file has one.
 - The page shows each line of each hunk once, in order, with the line numbers the JSON gives.
+- Across its leaves and Unmapped, the map view draws every hunk of the change exactly once.
 - The CLI's text output never passes a control character from a file or a file name through to the terminal.
 - No `rw` command that reads a repository changes its index, refs, config or working tree. `rw snapshot` adds one ref under `refs/rw/` and changes nothing else.
 

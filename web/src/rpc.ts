@@ -1,11 +1,24 @@
 // The local protocol: JSON-RPC 2.0 over HTTP (D-08; Specifications → Local protocol).
 // The types come from the Rust definitions in crates/rw-protocol.
-import type { RpcResponse, Subject, SubjectDiff, SubjectParams } from './protocol/generated.ts'
+import type {
+  MapParams,
+  MapReport,
+  MapRevisions,
+  MapView,
+  RpcResponse,
+  Subject,
+  SubjectDiff,
+  SubjectParams,
+} from './protocol/generated.ts'
 
 /** Each method's params and result. */
 export interface Methods {
   'subject.resolve': { params: SubjectParams; result: Subject }
   'subject.hunks': { params: SubjectParams; result: SubjectDiff }
+  'map.get': { params: SubjectParams; result: MapView }
+  'map.revisions': { params: SubjectParams; result: MapRevisions }
+  'map.validate': { params: MapParams; result: MapReport }
+  'map.putDraft': { params: MapParams; result: MapReport }
 }
 
 /** The server answered, and the answer was an error. */
@@ -35,7 +48,7 @@ let nextId = 1
 /** Calls one method on the server this page was loaded from. */
 export async function call<M extends keyof Methods>(
   method: M,
-  params: Methods[M]['params'] = {},
+  params: Methods[M]['params'],
   signal?: AbortSignal,
 ): Promise<Methods[M]['result']> {
   const response = await fetch('/rpc', {

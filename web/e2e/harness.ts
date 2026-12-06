@@ -60,6 +60,26 @@ export async function build(testCase: Pick<CorpusCase, 'fixture' | 'repository'>
   }
 }
 
+/**
+ * Builds the repository the map conformance suite describes
+ * (`spec/conformance/repository.sh`). The change is `spec-base..spec-head`.
+ */
+export async function buildConformance(): Promise<Built> {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), 'rw-e2e-')))
+  const root = join(scratch, 'conformance')
+  await run('bash', [join(REPO, 'spec/conformance/repository.sh'), root])
+  return { directory: root, remove: () => rm(scratch, { recursive: true, force: true }) }
+}
+
+/** Runs `rw` in a repository and returns what it printed. It must succeed. */
+export async function rw(directory: string, args: string[]): Promise<string> {
+  const { stdout } = await run(rwBinary(), ['-C', directory, ...args], {
+    env: cleanEnvironment(directory),
+    maxBuffer: 256 * 1024 * 1024,
+  })
+  return stdout
+}
+
 /** An environment cut off from this machine's own git and rw configuration. */
 function cleanEnvironment(directory: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {}
@@ -87,10 +107,15 @@ export interface Serving {
   stop(): void
 }
 
+/** Starts `rw review` on a repository, without opening a browser, and waits for the link it prints. */
+export function review(directory: string, subject: string[]): Promise<Serving> {
+  return serve(directory, ['--no-open', ...subject], 'review')
+}
+
 /** Starts `rw serve` on a repository and waits for the link it prints. */
-export function serve(directory: string, subject: string[]): Promise<Serving> {
+export function serve(directory: string, subject: string[], command = 'serve'): Promise<Serving> {
   return new Promise((resolveServing, reject) => {
-    const child = spawn(rwBinary(), ['-C', directory, 'serve', ...subject], {
+    const child = spawn(rwBinary(), ['-C', directory, command, ...subject], {
       env: cleanEnvironment(directory),
       stdio: ['ignore', 'pipe', 'pipe'],
     })

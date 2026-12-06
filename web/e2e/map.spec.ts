@@ -1,0 +1,251 @@
+// The map view in a real browser, served by the real `rw`.
+//
+// The map and the change are the ones of the map conformance suite. What the
+// page must draw for each chapter is worked out here from two files RW did
+// not draw: the map as it was written, and `rw diff --json`.
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { type Page, expect, test } from '@playwright/test'
+import {
+  type FileDiff,
+  type SubjectDiff,
+  REPO,
+  buildConformance,
+  drawnFilesWhenComplete,
+  expectedRows,
+  review,
+  rw,
+  rwDiffJson,
+  shownOnPage,
+  watch,
+} from './harness.ts'
+
+const SUBJECT = 'spec-base..spec-head'
+const FULL = join(REPO, 'spec/conformance/maps/full.json')
+
+/** The parts of a map these tests read, written out here and not imported from the app. */
+interface Node {
+  id: string
+  title: string
+  covers: string[]
+  children: Node[]
+}
+interface WrittenMap {
+  root: Node
+  unmapped: string[]
+}
+
+/** A place that holds hunks of its own: its address on the page, its heading, its hunks. */
+interface Leaf {
+  hash: string
+  heading: string
+  hunks: string[]
+}
+
+function leavesOf(map: WrittenMap): Leaf[] {
+  const leaves: Leaf[] = []
+  map.root.children.forEach((chapter, index) => {
+    const number = `${index + 1}`
+    if (chapter.children.length === 0) {
+      leaves.push({ hash: `#/node/${encodeURIComponent(chapter.id)}/source`, heading: `${number} ${chapter.title}`, hunks: chapter.covers })
+    }
+    chapter.children.forEach((sketch, sketchIndex) => {
+      leaves.push({
+        hash: `#/node/${encodeURIComponent(sketch.id)}/source`,
+        heading: `${number}.${sketchIndex + 1} ${sketch.title}`,
+        hunks: sketch.covers,
+      })
+    })
+  })
+  if (map.unmapped.length > 0) leaves.push({ hash: '#/unmapped/source', heading: 'Unmapped', hunks: map.unmapped })
+  return leaves
+}
+
+/** The diff cut down to some hunks, in the diff's own order. */
+function holding(diff: SubjectDiff, hunks: string[]): SubjectDiff {
+  const files: FileDiff[] = diff.files
+    .map((file) => ({ ...file, hunks: file.hunks.filter((hunk) => hunks.includes(hunk.id)) }))
+    .filter((file) => file.hunks.length > 0)
+  return { subject: diff.subject, files }
+}
+
+const pageHeading = (page: Page) => page.locator('#map-page-heading')
+
+test('the map view draws each chapter\'s hunks, every hunk once', async ({ page }) => {
+  const built = await buildConformance()
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])
+  const diff = await rwDiffJson(built.directory, [SUBJECT])
+  const map = JSON.parse(await readFile(FULL, 'utf8')) as WrittenMap
+  const serving = await review(built.directory, [SUBJECT])
+  const log = watch(page)
+  try {
+    await page.goto(serving.link)
+    // A map somebody wrote opens as a map, at its overview.
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+    await expect(page.getByText('Map by example-agent (example-model), Ada')).toBeVisible()
+    await expect(page.getByRole('navigation', { name: 'Map outline' }).getByRole('button')).toHaveText([
+      'Overview',
+      '1 Retry logic',
+      '1.1 The call site',
+      '1.2 The limit',
+      '2 Files moved and removed',
+      '3 Housekeeping',
+      'Unmapped (1)',
+    ])
+    await expect(page.getByText('11 hunks: 10 in 3 chapters, 1 unmapped.')).toBeVisible()
+
+    const seen: string[] = []
+    for (const leaf of leavesOf(map)) {
+      await page.goto(`${serving.origin}/${leaf.hash}`)
+      await expect(pageHeading(page), leaf.hash).toHaveText(`Source of ${leaf.heading}`)
+      const expected = holding(diff, leaf.hunks)
+      const drawn = await drawnFilesWhenComplete(page, expected)
+      expect(drawn.length, `${leaf.heading}: one section per file`).toBe(expected.files.length)
+      for (const [index, file] of expected.files.entries()) {
+        const section = drawn[index]!
+        const name = shownOnPage(file.newPath ?? file.oldPath ?? '')
+        expect(section.path, `${leaf.heading}: file ${index}`).toContain(name)
+        const rows = expectedRows(file)
+        if (rows.length === 0) expect(section.rows, `${name} has no rows`).toBeNull()
+        else expect(section.rows, `${leaf.heading}: rows of ${name}`).toEqual(rows)
+        for (const hunk of file.hunks) expect(section.text, `${name} shows ${hunk.id}`).toContain(hunk.id)
+        // Nothing of the file's other hunks is drawn here.
+        const others = diff.files.flatMap((other) => other.hunks.map((hunk) => hunk.id)).filter((id) => !leaf.hunks.includes(id))
+        for (const id of others) expect(section.text, `${leaf.heading} does not show ${id}`).not.toContain(id)
+      }
+      seen.push(...leaf.hunks)
+    }
+    // Across the leaves and Unmapped, the page drew every hunk of the change exactly once.
+    const all = diff.files.flatMap((file) => file.hunks.map((hunk) => hunk.id))
+    expect([...seen].sort()).toEqual([...all].sort())
+
+    expect(log.problems, 'no errors on the console').toEqual([])
+    const elsewhere = log.requests.filter((url) => !url.startsWith(serving.origin))
+    expect(elsewhere, 'no request leaves the local server').toEqual([])
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
+test('the keyboard, the zoom levels and the Back button move through the map', async ({ page }) => {
+  const built = await buildConformance()
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])
+  const diff = await rwDiffJson(built.directory, [SUBJECT])
+  const serving = await review(built.directory, [SUBJECT])
+  try {
+    await page.goto(serving.link)
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+
+    await page.keyboard.press('d')
+    await expect(pageHeading(page)).toHaveText('1 Retry logic')
+    await expect(pageHeading(page)).toBeFocused()
+    await page.keyboard.press('d')
+    await expect(pageHeading(page)).toHaveText('1.1 The call site')
+    // The prose cites its lines: the marker opens the quote, which is the file's text.
+    await page.getByRole('button', { name: 'Citation 1: src/fetch.txt:1–3 at head' }).click()
+    await expect(page.locator('.quote').first()).toHaveText('fn fetch(url) {\n    let page = retry(3, || get(url))\n    return page')
+    // A snippet RW has no view for shows its fallback, and how far to trust it.
+    const snippet = page.getByRole('complementary', { name: 'Snippet: rw/example' })
+    await expect(snippet).toContainText('Illustrative, not run')
+    await expect(snippet).toContainText('now makes up to three requests')
+
+    await page.keyboard.press('n')
+    await expect(pageHeading(page)).toHaveText('1.2 The limit')
+    await page.getByRole('button', { name: '3 Source' }).click()
+    await expect(pageHeading(page)).toHaveText('Source of 1.2 The limit')
+    await page.keyboard.press('n')
+    await expect(pageHeading(page)).toHaveText('Source of 2 Files moved and removed')
+    await page.goBack()
+    await expect(pageHeading(page)).toHaveText('Source of 1.2 The limit')
+    await page.keyboard.press('u')
+    await page.keyboard.press('u')
+    await page.keyboard.press('u')
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+
+    // The files in their own order are one key away, each hunk labelled with its place.
+    await page.keyboard.press('f')
+    const drawn = await drawnFilesWhenComplete(page, diff)
+    expect(drawn.length).toBe(diff.files.length)
+    await page.locator('section.file', { hasText: 'src/fetch.txt' }).locator('summary').click()
+    await expect(page.locator('section.file', { hasText: 'src/fetch.txt' })).toContainText('in 1.1 The call site')
+    await expect(page.locator('section.file', { hasText: 'src/fetch.txt' })).toContainText('in 1.2 The limit')
+    await page.getByRole('button', { name: 'Map', exact: true }).click()
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+    // A reload stays where the reader was.
+    await page.keyboard.press('d')
+    await page.reload()
+    await expect(pageHeading(page)).toHaveText('1 Retry logic')
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
+test('a change nobody has mapped opens as files, with the starting map a click away', async ({ page }) => {
+  const built = await buildConformance()
+  const diff = await rwDiffJson(built.directory, [SUBJECT])
+  const serving = await review(built.directory, [SUBJECT])
+  try {
+    await page.goto(serving.link)
+    await expect(page.getByRole('note')).toContainText('Nobody has written a map of this change yet')
+    const drawn = await drawnFilesWhenComplete(page, diff)
+    expect(drawn.length).toBe(diff.files.length)
+
+    await page.getByRole('button', { name: 'Map', exact: true }).click()
+    await expect(page.getByRole('navigation', { name: 'Map outline' }).getByRole('button')).toHaveText([
+      'Overview',
+      'Unmapped (11)',
+    ])
+    await expect(page.locator('.map-byline')).toContainText('RW computed this one from the diff')
+    await page.keyboard.press('d')
+    await page.keyboard.press('d')
+    await expect(pageHeading(page)).toHaveText('Source of Unmapped')
+    expect((await drawnFilesWhenComplete(page, diff)).length).toBe(diff.files.length)
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
+test('a map that says hostile things is drawn as text', async ({ page }) => {
+  const built = await buildConformance()
+  const map = JSON.parse(await readFile(FULL, 'utf8'))
+  const escape = String.fromCharCode(0x1b)
+  const override = String.fromCodePoint(0x202e)
+  map.root.title = `Fine${override}<img src=x onerror="document.title='owned'">`
+  map.root.body = [{ prose: `<script>document.title='owned'</script> ${escape}[2J [[c1]]` }]
+  map.root.children[0].title = '</h2><iframe src="https://example.com"></iframe>'
+  map.root.children[0].children[0].body[1].snippet.fallback = {
+    text: '<a href="javascript:alert(1)">click</a>',
+    url: 'javascript:alert(1)',
+  }
+  const file = join(built.directory, '..', 'hostile.json')
+  const { writeFile } = await import('node:fs/promises')
+  await writeFile(file, JSON.stringify(map))
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', file])
+  const serving = await review(built.directory, [SUBJECT])
+  const log = watch(page)
+  page.on('dialog', () => log.problems.push('a dialog opened'))
+  try {
+    await page.goto(serving.link)
+    await expect(pageHeading(page)).toHaveText('Fine<U+202E><img src=x onerror="document.title=\'owned\'">')
+    await expect(page.locator('.prose').first()).toContainText("<script>document.title='owned'</script> ␛[2J")
+    await page.keyboard.press('d')
+    await expect(pageHeading(page)).toHaveText('1 </h2><iframe src="https://example.com"></iframe>')
+    await page.keyboard.press('d')
+    const snippet = page.getByRole('complementary', { name: 'Snippet: rw/example' })
+    await expect(snippet).toContainText('<a href="javascript:alert(1)">click</a>')
+    // An address that is not a web address is not made into a link.
+    expect(await snippet.getByRole('link').count()).toBe(0)
+
+    expect(await page.title(), 'no script from the map ran').not.toBe('owned')
+    expect(await page.locator('main img, main iframe, main script').count()).toBe(0)
+    expect(log.problems, 'no errors, no blocked content, no dialogs').toEqual([])
+    const elsewhere = log.requests.filter((url) => !url.startsWith(serving.origin))
+    expect(elsewhere, 'no request leaves the local server').toEqual([])
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})

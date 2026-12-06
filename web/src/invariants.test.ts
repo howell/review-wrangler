@@ -4,7 +4,9 @@
 import fc from 'fast-check'
 import { expect, test } from 'vitest'
 import { showHidden, splitTerminator } from './display.ts'
-import type { DiffLine, FileDiff } from './protocol/generated.ts'
+import { filesHolding, leaves, outline, parseProse, placeOfEachHunk } from './mapModel.ts'
+import { type Position, deeper, fromHash, next, previous, toHash, up } from './navigation.ts'
+import type { DiffLine, FileDiff, MapNode, RwMap, SubjectDiff } from './protocol/generated.ts'
 import { toRendererDiff } from './renderer.ts'
 
 /**
@@ -124,5 +126,156 @@ test('no content can make the renderer see other lines than RW gave it', () => {
       expect(rendered!.additionLines.map(strip)).toEqual(hunkLines.filter((line) => line.kind !== 'removed').map(drawn))
     }),
     { numRuns: 500 },
+  )
+})
+
+// --- Maps --------------------------------------------------------------------
+
+/** A change of some files, and a map that places its hunks in any shape the format allows. */
+const mappedChange = fc
+  .record({
+    // How many hunks each file has.
+    files: fc.array(fc.integer({ min: 1, max: 4 }), { minLength: 1, maxLength: 5 }),
+    // For each hunk in turn, where it goes: unmapped, or a chapter and perhaps a sketch of it.
+    placing: fc.array(fc.record({ chapter: fc.integer({ min: -1, max: 3 }), sketch: fc.integer({ min: -1, max: 2 }) }), {
+      minLength: 20,
+      maxLength: 20,
+    }),
+    ids: fc.array(fc.string({ maxLength: 12 }), { minLength: 16, maxLength: 16 }),
+  })
+  .map(({ files, placing, ids }) => {
+    let count = 0
+    const hunkId = () => `h1_${(count++).toString(16).padStart(32, '0')}`
+    const diff: SubjectDiff = {
+      hunkFormat: 'h1',
+      subject: { kind: 'branch', base: { id: 'b', kind: 'commit', tree: 'bt' }, head: { id: 'h', kind: 'commit', tree: 'ht' } },
+      files: files.map((hunks, index) => ({
+        status: 'modified' as const,
+        oldPath: `f${index}`,
+        newPath: `f${index}`,
+        binary: false,
+        hunks: Array.from({ length: hunks }, () => ({
+          id: hunkId(),
+          oldStart: 1,
+          oldLines: 0,
+          newStart: 1,
+          newLines: 1,
+          removed: 0,
+          added: 1,
+          lines: [{ kind: 'added' as const, newLine: 1, text: 'x\n' }],
+        })),
+      })),
+    }
+    // Node IDs may be any text, awkward ones included, as long as they differ.
+    const nodeId = (index: number) => `${ids[index] ?? ''}#${index}`
+    const node = (index: number, level: 1 | 2): MapNode => ({
+      id: nodeId(index), level, kind: 'chapter', title: `node ${index}`, body: [], cites: [], covers: [], children: [],
+    })
+    const chapters = [0, 1, 2, 3].map((chapter) => {
+      const made = node(chapter, 1)
+      // Chapters 0 and 1 have sketches; 2 and 3 are leaves.
+      if (chapter < 2) made.children = [0, 1, 2].map((sketch) => node(4 + chapter * 3 + sketch, 2))
+      return made
+    })
+    const unmapped: string[] = []
+    diff.files.flatMap((file) => file.hunks).forEach((hunk, index) => {
+      const { chapter, sketch } = placing[index % placing.length]!
+      const into = chapter < 0 ? undefined : chapters[chapter]!
+      if (!into) unmapped.push(hunk.id)
+      else if (into.children.length === 0) into.covers.push(hunk.id)
+      else into.children[Math.max(sketch, 0)]!.covers.push(hunk.id)
+    })
+    const map: RwMap = {
+      format: 'rw-map/0',
+      hunkFormat: 'h1',
+      subject: { baseTree: 'bt', headTree: 'ht', base: 'b', head: 'h' },
+      provenance: { authors: [{ kind: 'person', name: 'Ada' }], rwVersion: '0', createdAt: 't' },
+      root: { id: 'root#', level: 0, kind: 'summary', title: 'root', body: [], cites: [], covers: [], children: chapters },
+      unmapped,
+      claims: [],
+    }
+    return { diff, map }
+  })
+
+test('across its leaves and Unmapped, a map view holds every hunk of the change exactly once', () => {
+  fc.assert(
+    fc.property(mappedChange, ({ diff, map }) => {
+      const entries = outline(map)
+      const all = diff.files.flatMap((file) => file.hunks.map((hunk) => hunk.id))
+      const shown = leaves(entries).flatMap((leaf) =>
+        filesHolding(diff, leaf.hunks).flatMap((file) => file.hunks.map((hunk) => hunk.id)),
+      )
+      expect([...shown].sort()).toEqual([...all].sort())
+      // The overview's own count is the same set, and every hunk has one place.
+      expect([...entries[0]!.hunks].sort()).toEqual([...all].sort())
+      expect(placeOfEachHunk(entries).size).toBe(all.length)
+    }),
+  )
+})
+
+test('stepping through the source reads every leaf once, in map order, and back again', () => {
+  fc.assert(
+    fc.property(mappedChange, ({ map }) => {
+      const entries = outline(map)
+      const order = leaves(entries)
+      if (order.length === 0) return
+      let position: Position = { place: order[0]!.place, source: true }
+      const forward = [position]
+      for (;;) {
+        const to = next(entries, position)
+        if (to === position) break
+        forward.push(to)
+        position = to
+      }
+      expect(forward.map((at) => at.place)).toEqual(order.map((leaf) => leaf.place))
+      const backward = [position]
+      for (;;) {
+        const to = previous(entries, position)
+        if (to === position) break
+        backward.push(to)
+        position = to
+      }
+      expect(backward.map((at) => at.place)).toEqual([...order].reverse().map((leaf) => leaf.place))
+    }),
+  )
+})
+
+test('from any place: deeper then up comes back, and the address bar round-trips', () => {
+  fc.assert(
+    fc.property(mappedChange, fc.boolean(), fc.nat(), ({ map }, source, pick) => {
+      const entries = outline(map)
+      const entry = entries[pick % entries.length]!
+      const position: Position = { place: entry.place, source }
+      expect(fromHash(toHash(position))).toEqual(position)
+      const inward = deeper(entries, position)
+      if (inward !== position) expect(up(entries, inward).place).toEqual(position.place)
+      // A move never leaves the map.
+      for (const move of [deeper, up, next, previous]) {
+        const to = move(entries, position)
+        expect(entries.some((other) => JSON.stringify(other.place) === JSON.stringify(to.place))).toBe(true)
+      }
+    }),
+  )
+})
+
+test('prose loses no text: its segments put back together are what was written', () => {
+  const piece = fc.oneof(
+    fc.string({ maxLength: 12 }),
+    fc.constantFrom('`code`', '[[c1]]', '[[c12]]', '[[c]]', '`', '[[', ']]', '<b>', '\n', ' '),
+  )
+  fc.assert(
+    fc.property(fc.array(piece, { maxLength: 12 }), (pieces) => {
+      // One paragraph: no blank line inside it.
+      const written = pieces.join('').replace(/\n[ \t]*\n/g, '\n')
+      const back = parseProse(written)
+        .flat()
+        .map((segment) =>
+          segment.kind === 'text' ? segment.text : segment.kind === 'code' ? `\`${segment.text}\`` : `[[c${segment.number}]]`,
+        )
+        .join('')
+      if (written.trim() === '') expect(back).toBe('')
+      // A marker's number is read as a number, so `[[c007]]` comes back as `[[c7]]`.
+      else expect(back).toBe(written.replace(/\[\[c0*(\d+)\]\]/g, (_, digits: string) => `[[c${Number(digits)}]]`))
+    }),
   )
 })

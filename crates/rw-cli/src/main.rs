@@ -11,6 +11,7 @@ mod map;
 mod note;
 mod render;
 mod serve;
+mod snapshot;
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -48,6 +49,7 @@ fn run(cli: &Cli) -> Result<ExitCode> {
                 return Ok(ExitCode::FAILURE);
             }
         }
+        Command::Snapshot(args) => snapshot::run(directory, args)?,
         Command::Map(args) => {
             if !map::run(directory, &args.command)? {
                 return Ok(ExitCode::FAILURE);

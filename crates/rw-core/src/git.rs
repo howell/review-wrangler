@@ -319,6 +319,55 @@ impl Git {
         Ok(Snapshot { tree: text_of(&tree.stdout), notes })
     }
 
+    /// Records a tree as a commit, and returns the commit's ID. The commit is
+    /// RW's own: it carries RW's name, not the user's, so that it never
+    /// depends on their git identity being set and is never signed with
+    /// their key. Nothing points at it until a ref is made.
+    pub fn commit_tree(&self, tree: &str, parent: Option<&str>, message: &str) -> Result<String> {
+        let mut command = self.command();
+        command
+            .args(["-c", "commit.gpgsign=false", "commit-tree", tree, "-m", message])
+            .env("GIT_AUTHOR_NAME", "Review Wrangler")
+            .env("GIT_AUTHOR_EMAIL", "rw@review-wrangler.invalid")
+            .env("GIT_COMMITTER_NAME", "Review Wrangler")
+            .env("GIT_COMMITTER_EMAIL", "rw@review-wrangler.invalid");
+        if let Some(parent) = parent {
+            command.args(["-p", parent]);
+        }
+        let output = command.output().map_err(Error::GitNotFound)?;
+        let output = check("commit-tree", output)?;
+        Ok(text_of(&output.stdout))
+    }
+
+    /// Makes a ref that does not exist yet. Returns false when it does.
+    pub fn create_ref(&self, name: &str, commit: &str) -> Result<bool> {
+        // An empty old value means: only if there is no such ref.
+        Ok(self.probe(["update-ref", "--no-deref", name, commit, ""])?.is_some())
+    }
+
+    /// The refs under a prefix such as `refs/rw/snapshots/`, with the object
+    /// each points at.
+    pub fn refs_under(&self, prefix: &str) -> Result<Vec<(String, String)>> {
+        let output = self.run(["for-each-ref", "--format=%(refname) %(objectname)", prefix])?;
+        Ok(String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .filter_map(|line| line.split_once(' '))
+            .map(|(name, id)| (name.to_owned(), id.to_owned()))
+            .collect())
+    }
+
+    /// A commit's parents, first parent first.
+    pub fn parents_of(&self, commit: &str) -> Result<Vec<String>> {
+        let output = self.run(["rev-list", "--parents", "-n", "1", "--end-of-options", commit])?;
+        Ok(text_of(&output.stdout).split(' ').skip(1).map(str::to_owned).collect())
+    }
+
+    /// A commit's message, as text.
+    pub fn message_of(&self, commit: &str) -> Result<String> {
+        let output = self.run(["show", "-s", "--format=%B", "--end-of-options", commit])?;
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    }
+
     /// Fetches a pull request's head into `refs/rw/pr/<number>/head`, and with
     /// it the branch it is compared against into `refs/rw/pr/<number>/target`.
     ///

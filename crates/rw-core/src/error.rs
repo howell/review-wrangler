@@ -47,9 +47,14 @@ pub enum Error {
     AmbiguousNumber { number: String, kind: &'static str },
 
     #[error(
-        "the working tree has no map: a map needs a head that stays put. Commit the work, then name the branch or a revision such as HEAD"
+        "the working tree has no map: a map needs a head that stays put. Record it with `rw snapshot` and name the snapshot, or commit the work and name the branch or a revision such as HEAD"
     )]
     WorkTreeHasNoMap,
+
+    #[error(
+        "there is no snapshot {number}. `rw snapshot` records the working tree and prints its name"
+    )]
+    NoSuchSnapshot { number: u64 },
 
     #[error("invalid configuration in {origin}: {message}")]
     Config { origin: String, message: String },

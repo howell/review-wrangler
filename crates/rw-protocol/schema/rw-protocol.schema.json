@@ -1416,6 +1416,15 @@
             "integer",
             "null"
           ]
+        },
+        "snapshot": {
+          "description": "The snapshot's number, when the subject is one.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [
@@ -1479,7 +1488,8 @@
         "worktree",
         "branch",
         "range",
-        "pr"
+        "pr",
+        "snapshot"
       ],
       "type": "string"
     },
@@ -1574,6 +1584,26 @@
             },
             "number": {
               "description": "The pull request number.",
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "number"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A snapshot `rw snapshot` recorded: the working tree as it was then,\nagainst the HEAD it was taken from.",
+          "properties": {
+            "kind": {
+              "const": "snapshot",
+              "type": "string"
+            },
+            "number": {
+              "description": "The snapshot's number, as `rw snapshot` printed it.",
               "format": "uint64",
               "minimum": 0,
               "type": "integer"

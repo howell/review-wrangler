@@ -82,5 +82,15 @@ pub fn describe(subject: &Subject) -> String {
             short(&head.id),
             short(&base.id)
         ),
+        SubjectKind::Snapshot => match base.kind {
+            RevisionKind::Commit => format!(
+                "{head_name} ({}) against the HEAD it was taken from ({})",
+                short(&head.id),
+                short(&base.id)
+            ),
+            RevisionKind::Tree => {
+                format!("{head_name} ({}), taken before the first commit", short(&head.id))
+            }
+        },
     }
 }

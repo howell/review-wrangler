@@ -26,6 +26,8 @@ pub enum Command {
     Serve(ServeArgs),
     /// Check the setup rw depends on, and optionally write a diagnostic bundle
     Doctor(DoctorArgs),
+    /// Record the working tree so that it can be reviewed before it is committed
+    Snapshot(SnapshotArgs),
     /// Write, check, store and read maps
     Map(MapArgs),
     /// Write a note to RW's local log, such as something that got in your way
@@ -37,7 +39,8 @@ pub enum Command {
 pub struct SubjectArgs {
     /// What to review. Nothing: the working tree against HEAD, untracked
     /// files included. `main..feature`: a range. A branch name: that branch
-    /// against its merge base with the default branch. A number: a pull request.
+    /// against its merge base with the default branch. A number: a pull
+    /// request. `snapshot:3`: a snapshot, as `rw snapshot` printed it.
     #[arg(value_name = "SUBJECT")]
     pub subject: Option<String>,
 
@@ -106,6 +109,13 @@ pub struct DoctorArgs {
     /// It holds paths and versions, never file contents. Nothing is sent anywhere.
     #[arg(long, value_name = "FILE")]
     pub bundle: Option<PathBuf>,
+}
+
+#[derive(Debug, Args)]
+pub struct SnapshotArgs {
+    /// Print what was recorded as JSON
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Debug, Args)]

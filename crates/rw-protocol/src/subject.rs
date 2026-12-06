@@ -28,6 +28,12 @@ pub enum SubjectSpec {
         /// The pull request number.
         number: u64,
     },
+    /// A snapshot `rw snapshot` recorded: the working tree as it was then,
+    /// against the HEAD it was taken from.
+    Snapshot {
+        /// The snapshot's number, as `rw snapshot` printed it.
+        number: u64,
+    },
 }
 
 /// Which form of subject this is.
@@ -38,6 +44,7 @@ pub enum SubjectKind {
     Branch,
     Range,
     Pr,
+    Snapshot,
 }
 
 /// A subject resolved to the two revisions it compares.
@@ -53,6 +60,9 @@ pub struct Subject {
     /// The pull request number, when the subject is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pr: Option<u64>,
+    /// The snapshot's number, when the subject is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<u64>,
     /// Anything a reviewer should know about how RW arrived at this subject,
     /// in words: something it had to leave out, such as a directory in the
     /// working tree that git cannot record, or a setting it ignored. Every

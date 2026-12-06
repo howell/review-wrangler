@@ -33,10 +33,11 @@ const LEFT_OUT: { rule: string; element: RegExp; why: string }[] = [
     // The element that holds a diff's lines, inside the renderer's shadow root.
     element: /^section.* > diffs-container >> code\[data-code=""\]\S*$/,
     why:
-      'A file with a line too long for the window scrolls sideways inside the renderer, in an element RW cannot ' +
-      'reach to give a tabindex: the renderer offers no option for it. axe asks for the tabindex because Safari ' +
-      'needs one. Firefox and Chrome put a scrolling region with nothing to focus inside it in the tab order ' +
-      'themselves, and the arrow keys then scroll it. The fact line of such a file says to scroll right.',
+      'A file with a line over 5,000 characters is not wrapped, and scrolls sideways inside the renderer, in an ' +
+      'element RW cannot reach to give a tabindex: the renderer offers no option for it. axe asks for the ' +
+      'tabindex because Safari needs one. Firefox and Chrome put a scrolling region with nothing to focus inside ' +
+      'it in the tab order themselves, and the arrow keys then scroll it. The fact line of such a file says to ' +
+      'scroll right. Every other file wraps its long lines and has no such region.',
   },
 ]
 

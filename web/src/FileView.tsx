@@ -39,7 +39,18 @@ const rendererOptions = {
   tokenizeMaxLineLength: 0,
 } as const
 
-/** A line longer than this is worth telling the reader about: most of it is off the screen. */
+/**
+ * A line too long for the window wraps onto further rows, so a paragraph of
+ * a markdown file is read where it stands and nothing sits off to the right
+ * unseen. That is every file but one with a line so long that it is drawn
+ * without highlighting (see renderer.ts): wrapped, a minified file's one
+ * line would be thousands of rows. Such a file scrolls sideways, and its
+ * fact line says so.
+ */
+const wrapping = { ...rendererOptions, overflow: 'wrap' } as const
+const scrollingSideways = { ...rendererOptions, overflow: 'scroll' } as const
+
+/** A line longer than this is worth telling the reader about: it is many rows, or most of it is off the screen. */
 const LONG_LINE = 1000
 
 /** A hunk's place in the file, in words. */
@@ -172,6 +183,7 @@ export function FileView({ file, places, headingLevel = 2, reviewing, commenting
   const hidden = drawable ? hiddenCharacters(file) : 0
   const lossy = drawable ? lossyLines(file) : 0
   const longest = drawable ? longestLine(file) : 0
+  const sideways = drawable && drawnWithoutHighlighting(file)
 
   // What goes between the lines: each hunk's row, then each thread. The
   // hunks come first and in the file's order, so that a new comment adds to
@@ -269,8 +281,8 @@ export function FileView({ file, places, headingLevel = 2, reviewing, commenting
           ) : null}
           {longest > LONG_LINE ? (
             <span className="fact-notable">
-              longest line: {longest.toLocaleString('en-US')} characters, so scroll right to read it
-              {drawnWithoutHighlighting(file) ? '; shown without highlighting' : ''}
+              longest line: {longest.toLocaleString('en-US')} characters
+              {sideways ? ', so scroll right to read it; shown without highlighting' : ''}
             </span>
           ) : null}
         </p>
@@ -321,7 +333,7 @@ export function FileView({ file, places, headingLevel = 2, reviewing, commenting
       ) : rendererDiff ? (
         <DiffView<Mark>
           fileDiff={rendererDiff}
-          options={rendererOptions}
+          options={sideways ? scrollingSideways : wrapping}
           lineAnnotations={marks}
           renderAnnotation={(mark) => {
             const about = mark.metadata

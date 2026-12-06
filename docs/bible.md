@@ -1080,7 +1080,7 @@ A terminal obeys control characters and a browser redraws them, so a line or a f
 
 A line's own terminator, LF or CRLF, is not shown this way; the page says when a file has CRLF endings. U+200C and U+200D are left alone, because several scripts and most emoji sequences need them. In the CLI's text a byte that is not UTF-8 is written as `<FF>`, and a file name holding any of these is quoted as git quotes one, with the bytes as octal escapes. JSON carries text as it is: `lossy` marks a line, and `pathLossy` a file, whose bytes are not valid UTF-8 and so are not exact.
 
-The page also states what a diff of lines cannot show: a change of mode, a file that is executable, a symbolic link or a submodule and its commits, and the length of any line over 1,000 characters. Lines are never cut. A subject's `notes` say what RW had to leave out, such as a directory in the working tree that git cannot record, and every surface shows them.
+The page also states what a diff of lines cannot show: a change of mode, a file that is executable, a symbolic link or a submodule and its commits, and the length of any line over 1,000 characters. Lines are never cut. On the page a line too long for the window wraps onto further rows, so that a paragraph is read where it stands and nothing is off to the right unseen. The one exception is a file with a line over 5,000 characters, which is drawn without highlighting: wrapped, a minified file's single line would be thousands of rows, so such a file scrolls sideways, and the page says to scroll right. A subject's `notes` say what RW had to leave out, such as a directory in the working tree that git cannot record, and every surface shows them.
 
 ### Local protocol
 

@@ -857,7 +857,7 @@ canonical = the map as a JSON document, in the canonical form of RFC 8785, in UT
 ```
 
 - **The document as written.** The ID is computed from the JSON document, not from RW's reading of it. A member RW does not know, or one given as `null`, is part of the map and of its ID. RW stores a revision as the bytes it was handed.
-- **Canonical form.** Object members are ordered by name, comparing UTF-16 code units. There is no spacing. Strings and numbers are written as ECMAScript's `JSON.stringify` writes them, so `1.0` and `1` are the same number, and every number is read as a double.
+- **Canonical form.** Object members are ordered by name, comparing UTF-16 code units. There is no spacing. Strings and numbers are written as ECMAScript's `JSON.stringify` writes them, so `1.0` and `1` are the same number. Every number is read as ECMAScript reads it: as the double nearest to what is written. RFC 8785's sample `333333333.33333329` is the double `333333333.3333333`; a reader that settles for a double one step off gives the map another ID. The conformance case `number-that-needs-care` holds that number, and the tests run it through the `rw` that is built as it is shipped.
 - **Where snippets are.** A snippet is the value of a `snippet` member in the `body` of the root or of any node under it through `children`. Nothing else is left out of the hash.
 - **Changing any of this** needs a new prefix, as a change to hunk identity needs a new hunk format.
 
@@ -1322,7 +1322,7 @@ An input that breaks a promise is kept by the run that found it. The fix starts 
 - The starting map of any change is valid once an editor is named.
 - A map that leaves a hunk out, or places one twice, is never valid.
 - A citation `rw map cite` prints always resolves, and stops resolving when its quote, its blob or its file is changed.
-- A map's revision ID does not depend on how the map is laid out as text, and a second implementation computes the same one.
+- A map's revision ID does not depend on how the map is laid out as text, and a second implementation computes the same one from the same text, whichever way RW was built.
 - Comparing a map with itself reports no change.
 
 ### Continuous integration

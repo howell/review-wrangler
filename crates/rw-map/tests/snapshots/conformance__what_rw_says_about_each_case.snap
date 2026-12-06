@@ -149,6 +149,9 @@ rule 1 (format), at /root/cites/0/range/0
 rule 1 (format), at the map as a whole
   found a list where the format expects an object
 
+## number-that-needs-care
+valid
+
 ## map-of-another-change
 rule 2 (other-change), at /subject
   this map is for another change. It names base tree e12552ddeace602bc2605229165b03f6bf23705d and head tree e12552ddeace602bc2605229165b03f6bf23705d; the subject RW resolved has base tree e12552ddeace602bc2605229165b03f6bf23705d and head tree b280d4963a52841d8b8bf90fcd8cf5590a1c0790

@@ -13,6 +13,7 @@ publish = false
 
 [workspace.dependencies]
 rw-core = { path = "crates/rw-core" }
+rw-map = { path = "crates/rw-map" }
 rw-protocol = { path = "crates/rw-protocol" }
 rw-server = { path = "crates/rw-server" }
 

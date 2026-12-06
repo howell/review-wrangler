@@ -11,6 +11,10 @@ pub enum Error {
 
     #[error("cannot write JSON: {0}")]
     Json(serde_json::Error),
+
+    /// Something the user asked for that cannot be done, in words.
+    #[error("{0}")]
+    Message(String),
 }
 
 impl From<serde_json::Error> for Error {

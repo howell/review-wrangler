@@ -1030,6 +1030,8 @@ Subjects, as every command that takes one reads them:
 - **`--base <rev>`** compares a branch or PR against another branch instead of the default one. The base is the merge base with it.
 - **A snapshot** (from M1), named as `rw snapshot` printed it: the working tree as it was then, against the HEAD it was taken from.
 
+Maps need a head that stays put. `rw map init`, `validate`, `draft` and `cite` therefore take a branch, a range, a pull request or a snapshot, and given the working tree they stop and say so. `rw map validate` and `rw map draft` read the map named by `--from <file>`, or standard input for `-`. `rw map cite` takes the lines to cite as its arguments, as `<file>:<line>` or `<file>:<first>-<last>`, so it takes its subject as `--subject <subject>`, and `--side base` reads the file as it was before the change. It prints one anchor to a line, as JSON.
+
 | Command | Does | Milestone |
 | --- | --- | --- |
 | `rw diff`, `rw hunks` | Print the subject's diff or hunks, with `--json` | M0 |
@@ -1142,9 +1144,9 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 
 - Applying a file's hunks to its old content gives its new content, byte for byte.
 - Every hunk ID recomputes from the encoding in Specifications, in a second implementation.
+- No two hunks of one subject share an ID.
 - A file whose mode changes has exactly one hunk that says so, with both modes, after its other hunks. No other file has one.
 - The page shows each line of each hunk once, in order, with the line numbers the JSON gives.
-- No two hunks of one subject share an ID.
 - The CLI's text output never passes a control character from a file or a file name through to the terminal.
 - No `rw` command that reads a repository changes its index, refs, config or working tree.
 
@@ -1158,12 +1160,12 @@ RW is written quickly, mostly by coding agents, and a test written by the author
 - Nothing but forget removes an acceptance.
 - Every accepted line is either matched to a line of the new revision or reported as withdrawn, and never both.
 - A map written for other trees than the subject's is never shown as that subject's map.
-- Comparing a map with itself reports no change.
-
 - The starting map of any change is valid once an editor is named.
 - A map that leaves a hunk out, or places one twice, is never valid.
 - A citation `rw map cite` prints always resolves, and stops resolving when its quote, its blob or its file is changed.
 - A map's revision ID does not depend on how the map is laid out as text, and a second implementation computes the same one.
+- Comparing a map with itself reports no change.
+
 ### Continuous integration
 
 **Required checks:** rustfmt, clippy with warnings denied, nextest (with the quick subset of real pull requests), golden diffs (also under the oldest supported git), Vitest, Playwright against the built binary, the DCO sign-off, and a check that the generated schema and TypeScript types are up to date. The web app is built before the Rust tests run, so the server's tests see the real page. From M1 the mutation report is posted on each PR and is not required. From M3, CI also runs `rw map validate` on the PR's draft map, so every RW PR must carry a valid map. That turns dogfooding into a merge requirement.

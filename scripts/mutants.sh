@@ -37,7 +37,10 @@ if [ -n "$(git status --porcelain)" ]; then
   exit 1
 fi
 
+# What an earlier run left is cleared first. cargo-mutants writes nothing
+# when it finds nothing to alter, and the report must be of this run.
 out="$root/mutants.out"
+rm -rf "$out"
 report() {
   node "$root/scripts/mutants-report.mjs" "$out" "$@" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
 }
@@ -48,7 +51,6 @@ diff="$(mktemp)"
 trap 'rm -f "$diff"' EXIT
 git diff "$base...HEAD" -- '*.rs' > "$diff"
 if [ ! -s "$diff" ]; then
-  rm -rf "$out"
   report --no-rust
   exit 0
 fi

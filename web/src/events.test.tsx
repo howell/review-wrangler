@@ -11,7 +11,7 @@ import { diff, written } from './testing/sample.ts'
 import { FakeSocket } from './testing/socket.ts'
 
 vi.mock('./rpc.ts', async (original) => ({ ...(await original<typeof import('./rpc.ts')>()), call: vi.fn() }))
-vi.mock('@pierre/diffs/react', () => ({ FileDiff: () => <pre data-testid="diff" /> }))
+vi.mock('@pierre/diffs/react', () => import('./testing/renderer.tsx'))
 
 afterEach(() => {
   cleanup()

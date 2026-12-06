@@ -357,18 +357,22 @@ test('while a long page scrolls, the header, the outline and the name of the fil
         const row = nav.querySelector('[aria-current="true"]')!.getBoundingClientRect()
         return { scrolls: nav.scrollHeight > nav.clientHeight, above: box.top - row.top, below: row.bottom - box.bottom }
       })
+    // Once what is accepted has arrived, each row of the outline is a line taller than it was first drawn.
+    await expect(outline).toContainText('0 of 2 accepted')
     expect((await within()).scrolls, 'the outline is taller than its box').toBe(true)
+    await expect.poll(async () => (await within()).below, 'the current place is not below the outline’s box').toBeLessThanOrEqual(0)
     expect((await within()).above, 'the current place is not above the outline’s box').toBeLessThanOrEqual(0)
-    expect((await within()).below, 'the current place is not below the outline’s box').toBeLessThanOrEqual(0)
 
     // A place whose source is several files. Scroll until the second file's first lines have passed the header.
     await page.goto(`${serving.origin}/#/node/housekeeping/source`)
     await expect(pageHeading(page)).toHaveText('Source of 3 Housekeeping')
     const second = page.locator('section.file').nth(1)
     await second.locator('[data-line]').first().waitFor()
+    // The header is as tall as it will be once it has the progress in it.
+    await expect(page.getByText(/^Accepted at source:/)).toBeVisible()
     await second.evaluate((section) => window.scrollTo(0, section.getBoundingClientRect().top + window.scrollY - 20))
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200)
-    const seen = await page.evaluate(() => {
+    const look = () => page.evaluate(() => {
       const box = (element: Element) => element.getBoundingClientRect()
       const header = box(document.querySelector('header.page-header')!)
       const outline = box(document.querySelector('nav.map-outline')!)
@@ -384,6 +388,9 @@ test('while a long page scrolls, the header, the outline and the name of the fil
         name: file.querySelector('.file-path')!.textContent,
       }
     })
+    // The page learns the header's height when it changes, a frame after it does.
+    await expect.poll(async () => Math.abs((await look()).nameTop - (await look()).headerBottom)).toBeLessThanOrEqual(1)
+    const seen = await look()
     expect(seen.headerTop, 'the header is at the top of the window').toBe(0)
     expect(seen.fileTop, 'the file has scrolled under the header').toBeLessThan(seen.headerBottom)
     expect(Math.abs(seen.nameTop - seen.headerBottom), `the name of ${seen.name} is right beneath the header`).toBeLessThanOrEqual(1)
@@ -396,6 +403,68 @@ test('while a long page scrolls, the header, the outline and the name of the fil
     await expect(pageHeading(page)).toBeFocused()
     expect(await page.evaluate(() => window.scrollY), 'the page is at its top').toBe(0)
     await expect(page.getByRole('navigation', { name: 'Breadcrumbs' })).toBeInViewport()
+  } finally {
+    serving.stop()
+    await built.remove()
+  }
+})
+
+test('a hunk is accepted and commented on beneath its last line, and a comment is read beneath the line it is about', async ({ page }) => {
+  const built = await buildConformance()
+  await rw(built.directory, ['map', 'draft', SUBJECT, '--from', FULL])
+  // A comment about the one changed line of the hunk, and one about a line that was there before the change.
+  await rw(built.directory, ['comments', 'add', SUBJECT, '--at', 'src/fetch.txt:2', '--body', 'About the new line 2.'])
+  await rw(built.directory, ['comments', 'add', SUBJECT, '--at', 'src/fetch.txt:4', '--side', 'base', '--body', 'About the old line 4.'])
+  const serving = await review(built.directory, [SUBJECT])
+  try {
+    await page.goto(serving.link)
+    await expect(pageHeading(page)).toHaveText('Retry failed fetches')
+    // The source of "1.1 The call site": lines 1 to 5 of fetch.txt, of which line 2 changed.
+    await page.goto(`${serving.origin}/#/node/retry-call/source`)
+    const file = page.locator('section.file', { hasText: 'src/fetch.txt' })
+    const row = file.getByRole('group', { name: /^Hunk of src\/fetch\.txt, / })
+    await expect(row.getByRole('button', { name: 'Accept' })).toBeVisible()
+    await expect(row.getByRole('button', { name: 'Comment' })).toBeVisible()
+    await expect(file.getByRole('list', { name: 'Comments on src/fetch.txt, new line 2' })).toContainText('About the new line 2.')
+    await expect(file.getByRole('list', { name: 'Comments on src/fetch.txt, old line 4' })).toContainText('About the old line 4.')
+
+    // Where each is, against the lines the renderer drew.
+    const measure = () =>
+      file.evaluate((section) => {
+        const root = [...section.querySelectorAll('*')].find((element) => element.shadowRoot)!.shadowRoot!
+        const lines = [...root.querySelectorAll('[data-line]')].map((line) => ({
+          type: line.getAttribute('data-line-type'),
+          number: Number(line.getAttribute('data-line')),
+          top: line.getBoundingClientRect().top,
+          bottom: line.getBoundingClientRect().bottom,
+        }))
+        const box = (name: string) => section.querySelector(`[aria-label="${name}"]`)!.getBoundingClientRect()
+        return {
+          lines,
+          row: box([...section.querySelectorAll('[role="group"]')][0]!.getAttribute('aria-label')!),
+          onNew: box('Comments on src/fetch.txt, new line 2'),
+          onOld: box('Comments on src/fetch.txt, old line 4'),
+        }
+      })
+    const seen = await measure()
+    const added = seen.lines.find((line) => line.type === 'change-addition' && line.number === 2)!
+    const after = (number: number) => seen.lines.find((line) => line.type === 'context' && line.number === number)!
+    const last = seen.lines.at(-1)!
+    expect(last.number, 'the hunk ends at line 5').toBe(5)
+    // The thread about new line 2 is between that line and line 3.
+    expect(seen.onNew.top, 'beneath the line it is about').toBeGreaterThanOrEqual(added.bottom - 1)
+    expect(seen.onNew.bottom, 'above the next line').toBeLessThanOrEqual(after(3).top + 1)
+    // Line 4 did not change, so it is drawn once, and the thread about old line 4 is beneath it.
+    expect(seen.onOld.top).toBeGreaterThanOrEqual(after(4).bottom - 1)
+    expect(seen.onOld.bottom).toBeLessThanOrEqual(after(5).top + 1)
+    // The hunk's row is beneath its last line, and nothing of the diff is beneath the row.
+    expect(seen.row.top, 'the row is beneath the last line').toBeGreaterThanOrEqual(last.bottom - 1)
+    expect(seen.row.top - last.bottom, 'right beneath it').toBeLessThan(8)
+
+    // The box to write in opens in that row, so the lines stay on the screen above it.
+    await row.getByRole('button', { name: 'Comment' }).click()
+    const box = await row.getByRole('textbox', { name: 'Comment' }).boundingBox()
+    expect(box!.y, 'the box is beneath the hunk').toBeGreaterThanOrEqual((await measure()).lines.at(-1)!.bottom - 1)
   } finally {
     serving.stop()
     await built.remove()
@@ -423,10 +492,11 @@ test('what is accepted on the page is what rw brain status says, and it is kept'
     // The source of "1.1 The call site": one hunk of fetch.txt, and retry.txt.
     await page.goto(`${serving.origin}/#/node/retry-call/source`)
     await expect(pageHeading(page)).toHaveText('Source of 1.1 The call site')
-    const fetch = page.getByRole('list', { name: 'Accept hunks of src/fetch.txt' })
-    await expect(fetch.getByRole('listitem')).toContainText('not accepted')
+    // The hunk's own row, which is where it is accepted.
+    const fetch = page.getByRole('group', { name: /^Hunk of src\/fetch\.txt, / })
+    await expect(fetch).toContainText('not accepted')
     await fetch.getByRole('button', { name: 'Accept' }).click()
-    await expect(fetch.getByRole('listitem')).toContainText('accepted, read with care')
+    await expect(fetch).toContainText('accepted, read with care')
     await expect(progress).toHaveText(`Accepted at source: 2 of ${before.total}`)
 
     // The command line sees the same brain: that hunk, read with care, since its chapter is high risk.
@@ -467,7 +537,7 @@ test('a comment written on the page is the comment rw comments export prints', a
     await expect(pageHeading(page)).toHaveText('Source of 1.1 The call site')
 
     // On a hunk: the comment is about its changed line.
-    const fetch = page.getByRole('list', { name: 'Accept hunks of src/fetch.txt' })
+    const fetch = page.getByRole('group', { name: /^Hunk of src\/fetch\.txt, / })
     await fetch.getByRole('button', { name: 'Comment' }).click()
     await fetch.getByRole('textbox', { name: 'Comment' }).fill('Why three? <b>Make it a setting.</b>')
     await fetch.getByRole('button', { name: 'Save' }).click()

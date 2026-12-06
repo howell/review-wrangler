@@ -466,6 +466,19 @@ export function MapView({ diff, answer, map, entries, position, go, reviewing, c
     if (page && page.getBoundingClientRect().top > window.innerHeight / 2) page.scrollIntoView()
     heading.current?.focus({ preventScroll: true })
   }, [key])
+  // The outline's rows grow after it is first drawn, when what is accepted
+  // arrives and each row gains a line, and its box changes with the window.
+  // Either can put the reader's place out of view, so it is shown again
+  // whenever the outline or what it holds changes size. Scrolling the
+  // outline by hand changes neither, and is left alone.
+  useEffect(() => {
+    const nav = outline.current
+    if (!nav || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => showInOutline(nav))
+    observer.observe(nav)
+    if (nav.firstElementChild) observer.observe(nav.firstElementChild)
+    return () => observer.disconnect()
+  }, [])
 
   const title = entry.depth === 0 ? shown(map.root.title) : shown(label(entry))
   const props: PageProps = { diff, entries, entry, position, go, reviewing, commenting }

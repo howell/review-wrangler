@@ -7,11 +7,7 @@ import type { Snippet } from './protocol/generated.ts'
 import { HUNKS, diff } from './testing/sample.ts'
 
 // The renderer draws into a shadow root. Here a stand-in shows which hunks it was handed.
-vi.mock('@pierre/diffs/react', () => ({
-  FileDiff: ({ fileDiff }: { fileDiff: { hunks: { hunkContext?: string }[] } }) => (
-    <pre data-testid="diff">{fileDiff.hunks.map((hunk) => hunk.hunkContext).join(' ')}</pre>
-  ),
-}))
+vi.mock('@pierre/diffs/react', () => import('./testing/renderer.tsx'))
 
 afterEach(cleanup)
 

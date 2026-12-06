@@ -341,7 +341,8 @@ export function App() {
                   <FileView
                     key={file.hunks[0]?.id ?? index}
                     file={file}
-                    places={map ? places : undefined}
+                    // The starting map puts every hunk in Unmapped, which is no news on every row.
+                    places={map && answer?.source === 'written' ? places : undefined}
                     reviewing={reviewing}
                     commenting={commenting}
                   />

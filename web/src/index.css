@@ -186,9 +186,17 @@ main {
 }
 
 .no-lines {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
   margin: 0;
-  padding: 0.75rem;
+  padding: 0.5rem 0.75rem;
   color: var(--muted);
+}
+
+.no-lines + .no-lines {
+  border-top: 1px solid var(--border);
 }
 
 .hunk-id {
@@ -621,20 +629,44 @@ kbd {
   margin: 0 0 0.75rem;
 }
 
-.hunk-review {
-  margin: 0;
-  padding: 0.35rem 0.75rem;
-  border-bottom: 1px solid var(--border);
-  list-style: none;
+/* What the page puts between the lines of a diff is slotted into the
+   renderer, and would take the code's font, size and spacing. */
+.diff-mark {
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  white-space: normal;
+  color: var(--text);
+}
+
+/* A hunk's own row, after its last line: where it stands, and what can be
+   done with it. */
+.hunk-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
   font-size: 0.85rem;
 }
 
-.hunk-review li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.75rem;
-  padding: 0.1rem 0;
+.diff-mark > .hunk-row,
+.hunk-rows > .hunk-row {
+  padding: 0.3rem 0.75rem;
+  border-block: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.hunk-rows > .hunk-row + .hunk-row {
+  border-top: 0;
+}
+
+.hunk-what {
+  color: var(--muted);
+}
+
+/* Beside the words that say what a hunk with no lines is, which are quiet. */
+.no-lines .hunk-row {
+  color: var(--text);
 }
 
 .hunk-state {

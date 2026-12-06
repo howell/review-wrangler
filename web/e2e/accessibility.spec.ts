@@ -191,9 +191,9 @@ test('axe finds nothing wrong with source, accepting and comments, the files, an
     // The source of a sketch: one hunk accepted, a comment on its lines, and another being written.
     await page.goto(`${serving.origin}/#/node/retry-call/source`)
     await expect(pageHeading(page)).toHaveText('Source of 1.1 The call site')
-    const fetch = page.getByRole('list', { name: 'Accept hunks of src/fetch.txt' })
+    const fetch = page.getByRole('group', { name: /^Hunk of src\/fetch\.txt, / })
     await fetch.getByRole('button', { name: 'Accept' }).click()
-    await expect(fetch.getByRole('listitem')).toContainText('accepted, read with care')
+    await expect(fetch).toContainText('accepted, read with care')
     await fetch.getByRole('button', { name: 'Comment' }).click()
     await fetch.getByRole('textbox', { name: 'Comment' }).fill('Why three?')
     await fetch.getByRole('button', { name: 'Save' }).click()

@@ -1,4 +1,6 @@
-//! `scripts/dco-check.sh`, which CI runs on every pull request (D-03).
+//! The scripts CI depends on: `scripts/dco-check.sh`, which it runs on every
+//! pull request (D-03), and `scripts/corpus-fetch.sh`, which downloads the real
+//! pull requests the tests run over.
 
 mod support;
 
@@ -71,4 +73,71 @@ fn the_sign_off_check_covers_merges_that_carry_changes_of_their_own() {
     let output = dco_check(repo, "clean-merge..HEAD");
     assert_eq!(output.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&output.stderr).contains("not signed"));
+}
+
+/// The corpus download, given a directory that exists and is not a
+/// repository, must make it one and fetch into it.
+///
+/// It once handed such a directory to git as it was. A restored build cache
+/// had left it empty, so git used the repository around it: the tags of other
+/// projects were fetched into RW's own checkout, the script reported success,
+/// and the tests then ran against the wrong repository.
+#[test]
+fn the_corpus_download_never_fetches_into_the_repository_around_it() {
+    let scratch = tempfile::tempdir().expect("a temporary directory");
+    let root = scratch.path();
+
+    // A small stand-in for the mirror, with one tagged commit.
+    let source = root.join("source");
+    std::fs::create_dir_all(&source).expect("creatable");
+    git(&source, &["init", "--quiet", "--initial-branch=main"]);
+    commit(&source, "a.txt", "one", false);
+    git(&source, &["tag", "project/1/head"]);
+    let pinned = git(&source, &["rev-parse", "HEAD"]);
+    let manifest = root.join("manifest.json");
+    let text = format!(
+        "{{\n  \"mirror\": \"{}\",\n  \"cases\": [{{ \"head\": \"{pinned}\" }}]\n}}\n",
+        source.display()
+    );
+    std::fs::write(&manifest, text).expect("writable");
+
+    // A repository of the developer's own, with an empty directory where the
+    // corpus goes.
+    let outer = root.join("outer");
+    std::fs::create_dir_all(&outer).expect("creatable");
+    git(&outer, &["init", "--quiet", "--initial-branch=main"]);
+    commit(&outer, "mine.txt", "mine", false);
+    let corpus = outer.join("target/corpus/mirror.git");
+    std::fs::create_dir_all(&corpus).expect("creatable");
+
+    let fetch = || {
+        let script = support::fixtures_dir().join("../scripts/corpus-fetch.sh");
+        let mut command = Command::new("bash");
+        command.arg(script).current_dir(&outer);
+        support::without_git_environment(&mut command)
+            .env("RW_CORPUS_MANIFEST", &manifest)
+            .env("RW_CORPUS_DIR", &corpus)
+            .output()
+            .expect("bash runs")
+    };
+    let output = fetch();
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+
+    // The corpus holds the tag, and the repository around it holds nothing new.
+    let corpus_arg = format!("--git-dir={}", corpus.display());
+    assert_eq!(git(root, &[&corpus_arg, "tag"]), "project/1/head");
+    assert_eq!(git(&outer, &["tag"]), "", "nothing was fetched into the repository around it");
+    assert_eq!(git(&outer, &["rev-list", "--all", "--count"]), "1");
+
+    // Running it again changes nothing, and a commit the mirror lacks is an error.
+    assert!(fetch().status.success());
+    let absent = "0123456789abcdef0123456789abcdef01234567";
+    std::fs::write(
+        &manifest,
+        std::fs::read_to_string(&manifest).expect("readable").replace(&pinned, absent),
+    )
+    .expect("writable");
+    let output = fetch();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&output.stderr).contains(absent));
 }

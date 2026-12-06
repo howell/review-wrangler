@@ -127,6 +127,8 @@ export interface Hunk {
   added: number
   removed: number
   lines: DiffLine[]
+  /** Present on the hunk that is the file's change of mode. */
+  modeChange?: { old: string; new: string } | null
 }
 export interface FileDiff {
   status: 'added' | 'deleted' | 'modified' | 'renamed' | 'copied'
@@ -138,6 +140,7 @@ export interface FileDiff {
   newBlob?: string
   pathLossy?: boolean
   binary?: boolean
+  tooLarge?: boolean
   similarity?: number
   hunks: Hunk[]
 }

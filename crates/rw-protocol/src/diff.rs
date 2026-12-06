@@ -134,8 +134,14 @@ pub struct FileDiff {
     pub similarity: Option<u8>,
     /// Whether either side is binary. A binary file has one hunk with no lines.
     pub binary: bool,
+    /// True when either side is too large to diff line by line: over 50 MiB,
+    /// or text of more than 500,000 lines. Such a file has one hunk with no
+    /// lines, as a binary file does.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub too_large: bool,
     /// The file's hunks, in order. Never empty: a change with no changed lines,
-    /// such as a pure rename, has one hunk with no lines.
+    /// such as a pure rename, has one hunk with no lines. A change of mode is
+    /// a hunk of its own, with no lines, after the others.
     pub hunks: Vec<Hunk>,
 }
 
@@ -175,6 +181,17 @@ pub struct Hunk {
     pub added: u32,
     /// The hunk's lines in display order: context, removed and added.
     pub lines: Vec<DiffLine>,
+    /// Present when this hunk is the file's change of mode. It then has no lines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode_change: Option<ModeChange>,
+}
+
+/// A file's mode at base and at head, in octal, such as `100644` and `100755`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ModeChange {
+    pub old: String,
+    pub new: String,
 }
 
 /// One line of a hunk.
@@ -233,12 +250,18 @@ pub struct HunkSummary {
     #[serde(default, skip_serializing_if = "is_false")]
     pub path_lossy: bool,
     pub binary: bool,
+    /// True when the file is too large to diff line by line.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub too_large: bool,
     pub old_start: u32,
     pub old_lines: u32,
     pub new_start: u32,
     pub new_lines: u32,
     pub removed: u32,
     pub added: u32,
+    /// Present when this hunk is the file's change of mode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode_change: Option<ModeChange>,
 }
 
 impl SubjectDiff {
@@ -255,12 +278,14 @@ impl SubjectDiff {
                     new_path: file.new_path.clone(),
                     path_lossy: file.path_lossy,
                     binary: file.binary,
+                    too_large: file.too_large,
                     old_start: hunk.old_start,
                     old_lines: hunk.old_lines,
                     new_start: hunk.new_start,
                     new_lines: hunk.new_lines,
                     removed: hunk.removed,
                     added: hunk.added,
+                    mode_change: hunk.mode_change.clone(),
                 })
             })
             .collect();

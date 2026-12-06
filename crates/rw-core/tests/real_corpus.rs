@@ -76,7 +76,11 @@ fn real_pull_requests_hold_up_against_git_and_a_second_implementation() {
     let mut manifest: Manifest = serde_json::from_str(&text).expect("the manifest parses");
 
     let mirror = mirror_dir();
-    if !mirror.exists() {
+    // A directory that is not a repository must never be handed to git: git
+    // would use the repository around it, which is RW's own checkout, and
+    // every check here would then run against that. A restored build cache
+    // can leave such a directory, empty.
+    if !(mirror.join("HEAD").is_file() && mirror.join("objects").is_dir()) {
         let how = "Run `mise run corpus:fetch` to download it.";
         assert!(
             std::env::var_os("RW_CORPUS_REQUIRED").is_none(),
@@ -89,6 +93,11 @@ fn real_pull_requests_hold_up_against_git_and_a_second_implementation() {
     let update = std::env::var_os("RW_UPDATE_CORPUS").is_some();
     let full = update || std::env::var("RW_CORPUS_TIER").is_ok_and(|tier| tier == "full");
     let git = Git::discover(&mirror).expect("the mirror is a repository");
+    assert_eq!(
+        git.git_dir().canonicalize().ok(),
+        mirror.canonicalize().ok(),
+        "git took another repository for the mirror"
+    );
 
     // The hunks of `head` against its merge base with `base`, checked.
     let examine = |base: &str, head: &str| -> Result<(Vec<String>, Vec<String>), String> {

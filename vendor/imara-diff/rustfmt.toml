@@ -1,0 +1,2 @@
+# The upstream project formats with rustfmt's defaults. Without this file the
+# settings at the top of the repository would apply and reformat its source.

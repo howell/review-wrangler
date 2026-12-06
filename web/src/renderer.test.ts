@@ -36,15 +36,19 @@ for (const { label, diff } of goldens) {
         expect(rendered).toBeDefined()
         expect(rendered!.name).toBe(path)
 
-        const expected = file.hunks.map((hunk) => ({
-          oldStart: hunk.oldStart,
-          oldLines: hunk.oldLines,
-          newStart: hunk.newStart,
-          newLines: hunk.newLines,
-          removed: hunk.removed,
-          added: hunk.added,
-          id: hunk.id,
-        }))
+        // The renderer draws the hunks that have lines. A change of mode is a
+        // hunk with none, which the page states in words beside the diff.
+        const expected = file.hunks
+          .filter((hunk) => hunk.lines.length > 0)
+          .map((hunk) => ({
+            oldStart: hunk.oldStart,
+            oldLines: hunk.oldLines,
+            newStart: hunk.newStart,
+            newLines: hunk.newLines,
+            removed: hunk.removed,
+            added: hunk.added,
+            id: hunk.id,
+          }))
         const actual = rendered!.hunks.map((hunk) => ({
           oldStart: hunk.deletionStart,
           oldLines: hunk.deletionCount,

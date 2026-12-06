@@ -17,6 +17,13 @@ pub const MERGE_DISTANCE: u32 = 2 * CONTEXT_LINES;
 /// A file is binary when a NUL byte appears in this many leading bytes, as in git.
 pub const BINARY_SNIFF_LEN: usize = 8000;
 
+/// A file with more bytes than this on either side is not diffed line by line,
+/// and is not read at all: 50 MiB.
+pub const MAX_DIFF_BYTES: u64 = 50 * 1024 * 1024;
+
+/// A file with more lines than this on either side is not diffed line by line.
+pub const MAX_DIFF_LINES: usize = 500_000;
+
 /// One hunk of a text diff, before it has an ID.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextHunk<'a> {
@@ -45,6 +52,11 @@ pub struct TextLine<'a> {
 /// Whether content is binary: a NUL byte in its first [`BINARY_SNIFF_LEN`] bytes.
 pub fn is_binary(content: &[u8]) -> bool {
     content[..content.len().min(BINARY_SNIFF_LEN)].contains(&0)
+}
+
+/// Whether content has more lines than RW diffs: over [`MAX_DIFF_LINES`].
+pub fn has_too_many_lines(content: &[u8]) -> bool {
+    split_lines(content).nth(MAX_DIFF_LINES).is_some()
 }
 
 /// Splits content into lines. Each line keeps its `\n`; the last line has none
@@ -292,6 +304,46 @@ mod tests {
             .map(|line| String::from_utf8_lossy(line.content).into_owned())
             .collect();
         assert_eq!(added, vec!["fn b() {\n", "    2\n", "}\n", "\n"]);
+    }
+
+    /// Before RW carried its own copy of the diff library, the time to diff a
+    /// large file made of a few repeated lines grew with the square of its
+    /// length. This one took 25 seconds in a test build, against 1.5 now, and a few
+    /// megabytes would have taken hours (see `vendor/imara-diff/README.md`).
+    #[test]
+    fn a_large_file_of_repeated_lines_is_diffed_in_seconds() {
+        let text = |mut state: u64, lines: [&str; 4]| -> String {
+            let mut text = String::new();
+            for _ in 0..60_000 {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                text.push_str(lines[(state % 4) as usize]);
+            }
+            text
+        };
+        let old = text(0x9E37_79B9_7F4A_7C15, ["a\n", "b\n", "c\n", "d\n"]);
+        let new = text(0xD1B5_4A32_D192_ED03, ["a\n", "b\n", "c\n", "e\n"]);
+
+        let started = std::time::Instant::now();
+        let hunks = diff_lines(old.as_bytes(), new.as_bytes());
+        let took = started.elapsed();
+
+        assert!(!hunks.is_empty());
+        assert!(
+            took < std::time::Duration::from_secs(10),
+            "diffing 60,000 repeated lines took {took:?}"
+        );
+    }
+
+    #[test]
+    fn the_line_limit_is_500_000_lines_and_a_last_line_without_a_newline_counts() {
+        let at_the_limit = "x\n".repeat(MAX_DIFF_LINES);
+        assert!(!has_too_many_lines(at_the_limit.as_bytes()));
+        assert!(has_too_many_lines(format!("{at_the_limit}x\n").as_bytes()));
+        assert!(has_too_many_lines(format!("{at_the_limit}x").as_bytes()));
+        assert!(!has_too_many_lines(b""));
+        assert_eq!(MAX_DIFF_BYTES, 52_428_800);
     }
 
     #[test]

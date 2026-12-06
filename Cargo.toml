@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+# RW's own copy of the diff library (D-12). It keeps upstream's formatting and
+# lints, so it is a dependency and not a member.
+exclude = ["vendor/imara-diff"]
 
 [workspace.package]
 version = "0.1.0-dev"
@@ -20,9 +23,11 @@ http-body-util = "0.1.5"
 insta = "1.49.0"
 rust-embed = { version = "8.14.0", features = ["debug-embed"] }
 
-# Hunk IDs depend on this crate's exact output (D-12). Upgrading it is a hunk
-# format change unless every golden ID in fixtures/ stays the same.
-imara-diff = { version = "=0.2.0", default-features = false }
+# Hunk IDs depend on this crate's exact output (D-12), so RW carries its own
+# copy: version 0.2.0 with one upstream fix that no release holds. See
+# vendor/imara-diff/README.md. Changing it is a hunk format change unless
+# every golden ID in fixtures/ stays the same.
+imara-diff = { path = "vendor/imara-diff", default-features = false }
 proptest = "1.12.0"
 sha2 = "0.11.3"
 schemars = "1.2.3"

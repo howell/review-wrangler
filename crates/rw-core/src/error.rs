@@ -29,12 +29,22 @@ pub enum Error {
     NoMergeBase { a: String, b: String },
 
     #[error(
-        "cannot tell which branch is the default (tried {tried}). Set `default_branch` in .rw/config.toml, or pass --base"
+        "cannot tell which branch is the default (tried {tried}). Set `default_branch` in your own config file or in RW_DEFAULT_BRANCH, or pass --base"
     )]
     NoDefaultBranch { tried: String },
 
+    #[error(
+        "fetched pull request {number}, but `{remote}` has no `{target}` to compare it against. Name the branch with --base, or set `default_branch` in your own config file"
+    )]
+    NoPullRequestTarget { remote: String, target: String, number: u64 },
+
     #[error("{0}")]
     InvalidSubject(String),
+
+    #[error(
+        "`{number}` could be pull request {number} or the {kind} `{number}`. Say which: --pr {number} for the pull request, or --rev {number} for the {kind}"
+    )]
+    AmbiguousNumber { number: String, kind: &'static str },
 
     #[error("invalid configuration in {origin}: {message}")]
     Config { origin: String, message: String },

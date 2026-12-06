@@ -178,6 +178,20 @@
           "removed": 0,
           "added": 0,
           "lines": []
+        },
+        {
+          "id": "h1_9bc6c88e48738d7774d139d02b61c0b6",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 0,
+          "newLines": 0,
+          "removed": 0,
+          "added": 0,
+          "lines": [],
+          "modeChange": {
+            "old": "100644",
+            "new": "100755"
+          }
         }
       ]
     },
@@ -200,6 +214,20 @@
           "removed": 0,
           "added": 0,
           "lines": []
+        },
+        {
+          "id": "h1_b61b63f489e1600c78dc395533b630d0",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 0,
+          "newLines": 0,
+          "removed": 0,
+          "added": 0,
+          "lines": [],
+          "modeChange": {
+            "old": "100644",
+            "new": "100755"
+          }
         }
       ]
     },
@@ -448,14 +476,18 @@
       "binary": false,
       "hunks": [
         {
-          "id": "h1_2ae96a121ebe9a8d1baf0437e97b698a",
+          "id": "h1_6c3953def0f445368d0079fc8b580542",
           "oldStart": 0,
           "oldLines": 0,
           "newStart": 0,
           "newLines": 0,
           "removed": 0,
           "added": 0,
-          "lines": []
+          "lines": [],
+          "modeChange": {
+            "old": "100644",
+            "new": "100755"
+          }
         }
       ]
     },
@@ -611,6 +643,20 @@
           "removed": 0,
           "added": 0,
           "lines": []
+        },
+        {
+          "id": "h1_b349b0ba339cf71f70b965f117dcba75",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 0,
+          "newLines": 0,
+          "removed": 0,
+          "added": 0,
+          "lines": [],
+          "modeChange": {
+            "old": "100644",
+            "new": "100755"
+          }
         }
       ]
     },

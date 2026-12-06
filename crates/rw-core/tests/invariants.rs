@@ -105,7 +105,7 @@ fn changes_between(base: &Tree, head: &Tree) -> Vec<FileChange> {
         })
         .collect();
     entries.sort_by(|a, b| a.path.cmp(&b.path));
-    changes_from_entries(&entries, &blobs)
+    changes_from_entries(&entries, &blobs.into())
 }
 
 /// The one file change between an old and a new version of a file.
@@ -122,6 +122,7 @@ fn id_from_the_specification(
     removed: &[&[u8]],
     added: &[&[u8]],
     occurrence: u64,
+    modes: Option<(u32, u32)>,
 ) -> String {
     fn string(out: &mut Vec<u8>, bytes: &[u8]) {
         out.extend_from_slice(&(bytes.len() as u64).to_be_bytes());
@@ -148,6 +149,11 @@ fn id_from_the_specification(
     list(&mut preimage, removed);
     list(&mut preimage, added);
     preimage.extend_from_slice(&occurrence.to_be_bytes());
+    // The hunk for a change of mode goes on with the two modes, in octal.
+    if let Some((old_mode, new_mode)) = modes {
+        string(&mut preimage, format!("{old_mode:06o}").as_bytes());
+        string(&mut preimage, format!("{new_mode:06o}").as_bytes());
+    }
     let digest = Sha256::digest(&preimage);
     format!("h1_{}", digest[..16].iter().map(|byte| format!("{byte:02x}")).collect::<String>())
 }
@@ -170,9 +176,16 @@ fn check_ids(change: &FileChange) -> Result<Vec<String>, TestCaseError> {
                 .collect()
         };
         let (removed, added) = (of(LineKind::Removed), of(LineKind::Added));
-        let occurrence = seen.entry((removed.clone(), added.clone())).or_default();
-        let expected = id_from_the_specification(change, &removed, &added, *occurrence);
-        *occurrence += 1;
+        // The hunk for a change of mode has no lines and is not counted among
+        // the hunks that share lines.
+        let expected = if hunk.mode_change.is_some() {
+            prop_assert!(hunk.lines.is_empty());
+            id_from_the_specification(change, &[], &[], 0, hunk.mode_change)
+        } else {
+            let occurrence = seen.entry((removed.clone(), added.clone())).or_default();
+            *occurrence += 1;
+            id_from_the_specification(change, &removed, &added, *occurrence - 1, None)
+        };
         prop_assert_eq!(hunk.id.as_str(), expected.as_str());
         ids.push(expected);
     }
@@ -279,6 +292,8 @@ enum Fate {
     MoveAndEdit(usize, Vec<u8>),
     CopyTo(usize),
     MakeExecutable,
+    EditAndMakeExecutable(Vec<u8>),
+    MoveAndMakeExecutable(usize),
 }
 
 const PATHS: [&str; 8] =
@@ -293,6 +308,8 @@ fn fate(content: Vec<u8>) -> impl Strategy<Value = Fate> {
         2 => ((4usize..8), edited(content.clone())).prop_map(|(to, new)| Fate::MoveAndEdit(to, new)),
         1 => (4usize..8).prop_map(Fate::CopyTo),
         1 => Just(Fate::MakeExecutable),
+        1 => edited(content.clone()).prop_map(Fate::EditAndMakeExecutable),
+        1 => (4usize..8).prop_map(Fate::MoveAndMakeExecutable),
     ]
 }
 
@@ -322,6 +339,10 @@ fn trees() -> impl Strategy<Value = (Tree, Tree)> {
                         head.insert(PATHS[to].to_owned(), (0o100644, content));
                     }
                     Fate::MakeExecutable => drop(head.insert(path, (0o100755, content))),
+                    Fate::EditAndMakeExecutable(new) => drop(head.insert(path, (0o100755, new))),
+                    Fate::MoveAndMakeExecutable(to) => {
+                        drop(head.insert(PATHS[to].to_owned(), (0o100755, content)))
+                    }
                 }
             }
             for (to, content) in added {
@@ -380,6 +401,18 @@ proptest! {
             prop_assert!(!change.binary);
             let applied = oracle::apply(&old, &change.hunks).map_err(TestCaseError::fail)?;
             prop_assert_eq!(applied, new);
+
+            // A file whose mode changes has one hunk that says so, with both
+            // modes, after its other hunks. No other file has one.
+            let mode_hunks: Vec<(u32, u32)> =
+                change.hunks.iter().filter_map(|hunk| hunk.mode_change).collect();
+            let mode_changed = match (&change.old, &change.new) {
+                (Some(old), Some(new)) if old.mode != new.mode => vec![(old.mode, new.mode)],
+                _ => Vec::new(),
+            };
+            prop_assert_eq!(&mode_hunks, &mode_changed);
+            prop_assert!(change.hunks.iter().rev().skip(1).all(|hunk| hunk.mode_change.is_none()));
+            prop_assert!(!change.hunks.is_empty());
 
             // A pairing is at least half alike; nothing else reports a similarity.
             let paired = matches!(change.status, FileStatus::Renamed | FileStatus::Copied);

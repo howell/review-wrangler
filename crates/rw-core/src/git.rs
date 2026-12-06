@@ -195,6 +195,11 @@ impl Git {
         Ok(self.probe(["merge-base", a, b])?.map(|stdout| text_of(&stdout)))
     }
 
+    /// Whether `ancestor` is `descendant` or one of the commits it builds on.
+    pub fn is_ancestor(&self, ancestor: &str, descendant: &str) -> Result<bool> {
+        Ok(self.probe(["merge-base", "--is-ancestor", ancestor, descendant])?.is_some())
+    }
+
     /// What a symbolic ref points at, in short form: `main` for `HEAD`, or
     /// `origin/main` for `refs/remotes/origin/HEAD`.
     pub fn symbolic_ref(&self, name: &str) -> Result<Option<String>> {
@@ -314,36 +319,77 @@ impl Git {
         Ok(Snapshot { tree: text_of(&tree.stdout), notes })
     }
 
-    /// Fetches `refs/pull/<number>/head` from a remote into `refs/rw/pr/<number>/head`
-    /// and returns the commit it points at. Nothing is written to the remote.
-    pub fn fetch_pull_request(&self, remote: &str, number: u64) -> Result<String> {
-        let local = format!("refs/rw/pr/{number}/head");
-        let refspec = format!("+refs/pull/{number}/head:{local}");
-        // Credential prompts and progress belong to the user's terminal.
-        let status = self
-            .command()
-            // FETCH_HEAD belongs to the user's own fetches and pulls.
-            .args([
-                "fetch",
-                "--no-tags",
-                "--no-write-fetch-head",
-                "--quiet",
-                "--end-of-options",
-                remote,
-                &refspec,
-            ])
-            .stdout(Stdio::null())
-            .status()
-            .map_err(Error::GitNotFound)?;
-        if !status.success() {
-            return Err(Error::Git {
-                command: format!("fetch {remote} {refspec}"),
-                stderr: format!(
-                    "could not fetch pull request {number} from `{remote}`; git's own message is above"
-                ),
+    /// Fetches a pull request's head into `refs/rw/pr/<number>/head`, and with
+    /// it the branch it is compared against into `refs/rw/pr/<number>/target`.
+    ///
+    /// `target` names that branch as the remote does: `HEAD` for the remote's
+    /// default branch, or `refs/heads/<name>`. Fetching it with the head means
+    /// the comparison never rests on a remote-tracking branch that was last
+    /// updated before the pull request branched off, which would show other
+    /// people's merged work as part of the pull request. Pass `None` when the
+    /// user named the base themselves.
+    ///
+    /// Nothing is written to the forge, to the user's own refs or to
+    /// `FETCH_HEAD`.
+    pub fn fetch_pull_request(
+        &self,
+        remote: &str,
+        number: u64,
+        target: Option<&str>,
+    ) -> Result<FetchedPullRequest> {
+        let head_ref = format!("refs/rw/pr/{number}/head");
+        let target_ref = format!("refs/rw/pr/{number}/target");
+        let head_spec = format!("+refs/pull/{number}/head:{head_ref}");
+        let target_spec = target.map(|source| format!("+{source}:{target_ref}"));
+
+        let fetch = |refspecs: &[&str]| -> Result<bool> {
+            // Credential prompts and progress belong to the user's terminal.
+            let status = self
+                .command()
+                // FETCH_HEAD belongs to the user's own fetches and pulls.
+                .args([
+                    "fetch",
+                    "--no-tags",
+                    "--no-write-fetch-head",
+                    "--quiet",
+                    "--end-of-options",
+                ])
+                .arg(remote)
+                .args(refspecs)
+                .stdout(Stdio::null())
+                .status()
+                .map_err(Error::GitNotFound)?;
+            Ok(status.success())
+        };
+        let no_pull_request = || Error::Git {
+            command: format!("fetch {remote} {head_spec}"),
+            stderr: format!(
+                "could not fetch pull request {number} from `{remote}`; git's own message is above"
+            ),
+        };
+
+        let Some(target_spec) = target_spec else {
+            if !fetch(&[&head_spec])? {
+                return Err(no_pull_request());
+            }
+            let head = self.commit(&head_ref)?.ok_or(Error::UnknownRevision(head_ref))?;
+            return Ok(FetchedPullRequest { head, target: None });
+        };
+        if !fetch(&[&head_spec, &target_spec])? {
+            // One fetch failed for both. Asking for the head alone tells which
+            // of the two the remote does not have.
+            if !fetch(&[&head_spec])? {
+                return Err(no_pull_request());
+            }
+            return Err(Error::NoPullRequestTarget {
+                remote: remote.to_owned(),
+                target: target.unwrap_or_default().to_owned(),
+                number,
             });
         }
-        self.commit(&local)?.ok_or(Error::UnknownRevision(local))
+        let head = self.commit(&head_ref)?.ok_or(Error::UnknownRevision(head_ref))?;
+        let target = self.commit(&target_ref)?.ok_or(Error::UnknownRevision(target_ref))?;
+        Ok(FetchedPullRequest { head, target: Some(target) })
     }
 
     /// The content of a file as it is at a revision, or `None` if the
@@ -375,12 +421,12 @@ impl Git {
         })
     }
 
-    /// Starts a reader for object contents. One `git cat-file --batch` process
-    /// serves every read.
+    /// Starts a reader for objects. One `git cat-file --batch-command` process
+    /// serves every question: an object's size alone, or its content.
     pub fn objects(&self) -> Result<ObjectReader> {
         let mut child = self
             .command()
-            .args(["cat-file", "--batch"])
+            .args(["cat-file", "--batch-command"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -392,7 +438,7 @@ impl Git {
     }
 }
 
-/// Reads blobs through one long-lived `git cat-file --batch` process.
+/// Reads blobs through one long-lived `git cat-file --batch-command` process.
 #[derive(Debug)]
 pub struct ObjectReader {
     child: Child,
@@ -401,34 +447,47 @@ pub struct ObjectReader {
 }
 
 impl ObjectReader {
-    /// The content of a blob.
-    pub fn blob(&mut self, id: &str) -> Result<Vec<u8>> {
+    /// Sends one command and reads the line that answers it: `<id> <type>
+    /// <size>`, or `<id> missing`. Returns the size of a blob.
+    fn ask(&mut self, command: &str, id: &str) -> Result<u64> {
         let unexpected = |detail: String| Error::UnexpectedGitOutput {
-            command: "cat-file --batch".into(),
+            command: "cat-file --batch-command".into(),
             detail,
         };
-        let io = |e| Error::io("cannot talk to `git cat-file --batch`", e);
+        let io = |e| Error::io("cannot talk to `git cat-file --batch-command`", e);
 
         let stdin = self.stdin.as_mut().expect("stdin is open until drop");
-        stdin.write_all(id.as_bytes()).map_err(io)?;
-        stdin.write_all(b"\n").map_err(io)?;
+        stdin.write_all(format!("{command} {id}\n").as_bytes()).map_err(io)?;
         stdin.flush().map_err(io)?;
 
         let mut header = String::new();
         self.stdout.read_line(&mut header).map_err(io)?;
         let fields: Vec<&str> = header.split_whitespace().collect();
         match fields.as_slice() {
-            [_, "blob", size] => {
-                let size: usize = size.parse().map_err(|_| unexpected(header.clone()))?;
-                let mut content = vec![0; size];
-                self.stdout.read_exact(&mut content).map_err(io)?;
-                let mut newline = [0; 1];
-                self.stdout.read_exact(&mut newline).map_err(io)?;
-                Ok(content)
-            }
+            [_, "blob", size] => size.parse().map_err(|_| unexpected(header.clone())),
             [_, "missing"] => Err(Error::MissingObject { id: id.to_owned() }),
             _ => Err(unexpected(format!("for object {id}: {}", header.trim_end()))),
         }
+    }
+
+    /// The size of a blob in bytes, without reading it.
+    pub fn size(&mut self, id: &str) -> Result<u64> {
+        self.ask("info", id)
+    }
+
+    /// The content of a blob.
+    pub fn blob(&mut self, id: &str) -> Result<Vec<u8>> {
+        let io = |e| Error::io("cannot talk to `git cat-file --batch-command`", e);
+        let size = self.ask("contents", id)?;
+        let size = usize::try_from(size).map_err(|_| Error::UnexpectedGitOutput {
+            command: "cat-file --batch-command".into(),
+            detail: format!("object {id} is {size} bytes, more than this machine can hold"),
+        })?;
+        let mut content = vec![0; size];
+        self.stdout.read_exact(&mut content).map_err(io)?;
+        let mut newline = [0; 1];
+        self.stdout.read_exact(&mut newline).map_err(io)?;
+        Ok(content)
     }
 }
 
@@ -438,6 +497,16 @@ impl Drop for ObjectReader {
         drop(self.stdin.take());
         let _ = self.child.wait();
     }
+}
+
+/// What fetching a pull request brought in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FetchedPullRequest {
+    /// The commit at the pull request's head.
+    pub head: String,
+    /// The commit at the tip of the branch it is compared against, when that
+    /// was fetched too.
+    pub target: Option<String>,
 }
 
 /// The working tree, recorded as a tree object.

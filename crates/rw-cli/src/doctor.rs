@@ -115,6 +115,20 @@ pub fn examine(directory: &Path, get: &dyn Fn(&str) -> Option<String>) -> Report
                 Some(file) if !file.found => {
                     add(name, Status::Ok, format!("none at {}", file.origin))
                 }
+                Some(file) if !file.refused_keys.is_empty() => add_quoting(
+                    name,
+                    Status::Warning,
+                    format!(
+                        "read {}, ignoring keys a repository's own file cannot set: {}. Set them in your own config file, the environment or a flag",
+                        file.origin,
+                        file.refused_keys.join(", ")
+                    ),
+                    format!(
+                        "read {}, ignoring {} key(s) a repository's own file cannot set",
+                        file.origin,
+                        file.refused_keys.len()
+                    ),
+                ),
                 Some(file) if file.unknown_keys.is_empty() => {
                     add(name, Status::Ok, format!("read {}", file.origin));
                 }
@@ -174,8 +188,8 @@ pub fn examine(directory: &Path, get: &dyn Fn(&str) -> Option<String>) -> Report
         let options = config
             .as_ref()
             .map_or_else(ResolveOptions::default, |config| config.resolve_options(None));
-        match default_branch(git, &options, false) {
-            Ok(target) => add("default branch", Status::Ok, target.name),
+        match default_branch(git, &options) {
+            Ok(found) => add("default branch", Status::Ok, found.preferred().name.clone()),
             Err(error) => add("default branch", Status::Warning, error.to_string()),
         }
 

@@ -253,7 +253,7 @@
           "type": "boolean"
         },
         "hunks": {
-          "description": "The file's hunks, in order. Never empty: a change with no changed lines,\nsuch as a pure rename, has one hunk with no lines.",
+          "description": "The file's hunks, in order. Never empty: a change with no changed lines,\nsuch as a pure rename, has one hunk with no lines. A change of mode is\na hunk of its own, with no lines, after the others.",
           "items": {
             "$ref": "#/$defs/Hunk"
           },
@@ -317,6 +317,10 @@
         },
         "status": {
           "$ref": "#/$defs/FileStatus"
+        },
+        "tooLarge": {
+          "description": "True when either side is too large to diff line by line: over 50 MiB,\nor text of more than 500,000 lines. Such a file has one hunk with no\nlines, as a binary file does.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -371,6 +375,17 @@
             "$ref": "#/$defs/DiffLine"
           },
           "type": "array"
+        },
+        "modeChange": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present when this hunk is the file's change of mode. It then has no lines."
         },
         "newLines": {
           "description": "How many head lines the hunk spans, counting context.",
@@ -441,6 +456,17 @@
         "id": {
           "$ref": "#/$defs/HunkId"
         },
+        "modeChange": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ModeChange"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Present when this hunk is the file's change of mode."
+        },
         "newLines": {
           "format": "uint32",
           "minimum": 0,
@@ -484,6 +510,10 @@
         },
         "status": {
           "$ref": "#/$defs/FileStatus"
+        },
+        "tooLarge": {
+          "description": "True when the file is too large to diff line by line.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -711,6 +741,22 @@
         "headTree",
         "base",
         "head"
+      ],
+      "type": "object"
+    },
+    "ModeChange": {
+      "description": "A file's mode at base and at head, in octal, such as `100644` and `100755`.",
+      "properties": {
+        "new": {
+          "type": "string"
+        },
+        "old": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "old",
+        "new"
       ],
       "type": "object"
     },
@@ -1115,7 +1161,7 @@
           "$ref": "#/$defs/SubjectKind"
         },
         "notes": {
-          "description": "Anything RW had to leave out of the subject, in words: for example a\ndirectory in the working tree that git cannot record. Every surface\nshows these, so nothing is left out silently.",
+          "description": "Anything a reviewer should know about how RW arrived at this subject,\nin words: something it had to leave out, such as a directory in the\nworking tree that git cannot record, or a setting it ignored. Every\nsurface shows these, so nothing happens silently.",
           "items": {
             "type": "string"
           },

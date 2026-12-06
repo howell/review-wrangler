@@ -100,9 +100,12 @@ fn write_file(out: &mut impl Write, change: &FileChange) -> io::Result<()> {
 }
 
 fn write_hunk(out: &mut impl Write, change: &FileChange, hunk: &Hunk) -> io::Result<()> {
+    // Not something a patch tool understands, but every hunk has an ID and
+    // this keeps them all in one greppable place.
+    if let Some((old, new)) = hunk.mode_change {
+        return writeln!(out, "@@ -0,0 +0,0 @@ {} (mode {old:06o} to {new:06o})", hunk.id);
+    }
     if hunk.lines.is_empty() {
-        // Not something a patch tool understands, but every hunk has an ID
-        // and this keeps them all in one greppable place.
         return writeln!(out, "@@ -0,0 +0,0 @@ {} ({})", hunk.id, why_no_lines(change));
     }
 
@@ -185,12 +188,14 @@ fn why_no_lines(change: &FileChange) -> &'static str {
     if change.binary {
         return "binary file";
     }
+    if change.too_large {
+        return "too large to diff";
+    }
     match (change.status, &change.old, &change.new) {
         (FileStatus::Renamed, _, _) => "renamed without changes",
         (FileStatus::Copied, _, _) => "copied without changes",
         (FileStatus::Added, _, _) => "empty file added",
         (FileStatus::Deleted, _, _) => "empty file deleted",
-        (FileStatus::Modified, Some(old), Some(new)) if old.mode != new.mode => "mode changed",
         (FileStatus::Modified, _, _) => "no changed lines",
     }
 }
@@ -221,6 +226,9 @@ pub fn write_hunk_list(out: &mut impl Write, changes: &[FileChange]) -> io::Resu
                     let side = new.as_ref().or(old.as_ref());
                     write_path(out, b"", side.map_or(&[][..], |side| &side.path))?;
                 }
+            }
+            if let Some((old, new)) = hunk.mode_change {
+                write!(out, "  (mode {old:06o} to {new:06o})")?;
             }
             out.write_all(b"\n")?;
         }

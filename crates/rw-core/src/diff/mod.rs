@@ -13,7 +13,7 @@ use rw_protocol::{DiffLine, FileDiff, FileStatus, HunkFormat, HunkId, LineKind, 
 use crate::error::Result;
 use crate::git::{Git, MODE_GITLINK, MODE_SYMLINK, RawChange, TreeEntry};
 use id::{HunkIdentity, hunk_id};
-use lines::{diff_lines, is_binary};
+use lines::{MAX_DIFF_BYTES, diff_lines, has_too_many_lines, is_binary};
 use rename::{Candidate, FileClass, Source, detect};
 
 /// One side of a changed file.
@@ -37,8 +37,43 @@ pub struct FileChange {
     /// For a rename or copy, how alike the two files are, in percent.
     pub similarity: Option<u8>,
     pub binary: bool,
+    /// True when either side is too large to diff line by line: over
+    /// [`MAX_DIFF_BYTES`], or text of more than [`lines::MAX_DIFF_LINES`] lines.
+    pub too_large: bool,
     /// Never empty: a change with no changed lines has one hunk with no lines.
+    /// A change of mode is a hunk of its own, after the others.
     pub hunks: Vec<Hunk>,
+}
+
+/// What a set of tree entries names: the content of each blob, or for a blob
+/// too large to diff, its size alone.
+#[derive(Debug, Clone, Default)]
+pub struct Blobs {
+    content: HashMap<String, Vec<u8>>,
+    /// Blobs over [`MAX_DIFF_BYTES`], which are never read, with their sizes.
+    unread: HashMap<String, u64>,
+}
+
+impl Blobs {
+    /// Records a blob's content.
+    pub fn insert(&mut self, id: String, content: Vec<u8>) {
+        self.content.insert(id, content);
+    }
+
+    /// Records a blob that is too large to read, by its size in bytes.
+    pub fn insert_unread(&mut self, id: String, size: u64) {
+        self.unread.insert(id, size);
+    }
+
+    fn holds(&self, id: &str) -> bool {
+        self.content.contains_key(id) || self.unread.contains_key(id)
+    }
+}
+
+impl From<HashMap<String, Vec<u8>>> for Blobs {
+    fn from(content: HashMap<String, Vec<u8>>) -> Self {
+        Self { content, unread: HashMap::new() }
+    }
 }
 
 /// One hunk, with exact bytes.
@@ -52,6 +87,9 @@ pub struct Hunk {
     pub new_start: u32,
     pub new_lines: u32,
     pub lines: Vec<Line>,
+    /// For the hunk that records a change of file mode: the mode at base and
+    /// at head. Such a hunk has no lines.
+    pub mode_change: Option<(u32, u32)>,
 }
 
 /// One line of a hunk. `content` keeps the line's terminator.
@@ -78,12 +116,19 @@ pub fn diff_trees(git: &Git, base_tree: &str, head_tree: &str) -> Result<Vec<Fil
     let entries = git.changed_entries(base_tree, head_tree)?;
 
     // Read every blob the entries name, once each. Submodule entries name
-    // commits, which are not read.
-    let mut blobs: HashMap<String, Vec<u8>> = HashMap::new();
+    // commits, which are not read. Neither is a blob over the size limit:
+    // its size is asked for first, so that a huge file costs no memory.
+    let mut blobs = Blobs::default();
     if !entries.is_empty() {
         let mut objects = git.objects()?;
         for entry in entries.iter().flat_map(|change| [&change.old, &change.new]).flatten() {
-            if entry.mode != MODE_GITLINK && !blobs.contains_key(&entry.id) {
+            if entry.mode == MODE_GITLINK || blobs.holds(&entry.id) {
+                continue;
+            }
+            let size = objects.size(&entry.id)?;
+            if size > MAX_DIFF_BYTES {
+                blobs.insert_unread(entry.id.clone(), size);
+            } else {
                 blobs.insert(entry.id.clone(), objects.blob(&entry.id)?);
             }
         }
@@ -97,10 +142,7 @@ pub fn diff_trees(git: &Git, base_tree: &str, head_tree: &str) -> Result<Vec<Fil
 /// `blobs` holds the content of every blob the entries name. This function
 /// touches nothing else, so the same entries and contents always give the same
 /// hunks and IDs.
-pub fn changes_from_entries(
-    entries: &[RawChange],
-    blobs: &HashMap<String, Vec<u8>>,
-) -> Vec<FileChange> {
+pub fn changes_from_entries(entries: &[RawChange], blobs: &Blobs) -> Vec<FileChange> {
     let content = |entry: &TreeEntry| content_of(entry, blobs);
 
     // A path whose type changes, between a regular file, a symbolic link and a
@@ -164,6 +206,7 @@ pub fn changes_from_entries(
             new: new_of(added[pairing.destination]),
             similarity: Some(pairing.similarity),
             binary: false,
+            too_large: false,
             hunks: Vec::new(),
         });
     }
@@ -188,9 +231,21 @@ pub fn changes_from_entries(
             change.new.as_ref().map(|side| TreeEntry { mode: side.mode, id: side.blob.clone() });
         let old_content = old.as_ref().and_then(&content);
         let new_content = new.as_ref().and_then(&content);
-        let (binary, hunks) = hunks_for(change, old_content, new_content);
+        // Too large in bytes, which is known without reading the file, comes
+        // first. A file that was read is binary before it is too long.
+        let unread = |entry: &Option<TreeEntry>| {
+            entry.as_ref().is_some_and(|entry| blobs.unread.contains_key(&entry.id))
+        };
+        let binary = !(unread(&old) || unread(&new))
+            && (old_content.is_some_and(is_binary) || new_content.is_some_and(is_binary));
+        let too_large = unread(&old)
+            || unread(&new)
+            || (!binary
+                && (old_content.is_some_and(has_too_many_lines)
+                    || new_content.is_some_and(has_too_many_lines)));
         change.binary = binary;
-        change.hunks = hunks;
+        change.too_large = too_large;
+        change.hunks = hunks_for(change, old_content, new_content);
     }
 
     // By path. A path whose type changed appears twice: what was removed, then
@@ -210,30 +265,24 @@ fn file_type(mode: u32) -> u32 {
 
 /// The content of a tree entry. A submodule entry names a commit, not a blob,
 /// and has none.
-fn content_of<'a>(entry: &TreeEntry, blobs: &'a HashMap<String, Vec<u8>>) -> Option<&'a [u8]> {
-    (entry.mode != MODE_GITLINK).then(|| blobs[&entry.id].as_slice())
+fn content_of<'a>(entry: &TreeEntry, blobs: &'a Blobs) -> Option<&'a [u8]> {
+    // A blob over the size limit is not read either.
+    if entry.mode == MODE_GITLINK || blobs.unread.contains_key(&entry.id) {
+        return None;
+    }
+    Some(blobs.content[&entry.id].as_slice())
 }
 
-fn old_sides<'a>(
-    changes: &[&'a RawChange],
-    blobs: &'a HashMap<String, Vec<u8>>,
-) -> Vec<Candidate<'a>> {
+fn old_sides<'a>(changes: &[&'a RawChange], blobs: &'a Blobs) -> Vec<Candidate<'a>> {
     changes.iter().map(|change| candidate(&change.path, change.old.as_ref(), blobs)).collect()
 }
 
-fn new_sides<'a>(
-    changes: &[&'a RawChange],
-    blobs: &'a HashMap<String, Vec<u8>>,
-) -> Vec<Candidate<'a>> {
+fn new_sides<'a>(changes: &[&'a RawChange], blobs: &'a Blobs) -> Vec<Candidate<'a>> {
     changes.iter().map(|change| candidate(&change.path, change.new.as_ref(), blobs)).collect()
 }
 
 /// One side of a changed path, as rename detection sees it.
-fn candidate<'a>(
-    path: &'a [u8],
-    entry: Option<&'a TreeEntry>,
-    blobs: &'a HashMap<String, Vec<u8>>,
-) -> Candidate<'a> {
+fn candidate<'a>(path: &'a [u8], entry: Option<&'a TreeEntry>, blobs: &'a Blobs) -> Candidate<'a> {
     let entry = entry.expect("deleted and modified paths have an old side, added paths a new one");
     let class = match entry.mode {
         MODE_GITLINK => FileClass::Submodule,
@@ -241,12 +290,20 @@ fn candidate<'a>(
         _ => FileClass::Regular,
     };
     let bytes = content_of(entry, blobs);
+    // A file too large to diff is not compared line by line either: like a
+    // binary file, it pairs only with a file that has the same blob ID.
+    let size = bytes
+        .map(|bytes| bytes.len() as u64)
+        .or_else(|| blobs.unread.get(&entry.id).copied())
+        .unwrap_or(0);
     Candidate {
         path,
         blob: &entry.id,
         class,
-        size: bytes.map_or(0, |bytes| bytes.len() as u64),
-        text: bytes.filter(|bytes| class == FileClass::Regular && !is_binary(bytes)),
+        size,
+        text: bytes.filter(|bytes| {
+            class == FileClass::Regular && !is_binary(bytes) && !has_too_many_lines(bytes)
+        }),
     }
 }
 
@@ -254,54 +311,89 @@ fn candidate<'a>(
 type ChangedLines<'a> = (Vec<&'a [u8]>, Vec<&'a [u8]>);
 
 fn unpaired(status: FileStatus, old: Option<FileSide>, new: Option<FileSide>) -> FileChange {
-    FileChange { status, old, new, similarity: None, binary: false, hunks: Vec::new() }
+    FileChange {
+        status,
+        old,
+        new,
+        similarity: None,
+        binary: false,
+        too_large: false,
+        hunks: Vec::new(),
+    }
 }
 
-/// The hunks of one file change, and whether either side is binary.
-fn hunks_for(change: &FileChange, old: Option<&[u8]>, new: Option<&[u8]>) -> (bool, Vec<Hunk>) {
+/// The hunks of one file change, whose `binary` and `too_large` are already set.
+fn hunks_for(change: &FileChange, old: Option<&[u8]>, new: Option<&[u8]>) -> Vec<Hunk> {
     let old_path = change.old.as_ref().map_or(&[][..], |side| &side.path);
     let new_path = change.new.as_ref().map_or(&[][..], |side| &side.path);
     let old_blob = change.old.as_ref().map_or("", |side| &side.blob);
     let new_blob = change.new.as_ref().map_or("", |side| &side.blob);
-    let identity = |removed: &[&[u8]], added: &[&[u8]], occurrence: u64| {
-        hunk_id(&HunkIdentity {
-            old_path,
-            new_path,
-            old_blob,
-            new_blob,
-            removed,
-            added,
-            occurrence,
-        })
-    };
-    // A change with no changed lines still has to appear in coverage, so it
-    // gets one hunk with no lines.
-    let no_lines = || {
-        vec![Hunk {
-            id: identity(&[], &[], 0),
-            old_start: 0,
-            old_lines: 0,
-            new_start: 0,
-            new_lines: 0,
-            lines: Vec::new(),
-        }]
+    let identity =
+        |removed: &[&[u8]], added: &[&[u8]], occurrence: u64, modes: Option<(u32, u32)>| {
+            hunk_id(&HunkIdentity {
+                old_path,
+                new_path,
+                old_blob,
+                new_blob,
+                removed,
+                added,
+                occurrence,
+                modes,
+            })
+        };
+    let without_lines = |modes: Option<(u32, u32)>| Hunk {
+        id: identity(&[], &[], 0, modes),
+        old_start: 0,
+        old_lines: 0,
+        new_start: 0,
+        new_lines: 0,
+        lines: Vec::new(),
+        mode_change: modes,
     };
 
+    // A change of mode is a hunk of its own, so that coverage accounts for it
+    // and a reviewer can accept it. A path whose type changes was split into
+    // a deletion and an addition before this point, so what differs here is
+    // the permission bits of a regular file.
+    let mode_hunk = match (&change.old, &change.new) {
+        (Some(old), Some(new)) if old.mode != new.mode => {
+            Some(without_lines(Some((old.mode, new.mode))))
+        }
+        _ => None,
+    };
     let is_submodule =
         |side: &Option<FileSide>| side.as_ref().is_some_and(|side| side.mode == MODE_GITLINK);
-    if is_submodule(&change.old) || is_submodule(&change.new) {
-        return (false, no_lines());
-    }
-    if old.is_some_and(is_binary) || new.is_some_and(is_binary) {
-        return (true, no_lines());
-    }
-    if old_blob == new_blob {
-        return (false, no_lines()); // a pure rename, a pure copy or a mode change
-    }
+    let submodule = is_submodule(&change.old) || is_submodule(&change.new);
 
-    let text_hunks = diff_lines(old.unwrap_or_default(), new.unwrap_or_default());
+    let content_hunks =
+        if change.status == FileStatus::Modified && old_blob == new_blob && mode_hunk.is_some() {
+            // The mode is all that changed, and its hunk says so.
+            Vec::new()
+        } else if submodule || change.binary || change.too_large || old_blob == new_blob {
+            // A change with no changed lines still has to appear in coverage, so
+            // it gets one hunk with no lines: a submodule moved, a binary file, a
+            // file too large to diff, a pure rename or a pure copy.
+            vec![without_lines(None)]
+        } else {
+            let of_lines = |removed: &[&[u8]], added: &[&[u8]], occurrence: u64| {
+                identity(removed, added, occurrence, None)
+            };
+            text_hunks(old.unwrap_or_default(), new.unwrap_or_default(), &of_lines)
+                // An empty file was added or deleted.
+                .unwrap_or_else(|| vec![without_lines(None)])
+        };
+    content_hunks.into_iter().chain(mode_hunk).collect()
+}
+
+/// Gives a hunk of lines its ID: from the lines it removes, the lines it adds
+/// and its occurrence index.
+type IdOfLines<'a> = dyn Fn(&[&[u8]], &[&[u8]], u64) -> HunkId + 'a;
+
+/// The hunks of a text diff, or `None` when no line differs.
+fn text_hunks(old: &[u8], new: &[u8], identity: &IdOfLines<'_>) -> Option<Vec<Hunk>> {
+    let text_hunks = diff_lines(old, new);
     if text_hunks.is_empty() {
-        return (false, no_lines()); // an empty file was added or deleted
+        return None;
     }
 
     // How many hunks so far removed and added exactly these lines.
@@ -340,10 +432,11 @@ fn hunks_for(change: &FileChange, old: Option<&[u8]>, new: Option<&[u8]>) -> (bo
                         content: line.content.to_vec(),
                     })
                     .collect(),
+                mode_change: None,
             }
         })
         .collect();
-    (false, hunks)
+    Some(hunks)
 }
 
 impl FileChange {
@@ -371,6 +464,7 @@ impl FileChange {
             new_blob: self.new.as_ref().map(|side| side.blob.clone()),
             similarity: self.similarity,
             binary: self.binary,
+            too_large: self.too_large,
             hunks: self.hunks.iter().map(Hunk::to_protocol).collect(),
         }
     }
@@ -387,6 +481,10 @@ impl Hunk {
             new_lines: self.new_lines,
             removed: self.removed(),
             added: self.added(),
+            mode_change: self.mode_change.map(|(old, new)| rw_protocol::ModeChange {
+                old: format!("{old:06o}"),
+                new: format!("{new:06o}"),
+            }),
             lines: self
                 .lines
                 .iter()
@@ -465,7 +563,7 @@ mod tests {
         }
 
         fn changes(&self) -> Vec<FileChange> {
-            changes_from_entries(&self.entries, &self.blobs)
+            changes_from_entries(&self.entries, &self.blobs.clone().into())
         }
     }
 
@@ -555,6 +653,7 @@ mod tests {
                 removed: &removed,
                 added: &added,
                 occurrence: occurrence as u64,
+                modes: None,
             });
             assert_eq!(*id, expected.as_str());
         }
@@ -655,6 +754,116 @@ mod tests {
         }
         let ids: HashSet<&str> = changes.iter().map(|change| change.hunks[0].id.as_str()).collect();
         assert_eq!(ids.len(), 3);
+    }
+
+    #[test]
+    fn a_change_of_mode_is_a_hunk_of_its_own_after_the_others() {
+        const EXECUTABLE: u32 = 0o100755;
+        let mut fixture = Fixture::default();
+        // The mode alone.
+        let (plain, executable) =
+            (fixture.blob(b"#!/bin/sh\n"), fixture.blob_with_mode(b"#!/bin/sh\n", EXECUTABLE));
+        fixture.change("a-mode.sh", Some(plain), Some(executable));
+        // The mode and a line.
+        let (old, new) = (fixture.blob(b"one\n"), fixture.blob_with_mode(b"two\n", EXECUTABLE));
+        fixture.change("b-both.sh", Some(old), Some(new));
+        // A pure rename that also changes the mode.
+        let content = numbered(10).concat();
+        fixture.delete("c-old.sh", content.as_bytes());
+        let renamed = fixture.blob_with_mode(content.as_bytes(), EXECUTABLE);
+        fixture.change("c-new.sh", None, Some(renamed));
+        // A line, and no change of mode.
+        fixture.modify("d-lines.txt", b"one\n", b"two\n");
+
+        let changes = fixture.changes();
+        let shape = |change: &FileChange| -> Vec<(bool, Option<(u32, u32)>)> {
+            change.hunks.iter().map(|hunk| (hunk.lines.is_empty(), hunk.mode_change)).collect()
+        };
+        let made_executable = Some((REGULAR, EXECUTABLE));
+        assert_eq!(shape(&changes[0]), [(true, made_executable)], "the mode hunk alone");
+        assert_eq!(shape(&changes[1]), [(false, None), (true, made_executable)]);
+        assert_eq!(changes[2].status, FileStatus::Renamed);
+        assert_eq!(shape(&changes[2]), [(true, None), (true, made_executable)]);
+        assert_eq!(shape(&changes[3]), [(false, None)]);
+
+        // The rename's two hunks with no lines are two different hunks.
+        assert_ne!(changes[2].hunks[0].id, changes[2].hunks[1].id);
+        // The protocol form carries the modes in octal.
+        let mode = changes[0].to_protocol().hunks[0].mode_change.clone().expect("a mode change");
+        assert_eq!((mode.old.as_str(), mode.new.as_str()), ("100644", "100755"));
+    }
+
+    #[test]
+    fn a_file_over_the_size_limit_is_one_hunk_with_no_lines_and_is_never_read() {
+        let mut fixture = Fixture::default();
+        // A blob over the byte limit is recorded by its size alone.
+        let big = |id: &str| TreeEntry { mode: REGULAR, id: id.repeat(40) };
+        fixture.change("huge.dat", Some(big("a")), Some(big("b")));
+        // Text within the byte limit, with one line too many.
+        let long = "x\n".repeat(lines::MAX_DIFF_LINES + 1);
+        fixture.modify("long.txt", b"short\n", long.as_bytes());
+        // Exactly at the line limit, a file is diffed as usual.
+        let at_the_limit = "x\n".repeat(lines::MAX_DIFF_LINES);
+        let last_changed = format!("{}y\n", "x\n".repeat(lines::MAX_DIFF_LINES - 1));
+        fixture.modify("limit.txt", at_the_limit.as_bytes(), last_changed.as_bytes());
+        // A binary file is binary, however many line feeds it holds.
+        let noisy = format!("\0{long}");
+        fixture.modify("noise.bin", b"\0", noisy.as_bytes());
+
+        let mut blobs: Blobs = fixture.blobs.clone().into();
+        blobs.insert_unread("a".repeat(40), MAX_DIFF_BYTES + 1);
+        blobs.insert_unread("b".repeat(40), 700 * 1024 * 1024);
+        let changes = changes_from_entries(&fixture.entries, &blobs);
+
+        let by_path = |wanted: &str| {
+            changes.iter().find(|change| path(&change.new) == Some(wanted)).expect("the file")
+        };
+        for name in ["huge.dat", "long.txt"] {
+            let change = by_path(name);
+            assert!(change.too_large && !change.binary, "{name}");
+            assert_eq!(change.hunks.len(), 1, "{name}");
+            assert!(change.hunks[0].lines.is_empty(), "{name}");
+        }
+        let limit = by_path("limit.txt");
+        assert!(!limit.too_large);
+        assert_eq!(
+            (limit.hunks.len(), limit.hunks[0].removed(), limit.hunks[0].added()),
+            (1, 1, 1)
+        );
+        let noise = by_path("noise.bin");
+        assert!(noise.binary && !noise.too_large);
+        assert!(by_path("huge.dat").to_protocol().too_large);
+    }
+
+    #[test]
+    fn a_file_over_the_size_limit_pairs_only_with_an_identical_one() {
+        // Moved unchanged: the blob IDs are equal, so it is a rename.
+        let big = |id: &str| TreeEntry { mode: REGULAR, id: id.repeat(40) };
+        let mut fixture = Fixture::default();
+        fixture.change("old/huge.dat", Some(big("a")), None);
+        fixture.change("new/huge.dat", None, Some(big("a")));
+        // Moved and changed: nothing says how alike the two are.
+        fixture.change("old/other.dat", Some(big("c")), None);
+        fixture.change("new/other.dat", None, Some(big("d")));
+
+        let mut blobs = Blobs::default();
+        for id in ["a", "c", "d"] {
+            blobs.insert_unread(id.repeat(40), MAX_DIFF_BYTES + 1);
+        }
+        let changes = changes_from_entries(&fixture.entries, &blobs);
+        let statuses: Vec<(FileStatus, Option<&str>)> = changes
+            .iter()
+            .map(|change| (change.status, path(&change.new).or(path(&change.old))))
+            .collect();
+        assert_eq!(
+            statuses,
+            [
+                (FileStatus::Renamed, Some("new/huge.dat")),
+                (FileStatus::Added, Some("new/other.dat")),
+                (FileStatus::Deleted, Some("old/other.dat")),
+            ]
+        );
+        assert!(changes.iter().all(|change| change.too_large));
     }
 
     #[test]

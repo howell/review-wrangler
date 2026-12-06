@@ -51,6 +51,20 @@
               "text": "echo new\n"
             }
           ]
+        },
+        {
+          "id": "h1_a31d5ffa57cb4ce0cd7cd301be2c98b0",
+          "oldStart": 0,
+          "oldLines": 0,
+          "newStart": 0,
+          "newLines": 0,
+          "removed": 0,
+          "added": 0,
+          "lines": [],
+          "modeChange": {
+            "old": "100644",
+            "new": "100755"
+          }
         }
       ]
     },
@@ -527,14 +541,18 @@
       "binary": false,
       "hunks": [
         {
-          "id": "h1_c4464b7adeeb20cb3a931d04efbd191d",
+          "id": "h1_b7177e3ed164070f74fe8eaeb89d7b1b",
           "oldStart": 0,
           "oldLines": 0,
           "newStart": 0,
           "newLines": 0,
           "removed": 0,
           "added": 0,
-          "lines": []
+          "lines": [],
+          "modeChange": {
+            "old": "100644",
+            "new": "100755"
+          }
         }
       ]
     },

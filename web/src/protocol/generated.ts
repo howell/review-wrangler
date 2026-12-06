@@ -315,7 +315,8 @@ export interface FileDiff {
   binary: boolean
   /**
    * The file's hunks, in order. Never empty: a change with no changed lines,
-   * such as a pure rename, has one hunk with no lines.
+   * such as a pure rename, has one hunk with no lines. A change of mode is
+   * a hunk of its own, with no lines, after the others.
    */
   hunks: Hunk[]
   /**
@@ -354,6 +355,12 @@ export interface FileDiff {
    */
   similarity?: number | null
   status: FileStatus
+  /**
+   * True when either side is too large to diff line by line: over 50 MiB,
+   * or text of more than 500,000 lines. Such a file has one hunk with no
+   * lines, as a binary file does.
+   */
+  tooLarge?: boolean
 }
 /**
  * One block of changed lines in one file, with the context around it.
@@ -368,6 +375,10 @@ export interface Hunk {
    * The hunk's lines in display order: context, removed and added.
    */
   lines: DiffLine[]
+  /**
+   * Present when this hunk is the file's change of mode. It then has no lines.
+   */
+  modeChange?: ModeChange | null
   /**
    * How many head lines the hunk spans, counting context.
    */
@@ -391,12 +402,23 @@ export interface Hunk {
   removed: number
 }
 /**
+ * A file's mode at base and at head, in octal, such as `100644` and `100755`.
+ */
+export interface ModeChange {
+  new: string
+  old: string
+}
+/**
  * A hunk without its lines.
  */
 export interface HunkSummary {
   added: number
   binary: boolean
   id: HunkId
+  /**
+   * Present when this hunk is the file's change of mode.
+   */
+  modeChange?: ModeChange | null
   newLines: number
   newPath?: string | null
   newStart: number
@@ -409,6 +431,10 @@ export interface HunkSummary {
   pathLossy?: boolean
   removed: number
   status: FileStatus
+  /**
+   * True when the file is too large to diff line by line.
+   */
+  tooLarge?: boolean
 }
 /**
  * One node of a map.
@@ -571,9 +597,10 @@ export interface Subject {
   head: Revision
   kind: SubjectKind
   /**
-   * Anything RW had to leave out of the subject, in words: for example a
-   * directory in the working tree that git cannot record. Every surface
-   * shows these, so nothing is left out silently.
+   * Anything a reviewer should know about how RW arrived at this subject,
+   * in words: something it had to leave out, such as a directory in the
+   * working tree that git cannot record, or a setting it ignored. Every
+   * surface shows these, so nothing happens silently.
    */
   notes?: string[]
   /**

@@ -4,10 +4,12 @@
 #
 # Running it again fetches only what is new. It then checks that every commit
 # the manifest names is present.
+#
+# $RW_CORPUS_MANIFEST names another manifest, which is how this script is tested.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-manifest="$root/fixtures/real/manifest.json"
+manifest="${RW_CORPUS_MANIFEST:-$root/fixtures/real/manifest.json}"
 dir="${RW_CORPUS_DIR:-$root/target/corpus/mirror.git}"
 mirror="$(sed -n 's/^  "mirror": "\(.*\)",$/\1/p' "$manifest")"
 if [ -z "$mirror" ]; then
@@ -15,16 +17,25 @@ if [ -z "$mirror" ]; then
   exit 1
 fi
 
-if [ ! -d "$dir" ]; then
-  git init --quiet --bare "$dir"
-fi
 # The machine's own git settings have no say here, as in the fixtures.
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-git -C "$dir" fetch --quiet --force "$mirror" 'refs/tags/*:refs/tags/*'
+
+# `git init` is safe to repeat, and it is repeated on purpose. A directory can
+# be here and not be a repository: a restored build cache leaves an empty one.
+mkdir -p "$dir"
+git init --quiet --bare "$dir"
+
+# Every command names the repository outright. Given a directory that is not a
+# repository, `git -C` uses the repository around it without a word, and that
+# one is RW's own checkout.
+corpus() {
+  git --git-dir="$dir" "$@"
+}
+corpus fetch --quiet --force "$mirror" 'refs/tags/*:refs/tags/*'
 
 missing=0
 for commit in $(grep -oE '"[0-9a-f]{40}"' "$manifest" | tr -d '"' | sort -u); do
-  if ! git -C "$dir" cat-file -e "$commit^{commit}" 2>/dev/null; then
+  if ! corpus cat-file -e "$commit^{commit}" 2>/dev/null; then
     echo "the mirror does not hold $commit, which the manifest names" >&2
     missing=$((missing + 1))
   fi

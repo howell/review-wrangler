@@ -44,12 +44,17 @@ fn files_are_found_and_merged_in_precedence_order() {
         &RepoConfigFrom::WorkTree,
     )
     .expect("loads");
-    assert_eq!(loaded.config.remote, "repo-remote", "the repository's file beats the user's");
-    assert_eq!(loaded.config.default_branch.as_deref(), Some("feature"));
+    // The repository's file may set neither key (D-10): a branch that is
+    // checked out brings its own copy, and could choose its own base.
+    assert_eq!(loaded.config.remote, "user-remote");
+    assert_eq!(loaded.config.default_branch, None);
     assert_eq!(loaded.config.serve.port, 2222);
     assert!(loaded.config.serve.open);
     assert!(loaded.user_file.as_ref().expect("looked for").found);
-    assert!(loaded.repo_file.as_ref().expect("looked for").found);
+    let repo_file = loaded.repo_file.as_ref().expect("looked for");
+    assert!(repo_file.found);
+    assert_eq!(repo_file.refused_keys, ["default_branch", "remote"]);
+    assert!(loaded.user_file.as_ref().expect("looked for").refused_keys.is_empty());
     assert!(loaded.env_variables.is_empty());
 
     // Environment beats both files, and flags beat the environment.
@@ -102,7 +107,7 @@ fn someone_elses_change_is_configured_from_its_base_never_its_head() {
     let base = git(&work, &["rev-parse", "HEAD"]);
 
     git(&work, &["checkout", "--quiet", "-b", "hostile"]);
-    write(&work.join(".rw/config.toml"), "remote = \"attacker\"\n");
+    write(&work.join(".rw/config.toml"), "remote = \"attacker\"\n[serve]\nopen = true\n");
     git(&work, &["commit", "--quiet", "-am", "point RW somewhere else"]);
 
     let repository = Git::discover(&work).expect("a repository");
@@ -113,10 +118,13 @@ fn someone_elses_change_is_configured_from_its_base_never_its_head() {
         &RepoConfigFrom::Revision(base.clone()),
     )
     .expect("loads");
-    assert_eq!(from_base.config.remote, "trusted");
+    // Neither copy can set `remote`. Which copy was read shows in what is
+    // reported: the base's file sets one key, the branch's sets two.
+    assert_eq!(from_base.config.remote, "origin");
     let report = from_base.repo_file.expect("looked for");
     assert!(report.found);
     assert_eq!(report.origin, format!("{base}:.rw/config.toml"));
+    assert_eq!(report.refused_keys, ["remote"]);
 
     // Reading the working tree is for the user's own changes.
     let from_tree = load(
@@ -126,7 +134,8 @@ fn someone_elses_change_is_configured_from_its_base_never_its_head() {
         &RepoConfigFrom::WorkTree,
     )
     .expect("loads");
-    assert_eq!(from_tree.config.remote, "attacker");
+    assert_eq!(from_tree.config.remote, "origin");
+    assert_eq!(from_tree.repo_file.expect("looked for").refused_keys, ["remote", "serve.open"]);
 
     // A base with no config file gives the defaults.
     let before_config = git(&work, &["rev-parse", "main~1"]);

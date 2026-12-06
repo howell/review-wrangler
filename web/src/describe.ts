@@ -1,5 +1,5 @@
 // Words for subjects and files.
-import type { FileDiff, Subject } from './protocol/generated.ts'
+import type { FileDiff, Hunk, Subject } from './protocol/generated.ts'
 
 const short = (id: string) => id.slice(0, 7)
 
@@ -63,7 +63,16 @@ export function modeFacts(file: FileDiff): string[] {
   return facts
 }
 
-/** Why a file has one hunk with no lines. */
+/**
+ * What a hunk with no lines is, in words. A change of mode is a hunk of its
+ * own; any other says why the file's content has no lines to show.
+ */
+export function describeHunkWithoutLines(file: FileDiff, hunk: Hunk): string {
+  if (hunk.modeChange != null) return `Mode changed from ${hunk.modeChange.old} to ${hunk.modeChange.new}`
+  return describeNoLines(file)
+}
+
+/** Why a file's content has no lines to show. Its mode, if that changed, has a hunk of its own. */
 export function describeNoLines(file: FileDiff): string {
   const wasSubmodule = file.oldMode === MODE_SUBMODULE
   const isSubmodule = file.newMode === MODE_SUBMODULE
@@ -73,21 +82,19 @@ export function describeNoLines(file: FileDiff): string {
   if (isSubmodule) return `Submodule added at commit ${short(file.newBlob ?? '')}`
   if (wasSubmodule) return `Submodule removed; it was at commit ${short(file.oldBlob ?? '')}`
   if (file.binary) return 'Binary file'
+  if (file.tooLarge) return 'Too large to diff line by line: over 500,000 lines or 50 MiB'
   const modeChanged = file.oldMode != null && file.newMode != null && file.oldMode !== file.newMode
-  const andMode = modeChanged ? `; mode changed from ${file.oldMode} to ${file.newMode}` : ''
   switch (file.status) {
     case 'renamed':
-      return modeChanged ? `Renamed, content unchanged${andMode}` : 'Renamed without changes'
+      return modeChanged ? 'Renamed, content unchanged' : 'Renamed without changes'
     case 'copied':
-      return modeChanged ? `Copied, content unchanged${andMode}` : 'Copied without changes'
+      return modeChanged ? 'Copied, content unchanged' : 'Copied without changes'
     case 'added':
       return 'Empty file added'
     case 'deleted':
       return 'Empty file deleted'
     case 'modified':
-      return modeChanged
-        ? `Mode changed from ${file.oldMode} to ${file.newMode}`
-        : 'No changed lines'
+      return 'No changed lines'
   }
 }
 

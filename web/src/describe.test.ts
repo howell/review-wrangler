@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { describeNoLines, describeSubject, modeFacts, statusLabel } from './describe.ts'
+import { describeHunkWithoutLines, describeNoLines, describeSubject, modeFacts, statusLabel } from './describe.ts'
 import type { FileDiff, Subject } from './protocol/generated.ts'
 
 const commit = (id: string, name?: string) => ({ id, kind: 'commit' as const, tree: `tree-of-${id}`, name })
@@ -34,16 +34,21 @@ test('says why a file has no lines to show', () => {
     ...overrides,
   })
   expect(describeNoLines(file({ binary: true }))).toBe('Binary file')
+  expect(describeNoLines(file({ tooLarge: true }))).toBe(
+    'Too large to diff line by line: over 500,000 lines or 50 MiB',
+  )
   expect(describeNoLines(file({ status: 'renamed' }))).toBe('Renamed without changes')
   expect(describeNoLines(file({ status: 'copied' }))).toBe('Copied without changes')
   expect(describeNoLines(file({ status: 'added', oldMode: null }))).toBe('Empty file added')
   expect(describeNoLines(file({ status: 'deleted', newMode: null }))).toBe('Empty file deleted')
-  expect(describeNoLines(file({ newMode: '100755' }))).toBe('Mode changed from 100644 to 100755')
-  expect(describeNoLines(file({ status: 'renamed', newMode: '100755' }))).toBe(
-    'Renamed, content unchanged; mode changed from 100644 to 100755',
-  )
-  expect(describeNoLines(file({ status: 'copied', newMode: '100755' }))).toBe(
-    'Copied, content unchanged; mode changed from 100644 to 100755',
+  // A change of mode is a hunk of its own, and is described from that hunk.
+  expect(describeNoLines(file({ status: 'renamed', newMode: '100755' }))).toBe('Renamed, content unchanged')
+  expect(describeNoLines(file({ status: 'copied', newMode: '100755' }))).toBe('Copied, content unchanged')
+  const hunk = { id: 'h1_0', oldStart: 0, oldLines: 0, newStart: 0, newLines: 0, removed: 0, added: 0, lines: [] }
+  const renamed = file({ status: 'renamed', newMode: '100755' })
+  expect(describeHunkWithoutLines(renamed, hunk)).toBe('Renamed, content unchanged')
+  expect(describeHunkWithoutLines(renamed, { ...hunk, modeChange: { old: '100644', new: '100755' } })).toBe(
+    'Mode changed from 100644 to 100755',
   )
 
   const a = '1111111111111111111111111111111111111111'

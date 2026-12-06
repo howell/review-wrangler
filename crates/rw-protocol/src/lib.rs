@@ -16,6 +16,6 @@ pub mod subject;
 
 pub use diff::{
     DiffLine, FileDiff, FileStatus, HUNK_FORMAT, Hunk, HunkFormat, HunkId, HunkSummary,
-    InvalidHunkId, LineKind, SubjectDiff, SubjectHunks,
+    InvalidHunkId, LineKind, ModeChange, SubjectDiff, SubjectHunks,
 };
 pub use subject::{Revision, RevisionKind, Subject, SubjectKind, SubjectSpec};

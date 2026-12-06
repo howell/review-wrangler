@@ -34,10 +34,16 @@ pub struct Review {
 
 /// Resolves a subject under the settings that apply to it (D-10).
 ///
-/// A pull request is someone else's change. It is resolved with the user's own
-/// settings only, and the repository's settings then come from its base, never
-/// from its head or the working tree. Every caller goes through here, the CLI
-/// and the server alike, so the rule cannot hold in one and not the other.
+/// What is compared, and where a pull request is fetched from, is decided by
+/// the user's own settings alone: flags, the environment and their own file.
+/// The repository's file has no say in it, so a branch cannot choose its own
+/// base. That file is read afterwards, for the settings a project may make:
+/// from the working tree for the user's own work, and from the subject's base
+/// for a pull request, which is someone else's change. Any key in it that a
+/// repository may not set becomes a note on the subject.
+///
+/// Every caller goes through here, the CLI and the server alike, so the rule
+/// cannot hold in one and not the other.
 pub fn resolve_under_settings(
     git: &Git,
     spec: &SubjectSpec,
@@ -46,24 +52,18 @@ pub fn resolve_under_settings(
 ) -> Result<Review> {
     use config::RepoConfigFrom;
     let variable = |name: &str| sources.variable(name);
-    match spec {
-        SubjectSpec::Pr { .. } => {
-            let own = config::load(&sources.flags, &variable, None, &RepoConfigFrom::WorkTree)?;
-            let options = own.config.resolve_options(base);
-            let subject = subject::resolve(git, spec, &options)?;
-            let from_base = RepoConfigFrom::Revision(subject.base.id.clone());
-            let config = config::load(&sources.flags, &variable, Some(git), &from_base)?.config;
-            Ok(Review { config, options, subject })
-        }
-        _ => {
-            let config =
-                config::load(&sources.flags, &variable, Some(git), &RepoConfigFrom::WorkTree)?
-                    .config;
-            let options = config.resolve_options(base);
-            let subject = subject::resolve(git, spec, &options)?;
-            Ok(Review { config, options, subject })
-        }
-    }
+
+    let own = config::load(&sources.flags, &variable, None, &RepoConfigFrom::WorkTree)?;
+    let options = own.config.resolve_options(base);
+    let mut subject = subject::resolve(git, spec, &options)?;
+
+    let repository_file = match spec {
+        SubjectSpec::Pr { .. } => RepoConfigFrom::Revision(subject.base.id.clone()),
+        _ => RepoConfigFrom::WorkTree,
+    };
+    let loaded = config::load(&sources.flags, &variable, Some(git), &repository_file)?;
+    subject.notes.extend(loaded.repo_file.as_ref().and_then(config::FileReport::refused_note));
+    Ok(Review { config: loaded.config, options, subject })
 }
 
 /// Computes the diff of a subject that is already resolved.

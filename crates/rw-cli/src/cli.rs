@@ -41,6 +41,10 @@ pub struct SubjectArgs {
     #[arg(long, value_name = "NUMBER")]
     pub pr: Option<u64>,
 
+    /// Review a branch or revision by name, even one that is all digits
+    #[arg(long, value_name = "NAME")]
+    pub rev: Option<String>,
+
     /// Compare against this branch or revision instead of the default branch
     #[arg(long, value_name = "REV")]
     pub base: Option<String>,

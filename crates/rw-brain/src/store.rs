@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 
+use rw_core::kept::{self, Held};
 use rw_core::{Error, Git, Result, snapshot};
 use rw_protocol::brain::{BrainSubject, ReviewerBrain};
 use rw_protocol::map::UnknownFields;
@@ -14,11 +15,13 @@ use rw_protocol::{Subject, SubjectKind};
 #[derive(Debug, Clone)]
 pub struct BrainStore {
     root: PathBuf,
+    locks: PathBuf,
 }
 
 impl BrainStore {
     pub fn open(git: &Git) -> Self {
-        Self { root: git.state_dir().join("brains") }
+        let state = git.state_dir();
+        Self { root: state.join("brains"), locks: kept::locks_in(&state) }
     }
 
     fn path(&self, reviewer: &str, subject: &BrainSubject) -> PathBuf {
@@ -55,24 +58,25 @@ impl BrainStore {
         })
     }
 
+    /// Holds a reviewer's brain while it is read, changed and stored, so that
+    /// a second change waits for the first and is made to what it stored.
+    pub fn hold(&self, reviewer: &str, subject: &BrainSubject) -> Result<Held> {
+        let name = format!("brains/{}/{}", file_name(reviewer), subject_key(subject));
+        kept::hold(&self.locks, &name).map_err(|error| Error::Io {
+            context: format!("cannot hold {} to change it", self.path(reviewer, subject).display()),
+            source: error,
+        })
+    }
+
     pub fn save(&self, brain: &ReviewerBrain) -> Result<()> {
         let path = self.path(&brain.reviewer, &brain.subject);
         let failed = |error| Error::Io {
             context: format!("cannot store {}", path.display()),
             source: error,
         };
-        let directory = path.parent().expect("a brain is kept in a directory");
-        std::fs::create_dir_all(directory).map_err(failed)?;
         let mut text = serde_json::to_vec_pretty(brain).map_err(|error| failed(error.into()))?;
         text.push(b'\n');
-        // Written beside its place and then moved there, so that a reader
-        // never finds half a brain.
-        let scratch = path.with_extension(format!("{}.tmp", std::process::id()));
-        std::fs::write(&scratch, text).map_err(failed)?;
-        std::fs::rename(&scratch, &path).map_err(|error| {
-            let _ = std::fs::remove_file(&scratch);
-            failed(error)
-        })
+        kept::write_whole(&path, &text).map_err(failed)
     }
 }
 

@@ -40,6 +40,8 @@ pub struct Commented<'a> {
 #[derive(Debug, Clone)]
 pub struct CommentStore {
     directory: PathBuf,
+    /// What holding this line of work's comments is called, and where.
+    hold: (PathBuf, String),
 }
 
 impl CommentStore {
@@ -47,7 +49,11 @@ impl CommentStore {
     /// one its brains are kept for: they outlive any one revision of it.
     pub fn open(git: &Git, subject: &Subject) -> Result<Self> {
         let key = rw_brain::subject_key(&rw_brain::subject_of(git, subject)?);
-        Ok(Self { directory: git.state_dir().join("comments").join(key) })
+        let state = git.state_dir();
+        Ok(Self {
+            directory: state.join("comments").join(&key),
+            hold: (rw_core::kept::locks_in(&state), format!("comments/{key}")),
+        })
     }
 
     fn path(&self, id: &str) -> PathBuf {
@@ -113,14 +119,19 @@ impl CommentStore {
             context: format!("cannot store {}", path.display()),
             source: error,
         };
-        std::fs::create_dir_all(&self.directory).map_err(failed)?;
         let mut text = serde_json::to_vec_pretty(comment).map_err(|error| failed(error.into()))?;
         text.push(b'\n');
-        let scratch = path.with_extension(format!("{}.tmp", std::process::id()));
-        std::fs::write(&scratch, text).map_err(failed)?;
-        std::fs::rename(&scratch, &path).map_err(|error| {
-            let _ = std::fs::remove_file(&scratch);
-            failed(error)
+        rw_core::kept::write_whole(&path, &text).map_err(failed)
+    }
+
+    /// Holds this line of work's comments while one is read and then
+    /// written: an edit and a resolve of one comment at the same moment
+    /// would otherwise each write back what it read, and one would be lost.
+    /// A new comment's ID is also chosen and then taken under it.
+    fn hold(&self) -> Result<rw_core::kept::Held> {
+        rw_core::kept::hold(&self.hold.0, &self.hold.1).map_err(|error| Error::Io {
+            context: format!("cannot hold {} to change it", self.directory.display()),
+            source: error,
         })
     }
 }
@@ -239,6 +250,7 @@ pub fn create(
             (CommentAnchor::Snippet { snippet, unknown }, about)
         }
     };
+    let _held = store.hold()?;
     let comment = Comment {
         id: new_id(&store, author, &body, now, &about),
         author: author.to_owned(),
@@ -267,6 +279,7 @@ pub fn reply(
 ) -> Result<Comment> {
     let body = checked_body(body)?;
     let store = CommentStore::open(git, subject)?;
+    let _held = store.hold()?;
     let parent = store.get(to)?;
     let thread = parent.reply_to.unwrap_or(parent.id);
     let comment = Comment {
@@ -289,6 +302,7 @@ pub fn reply(
 pub fn update(git: &Git, subject: &Subject, id: &str, body: &str) -> Result<Comment> {
     let body = checked_body(body)?;
     let store = CommentStore::open(git, subject)?;
+    let _held = store.hold()?;
     let mut comment = store.get(id)?;
     comment.body = body;
     store.put(&comment)?;
@@ -298,6 +312,7 @@ pub fn update(git: &Git, subject: &Subject, id: &str, body: &str) -> Result<Comm
 /// Marks a comment as answered, or opens it again.
 pub fn resolve(git: &Git, subject: &Subject, id: &str, resolved: bool) -> Result<Comment> {
     let store = CommentStore::open(git, subject)?;
+    let _held = store.hold()?;
     let mut comment = store.get(id)?;
     comment.state = if resolved { CommentState::Resolved } else { CommentState::Pending };
     if !resolved {

@@ -401,6 +401,33 @@ test('a accepts what the source shows, and nothing anywhere else', async () => {
   await waitFor(() => expect(progress()).toBe('Accepted at source: 3 of 15'))
 })
 
+test('a on a place with several parts sends its changes one at a time', async () => {
+  window.location.hash = '#/node/retry/source'
+  await show()
+  await waitFor(() => expect(progress()).toBe('Accepted at source: 0 of 15'))
+  expect(heading()).toBe('Source of 1 Retry logic')
+
+  // A server that takes a moment over each change, and counts how many it
+  // has in hand at once.
+  const answer = vi.mocked(call).getMockImplementation() as unknown as (method: string, params: unknown) => Promise<never>
+  let inHand = 0
+  let most = 0
+  vi.mocked(call).mockImplementation(async (method: string, params: unknown) => {
+    if (method !== 'brain.accept') return answer(method, params)
+    inHand += 1
+    most = Math.max(most, inHand)
+    await new Promise((done) => setTimeout(done, 5))
+    inHand -= 1
+    return answer(method, params)
+  })
+
+  // "Retry logic" has two sketches, so `a` makes two changes.
+  press('a')
+  await waitFor(() => expect(changes()).toEqual(['brain.accept 1,3 at 3', 'brain.accept 2 at 3']))
+  await waitFor(() => expect(progress()).toBe('Accepted at source: 9 of 15'))
+  expect(most).toBe(1)
+})
+
 test('what was read less closely than its chapter calls for stays accepted and is marked', async () => {
   window.location.hash = '#/node/retry/source'
   await show(written, diff, fakeBrain(diff, { [HUNKS.fetchCall]: 1, [HUNKS.fetchLimit]: 3 }))

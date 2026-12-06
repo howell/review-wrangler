@@ -156,6 +156,9 @@ pub fn draft(
     store: &Store,
     trees: &mut dyn Trees,
 ) -> Result<Drafted> {
+    // From the check to the write, so that the revision a draft was checked
+    // against is still the map of the change when the draft is stored.
+    let _hold = store.hold(change)?;
     let held = store.held_for(change)?;
     let mut report = check_map(text, change, &held, trees)?.report;
     let mut already_held = false;

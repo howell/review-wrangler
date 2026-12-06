@@ -49,6 +49,10 @@ export function App() {
   })
   const queryClient = useQueryClient()
   const change = useMutation({
+    // One at a time. `a` on a place with several parts makes a change for
+    // each, and each answer is the whole status: sent together, the answer
+    // that came last would not be the one that was stored last.
+    scope: { id: 'brain' },
     mutationFn: ({ hunks, scrutiny }: { hunks: string[]; scrutiny?: number }) =>
       scrutiny === undefined ? call('brain.forget', { hunks }) : call('brain.accept', { hunks, scrutiny }),
     // The answer is the whole status afterwards, so the page shows what was stored.

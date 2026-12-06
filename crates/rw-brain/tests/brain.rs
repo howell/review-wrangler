@@ -288,3 +288,60 @@ fn forgetting_one_of_two_identical_hunks_forgets_that_one() {
             .expect("storable");
     assert_eq!(accepted(&now), [0, 2]);
 }
+
+/// The Bible's invariant, "nothing but forget removes an acceptance", when
+/// changes arrive together. The page sends one request for each part of a
+/// place when `a` is pressed, and two terminals can each run `rw brain
+/// accept`. Before a brain was held from its read to its write, each such
+/// change stored its own copy and the later dropped what the earlier added.
+#[test]
+fn changes_made_at_the_same_moment_are_all_kept() {
+    let scratch = tempfile::tempdir().expect("a temporary directory");
+    let repo = scratch.path().canonicalize().expect("exists").join("many");
+    std::fs::create_dir_all(&repo).expect("creatable");
+    git(&repo, &["init", "--quiet", "--initial-branch=main"]);
+    for file in 0..24 {
+        write(&repo, &format!("src/{file:02}.txt"), &lines(1, 6, "line"));
+    }
+    commit(&repo, "base");
+    git(&repo, &["checkout", "--quiet", "-b", "feature"]);
+    for file in 0..24 {
+        write(
+            &repo,
+            &format!("src/{file:02}.txt"),
+            &lines(1, 6, "line").replace("line 3\n", "line three\n"),
+        );
+    }
+    commit(&repo, "the change");
+    let git = Git::discover(&repo).expect("a repository");
+    let (subject, files) = review(&git, "feature");
+    let reviewed = Reviewed { subject: &subject, files: &files };
+    let all = ids(&files);
+    assert_eq!(all.len(), 24, "one hunk to a file");
+
+    // Each hunk is accepted by a change of its own, all at once.
+    std::thread::scope(|scope| {
+        for hunk in &all {
+            let (git, reviewed) = (&git, &reviewed);
+            scope.spawn(move || {
+                update(git, "Ada", reviewed, |brain| {
+                    accept(
+                        brain,
+                        reviewed,
+                        std::slice::from_ref(hunk),
+                        READ,
+                        "2026-12-06T00:00:00Z",
+                    )
+                })
+                .expect("each change is stored");
+            });
+        }
+    });
+
+    let stored = stored_status(&git, "Ada", &reviewed).expect("the brain is still one RW can read");
+    assert_eq!(
+        (stored.accepted, stored.total),
+        (48, 48),
+        "every line each change accepted is still accepted"
+    );
+}

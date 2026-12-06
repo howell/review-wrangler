@@ -1185,7 +1185,8 @@ Later milestones add keys here: the reviewer's identity (M1) and model settings 
 
 ```text
 .git/rw/                         # found with git rev-parse --git-common-dir
-  tmp/                           # scratch files, such as the temporary index for a working-tree snapshot
+  tmp/                           # scratch files, such as the temporary index for a working-tree snapshot,
+                                 # and locks/, the locks held while a brain, a comment or a map is changed
   maps/<base-tree>-<head-tree>/<revision>.json  # every revision of a change's map that RW has stored or shown
   brains/<reviewer>/<subject>.json                # <subject> is pr-<number> or branch-<name>; any byte that is
                                                   # not a letter, a digit, ".", "_" or "-" is written as %xx
@@ -1209,6 +1210,13 @@ refs/rw/pr/<number>/target       # the branch it is compared against, fetched wi
   plugins/                       # installed plugins (M6)
   plugins.lock                   # versions and checksums (M6)
 ```
+
+**Writing what is kept.** A map revision, a brain and a comment are each one whole file under `.git/rw/`, and every store writes through the same two rules (`rw_core::kept`).
+
+- **A file is written whole.** It is written beside its place, under a name no other writer has, and moved there. A reader finds the file as it was or as it is now, never half of it. Two writers never share a scratch file, whether they are two processes or two requests to one server.
+- **A file that is read, changed and written back is held meanwhile.** A brain is held from the read to the write of each accept and forget; a line of work's comments while one is written, answered, edited or resolved; a change's revisions while a draft is checked against them and stored. Whoever comes second waits, and makes its change to what the first stored.
+- **How it is held.** By a lock on an empty file in `.git/rw/tmp/locks/`, named for what is held, which stays there afterwards. The locks are apart from what they hold, so a change that is refused leaves its store as it was, with not even a directory made. The operating system drops a lock when its holder ends, however it ends, so a crash leaves nothing held. Readers take no lock.
+- **Why.** The page sends one change for each part of a place when `a` is pressed, an agent and a person may run `rw` at the same moment, and two pages may be open. Without the hold, the later change writes back what it read before the earlier one wrote, and an acceptance is lost with nothing said.
 
 ## Testing RW itself
 
@@ -1307,6 +1315,7 @@ An input that breaks a promise is kept by the run that found it. The fix starts 
 - Re-anchoring is idempotent: applying it twice gives the same result as once.
 - Replacing a map with any other valid map of the same change changes no accepted line.
 - Nothing but forget removes an acceptance.
+- Changes made to one brain at the same moment are all kept, and its file is never left as one RW cannot read.
 - Every accepted line is either matched to a line of the new revision or reported as withdrawn, and never both.
 - A map written for other trees than the subject's is never shown as that subject's map.
 - Whatever drafts are handed over and in whatever order, RW never loses or alters a revision it stored, and a change is left with exactly one written revision that nothing replaces.

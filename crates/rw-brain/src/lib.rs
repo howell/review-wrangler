@@ -195,6 +195,10 @@ pub fn update(
 ) -> Result<BrainStatus> {
     let store = BrainStore::open(git);
     let subject = subject_of(git, reviewed.subject)?;
+    // Held from the read to the write. Two changes at the same moment, such
+    // as two requests from one page, would otherwise each store its own copy,
+    // and the later would drop what the earlier accepted.
+    let _held = store.hold(reviewer, &subject)?;
     let mut brain = store.load(reviewer, &subject)?;
     change(&mut brain)?;
     store.save(&brain)?;

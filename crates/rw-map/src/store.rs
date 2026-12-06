@@ -49,6 +49,7 @@ pub fn is_written(map: &RwMap) -> bool {
 #[derive(Debug, Clone)]
 pub struct Store {
     root: PathBuf,
+    locks: PathBuf,
 }
 
 impl Store {
@@ -58,8 +59,12 @@ impl Store {
     }
 
     /// A store kept in a directory of the caller's choosing.
+    /// A store at any directory, laid out as `.git/rw/maps` is: its locks
+    /// are beside it, in `tmp/locks`.
     pub fn at(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        let root = root.into();
+        let locks = rw_core::kept::locks_in(root.parent().unwrap_or(&root));
+        Self { root, locks }
     }
 
     fn directory(&self, base_tree: &str, head_tree: &str) -> PathBuf {
@@ -132,15 +137,9 @@ impl Store {
             context: format!("cannot store the map at {}", path.display()),
             source: error,
         };
-        std::fs::create_dir_all(&directory).map_err(failed)?;
         // Written beside its place and then moved there, so that a reader
         // never finds half a map.
-        let scratch = directory.join(format!(".{revision}.{}.tmp", std::process::id()));
-        std::fs::write(&scratch, text).map_err(failed)?;
-        std::fs::rename(&scratch, &path).map_err(|error| {
-            let _ = std::fs::remove_file(&scratch);
-            failed(error)
-        })?;
+        rw_core::kept::write_whole(&path, text).map_err(failed)?;
         Ok(true)
     }
 
@@ -174,6 +173,18 @@ impl Store {
         let revision = revision_of(&document);
         self.put(&subject.base.tree, &subject.head.tree, &revision, &text)?;
         Ok(Stored { revision, map: fresh, document, text })
+    }
+
+    /// Holds a change's revisions while a draft is checked against them and
+    /// then stored. Two drafts that name the same revision at the same moment
+    /// would otherwise both pass rule 8, and both be told they are now the map.
+    pub fn hold(&self, change: &Change<'_>) -> Result<rw_core::kept::Held> {
+        let directory = self.directory(&change.subject.base.tree, &change.subject.head.tree);
+        let name = format!("maps/{}-{}", change.subject.base.tree, change.subject.head.tree);
+        rw_core::kept::hold(&self.locks, &name).map_err(|error| Error::Io {
+            context: format!("cannot hold {} to store a map in it", directory.display()),
+            source: error,
+        })
     }
 
     /// The revisions of one change, as checking a draft needs them.
